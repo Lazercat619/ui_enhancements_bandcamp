@@ -233,3 +233,32 @@ html.bct-cv-dragging-now, html.bct-cv-dragging-now * { cursor: grabbing !importa
   cursor: pointer;
 }
 .bct-cv-foldermenu button:hover, .bct-cv-foldermenu button:focus-visible { background: #eef7fa; outline: none; }
+
+/* Favorites: a star in the cover's bottom-right corner, always shown when on, otherwise on
+   hover or focus (always on touch screens). */
+.bct-cv-cover { position: relative; }
+.bct-cv-star {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  color: #888;
+  font-size: 18px;
+  line-height: 28px;
+  padding: 0;
+  cursor: pointer;
+  opacity: 0;
+}
+.bct-cv-item:hover .bct-cv-star,
+.bct-cv-star:focus-visible,
+.bct-cv-star[aria-pressed="true"] { opacity: 1; }
+.bct-cv-star[aria-pressed="true"] { color: #e0a800; }
+.bct-cv-star:hover { color: #e0a800; }
+@media (hover: none) { .bct-cv-star { opacity: 1; } }
+.bct-cv-favfilter { cursor: pointer; white-space: nowrap; }
+/* List view: smaller star on the small cover. */
+.bct-cv[data-view="list"] .bct-cv-star { width: 22px; height: 22px; font-size: 14px; line-height: 22px; right: 2px; bottom: 2px; }

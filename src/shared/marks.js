@@ -10,15 +10,27 @@
     return marks ?? {};
   }
 
-  // field: "l" (listened) or "f" (favorite)
-  async function set(key, field, on) {
-    const marks = await load();
-    const entry = { ...marks[key] };
-    if (on) entry[field] = true; else delete entry[field];
-    if (Object.keys(entry).length) marks[key] = entry; else delete marks[key];
-    await browser.storage.local.set({ [KEY]: marks });
-    return marks;
+  // Changes are read, changed and written one after another: two quick clicks would otherwise
+  // both read the old marks, and the second write would undo the first.
+  let queue = Promise.resolve();
+
+  // Sets one field ("l" listened, "f" favorite) on many releases at once.
+  function setMany(keys, field, on) {
+    const run = queue.then(async () => {
+      const marks = await load();
+      for (const key of keys) {
+        const entry = { ...marks[key] };
+        if (on) entry[field] = true; else delete entry[field];
+        if (Object.keys(entry).length) marks[key] = entry; else delete marks[key];
+      }
+      await browser.storage.local.set({ [KEY]: marks });
+      return marks;
+    });
+    queue = run.catch(() => {});
+    return run;
   }
+
+  const set = (key, field, on) => setMany([key], field, on);
 
   function watch(callback) {
     browser.storage.onChanged.addListener((changes, area) => {
@@ -26,5 +38,5 @@
     });
   }
 
-  globalThis.Marks = { load, set, watch };
+  globalThis.Marks = { load, set, setMany, watch };
 })();

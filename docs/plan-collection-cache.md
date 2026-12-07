@@ -226,6 +226,12 @@ easily.
   Favorites entry shows the owned ones. Included
   in the export file and the future desktop-to-desktop sync: a bit per item, a few hundred
   bytes for thousands of items.
+- **Built 2026-12-07:** the star sits in the cover's bottom-right corner (works outside
+  Arrange too); ★ Favorite / ☆ Unfavorite in the arrange bar for the selection; a
+  **★ Favorites** checkbox with the count in the filter row (instead of an entry in the
+  folder bar, so it works with folders off and combines with any folder). Export writes
+  `favorites: [keys]` for owned items; import sets your owned items' stars to the file's.
+  Writes to the shared marks are queued, so quick clicks aren't lost (they were, checked).
 
 ### Bulk download (owned items)
 

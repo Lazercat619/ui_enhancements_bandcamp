@@ -31,6 +31,10 @@ small fixes to Bandcamp's own behavior are on.
   arranging, 📁 on an item or **Move to folder…** for a selection puts items in a folder, and
   you can drag items onto a folder in the bar, which stays in view. One folder per item, one
   level; folders show items in the custom order and travel in the export file.
+  **Favorites:** a ☆ in the corner of each cover (shown on hover, always when on) marks an
+  item; **★ Favorite / ☆ Unfavorite** do it for a selection; the **★ Favorites** checkbox
+  shows only favorites and combines with folders, search and the other filters. The same
+  stars as in the artist discography table; in the export file too.
 - **Music feed layout** (`bandcamp.com/<fan>/feed`): each album's track list to the right of
   its cover, "supported by" under it, then the album's description. Track lists come from
   Bandcamp's album-details request (about 10 KB each), loaded as you scroll and kept 30 days.

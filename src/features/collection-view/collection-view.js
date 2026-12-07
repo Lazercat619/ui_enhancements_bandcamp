@@ -11,6 +11,10 @@
 // folder; while arranging, Move to folder for an item or the selection, or drag items onto a
 // folder. Saved as storage.local "folders:<fanId>" (see order.js) and in the export file.
 //
+// Favorites: a star on each item (and Favorite / Unfavorite for a selection), a "Favorites"
+// filter. Stored with Listened in the shared marks (shared/marks.js), so the stars match the
+// artist pages' discography table; in the export file too.
+//
 // Cache: storage.local "collection:<fanId>" = { fanId, fetched, pageCounts, items }.
 // Items, newest purchase first: { k: "a123", type: "a"|"t", t: title, a: artist, u: url,
 // art: art id, b: bought (ms), h: true if hidden, s: sale item key }.
@@ -83,7 +87,8 @@
     pageCounts: null,
     cache: null,
     fetching: false,
-    filters: { text: "", sort: "custom", albums: true, tracks: true, hidden: "all", folder: "all" },
+    filters: { text: "", sort: "custom", albums: true, tracks: true, hidden: "all", folder: "all", favorites: false },
+    marks: {}, // shared marks: { key: { l, f } }
     folders: { list: [], of: {} },
     savedOrder: null, // keys as saved, or null: never arranged
     order: [], // the order shown: CollectionOrder.merge(savedOrder, cache)
@@ -111,6 +116,12 @@
       img.decoding = "async";
       cover.append(img);
     }
+    const star = el("button", "bct-cv-star", "☆");
+    star.type = "button";
+    star.setAttribute("aria-pressed", "false");
+    star.setAttribute("aria-label", `Favorite: ${item.t}`);
+    star.title = "Favorite";
+    cover.append(star);
     const text = el("div", "bct-cv-text");
     text.append(el("div", "bct-cv-title", item.t), el("div", "bct-cv-artist", item.a));
     if (item.h) text.append(el("span", "bct-cv-mark", "hidden"));
@@ -179,9 +190,16 @@
     return f === "none" ? !id : id === f;
   }
 
-  // Selection tick and folder mark of a drawn item.
+  const isFavorite = (key) => Boolean(state.marks[key]?.f);
+
+  // Selection tick, star and folder mark of a drawn item.
   function updateItem(e) {
     e.li.querySelector(".bct-cv-pick").checked = state.selected.has(e.item.k);
+    const on = isFavorite(e.item.k);
+    const star = e.li.querySelector(".bct-cv-star");
+    star.textContent = on ? "★" : "☆";
+    star.setAttribute("aria-pressed", String(on));
+    star.title = on ? "Favorite (click to unmark)" : "Mark as favorite";
     const id = useFolders() ? state.folders.of[e.item.k] : null;
     const mark = e.li.querySelector(".bct-cv-foldermark");
     mark.textContent = id ? state.folders.list.find((f) => f.id === id)?.name ?? "" : "";
@@ -212,6 +230,7 @@
       (item.type === "t" ? f.tracks : f.albums) &&
       (showHidden ? (f.hidden === "all" || (f.hidden === "hidden") === item.h) : !item.h) &&
       (!needle || text.includes(needle)) &&
+      (!f.favorites || isFavorite(item.k)) &&
       inFolder(item.k));
     if (keep && drawn) {
       const list = matched.slice(0, Math.min(drawn, matched.length));
@@ -226,6 +245,8 @@
     }
     for (const e of matched.slice(0, drawn)) updateItem(e);
     showFolders();
+    const favorites = entries.filter((e) => isFavorite(e.item.k) && (showHidden || !e.item.h)).length;
+    ui.favCount.textContent = favorites.toLocaleString();
     showSelection();
     const total = showHidden ? entries.length : entries.filter((e) => !e.item.h).length;
     ui.count.textContent = `${matched.length.toLocaleString()} of ${total.toLocaleString()}`;
@@ -261,8 +282,8 @@
   // ---- Controls --------------------------------------------------------------------------------
 
   function saveFilters() {
-    const { sort, albums, tracks, hidden, folder } = state.filters;
-    browser.storage.local.set({ [STATE_KEY]: { sort, albums, tracks, hidden, folder } });
+    const { sort, albums, tracks, hidden, folder, favorites } = state.filters;
+    browser.storage.local.set({ [STATE_KEY]: { sort, albums, tracks, hidden, folder, favorites } });
   }
 
   function buildUi(container) {
@@ -339,6 +360,15 @@
     hidden.addEventListener("change", () => { state.filters.hidden = hidden.value; saveFilters(); applyView(); });
     hiddenFilter.append(hidden);
 
+    const favWrap = el("label", "bct-cv-favfilter");
+    const fav = el("input");
+    fav.type = "checkbox";
+    fav.name = "favorites";
+    fav.checked = state.filters.favorites;
+    fav.addEventListener("change", () => { state.filters.favorites = fav.checked; saveFilters(); applyView(); });
+    const favCount = el("span", "bct-cv-folder-count");
+    favWrap.append(fav, " ★ Favorites", favCount);
+
     const arrange = el("button", "bct-cv-button bct-cv-arrange", "Arrange");
     arrange.type = "button";
     arrange.setAttribute("aria-pressed", "false");
@@ -346,20 +376,21 @@
 
     const count = el("span", "bct-cv-count");
     count.setAttribute("aria-live", "polite");
-    controls.append(search, sortLabel, kinds, hiddenFilter, arrange, count);
+    controls.append(search, sortLabel, kinds, hiddenFilter, favWrap, arrange, count);
 
     // Shown while arranging: what's selected, moves for the selection, file export and import.
     const arrangeBar = el("div", "bct-cv-arrangebar");
     const help = el("span", "bct-cv-muted", "Drag items (the mouse wheel and Page Up/Down scroll meanwhile; Esc cancels), or use ⤒ # ⤓ on an item. Tick several to move them together.");
     const selection = el("span", "bct-cv-selection");
     const selectionMoves = el("span", "bct-cv-selmoves");
-    for (const [action, text] of [["top", "Move to top"], ["position", "Move to position…"], ["bottom", "Move to bottom"], ["folder", "Move to folder…"], ["clear", "Clear selection"]]) {
+    for (const [action, text] of [["top", "Move to top"], ["position", "Move to position…"], ["bottom", "Move to bottom"], ["folder", "Move to folder…"], ["favorite", "★ Favorite"], ["unfavorite", "☆ Unfavorite"], ["clear", "Clear selection"]]) {
       const button = el("button", "bct-cv-button", text);
       button.type = "button";
       button.dataset.action = action;
       button.addEventListener("click", () => {
         if (action === "clear") clearSelection();
         else if (action === "folder") openFolderMenu(button, [...state.selected]);
+        else if (action === "favorite" || action === "unfavorite") setFavorites([...state.selected], action === "favorite");
         else moveCommand(action, [...state.selected]);
       });
       selectionMoves.append(button);
@@ -409,7 +440,7 @@
 
     box.append(bar, controls, folderBar, arrangeBar, message, empty, grid, more);
     container.prepend(box);
-    ui = { root: box, status, progress, refresh, count, message, empty, grid, hiddenFilter, arrange, sort, selection, selectionMoves, folderBar };
+    ui = { root: box, status, progress, refresh, count, message, empty, grid, hiddenFilter, arrange, sort, selection, selectionMoves, folderBar, favCount };
   }
 
   function showMessage(text) {
@@ -472,7 +503,22 @@
     }
   }
 
+  async function setFavorites(keys, on) {
+    if (!keys.length) return;
+    state.marks = await Marks.setMany(keys, "f", on);
+    applyView({ keep: true });
+    if (keys.length > 1) showMessage(`${on ? "Marked" : "Unmarked"} ${keys.length.toLocaleString()} items as favorites.`);
+  }
+
   function onGridClick(event) {
+    const star = event.target.closest(".bct-cv-star");
+    if (star) {
+      event.preventDefault();
+      event.stopPropagation();
+      const key = star.closest("li").dataset.key;
+      setFavorites([key], !isFavorite(key));
+      return;
+    }
     const button = event.target.closest(".bct-cv-move");
     if (button) {
       event.preventDefault();
@@ -521,7 +567,7 @@
   function onPointerDown(event) {
     if (!state.arranging || event.button !== 0 || event.pointerType === "touch") return;
     const li = event.target.closest("li.bct-cv-item");
-    if (!li || event.target.closest(".bct-cv-tools")) return;
+    if (!li || event.target.closest(".bct-cv-tools, .bct-cv-star")) return;
     event.preventDefault(); // no text selection
     press = { li, x: event.clientX, y: event.clientY, id: event.pointerId };
     document.addEventListener("pointermove", onPointerMove, true);
@@ -825,7 +871,8 @@
   // ---- Export and import ----
 
   function exportOrder() {
-    const text = CollectionOrder.exportFile({ fanId: state.fanId, keys: state.order, folders: state.folders });
+    const favorites = state.order.filter(isFavorite);
+    const text = CollectionOrder.exportFile({ fanId: state.fanId, keys: state.order, folders: state.folders, favorites });
     const link = el("a");
     link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
     link.download = `bandcamp-collection-order-${new Date().toISOString().slice(0, 10)}.json`;
@@ -851,6 +898,14 @@
     const notes = [`Imported the order: ${matching.toLocaleString()} items placed`];
     if (parsed.keys.length > matching) notes.push(`${(parsed.keys.length - matching).toLocaleString()} not in your collection skipped`);
     if (keys.length > matching) notes.push(`${(keys.length - matching).toLocaleString()} not in the file put on top`);
+    if (parsed.favorites) {
+      // For items you own, favorites become those in the file; stars on other releases stay.
+      const owned = state.cache.items.map((i) => i.k);
+      const wanted = new Set(parsed.favorites);
+      await Marks.setMany(owned.filter((key) => !wanted.has(key)), "f", false);
+      state.marks = await Marks.setMany(owned.filter((key) => wanted.has(key)), "f", true);
+      notes.push(`${owned.filter((key) => wanted.has(key)).length.toLocaleString()} favorites`);
+    }
     if (parsed.folders) {
       const folders = CollectionOrder.cleanFolders(parsed.folders, state.cache.items.map((i) => i.k));
       notes.push(`${folders.list.length.toLocaleString()} folders with ${Object.keys(folders.of).length.toLocaleString()} items`);
@@ -925,6 +980,11 @@
     state.cache = stored[cacheKey()] ?? null;
     state.savedOrder = stored[orderKey()]?.keys ?? null;
     state.folders = CollectionOrder.cleanFolders(stored[foldersKey()]);
+    state.marks = await Marks.load();
+    Marks.watch((marks) => {
+      state.marks = marks;
+      applyView({ keep: true });
+    });
     browser.storage.onChanged.addListener((changes, area) => {
       const change = changes[foldersKey()];
       if (area !== "local" || !change) return;

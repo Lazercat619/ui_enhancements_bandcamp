@@ -96,9 +96,10 @@
 
   // ---- File ----
 
-  function exportFile({ fanId, keys, folders }) {
+  function exportFile({ fanId, keys, folders, favorites }) {
     const data = { format: FORMAT, version: 1, fanId, exported: new Date().toISOString(), order: keys };
     if (folders?.list.length) data.folders = folders;
+    if (favorites) data.favorites = favorites;
     return JSON.stringify(data, null, 1);
   }
 
@@ -114,7 +115,8 @@
     if (data.version !== 1) throw new Error(`this file is from a newer version (format ${data.version})`);
     if (!Array.isArray(data.order)) throw new Error("the file has no order in it");
     const keys = [...new Set(data.order.filter((key) => typeof key === "string" && /^[at]\d+$/.test(key)))];
-    return { keys, fanId: data.fanId ?? null, folders: data.folders ? cleanFolders(data.folders) : null };
+    const favorites = Array.isArray(data.favorites) ? [...new Set(data.favorites.filter((key) => typeof key === "string" && /^[at]\d+$/.test(key)))] : null;
+    return { keys, fanId: data.fanId ?? null, folders: data.folders ? cleanFolders(data.folders) : null, favorites };
   }
 
   globalThis.CollectionOrder = {

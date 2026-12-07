@@ -19,8 +19,8 @@ Last updated 2026-12-07. Read this first when resuming.
   checked live 2026-12-07; wishlist heart tested by the user.
 - **Collection toolkit view, stage 1** (`src/features/collection-view/`): cache, search, sort,
   Albums/Tracks, hidden filter; checked live 2026-12-07. **Stage 2, custom order**: Arrange,
-  export/import, reset; checked live 2026-12-07. **Folders** built and checked live
-  2026-12-07. Next: favorites, then bulk download.
+  export/import, reset; checked live 2026-12-07. **Folders** and **favorites** built and
+  checked live 2026-12-07. Next: bulk download.
 - **Music feed layout** (`src/features/feed-layout/`, off until turned on in the hub): track list beside each album's cover, supported by under it, then the
   description. Checked live on the user's feed 2026-12-07.
 - **Chrome groundwork:** `src/shared/platform.js`; rules in `docs/plan-chrome.md`.

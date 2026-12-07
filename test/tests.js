@@ -129,6 +129,11 @@ await test("folders: travel in the export file, cleaned on import", () => {
   eq(O.parseFile(O.exportFile({ fanId: 7, keys: ["a1"], folders: O.emptyFolders() })).folders, null);
   eq(O.cleanFolders({ list: [{ id: "f1", name: "A" }], of: { a1: "f1", a2: "f1" } }, ["a2"]).of, { a2: "f1" });
 });
+await test("favorites: travel in the export file; none in older files", () => {
+  const O = CollectionOrder;
+  eq(O.parseFile(O.exportFile({ fanId: 7, keys: ["a1"], favorites: ["a1", "t2", "a1", "bad"] })).favorites, ["a1", "t2"]);
+  eq(O.parseFile(O.exportFile({ fanId: 7, keys: ["a1"] })).favorites, null);
+});
 
 // --- Collection search trimming (src/features/collection-search/search-trim-main.js) --------
 // A stand-in for jQuery's Deferred: resolves with several values, like Bandcamp's search.
