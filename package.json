@@ -1,0 +1,16 @@
+{
+  "name": "code-sifter",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "start": "web-ext run --source-dir src",
+    "start:android": "web-ext run --source-dir src --target firefox-android",
+    "lint": "web-ext lint --source-dir src",
+    "build": "web-ext build --source-dir src --artifacts-dir dist --overwrite-dest",
+    "test": "python test/run.py && python test/smoke.py",
+    "vendor": "sh scripts/fetch-vendor.sh"
+  },
+  "devDependencies": {
+    "web-ext": "^8.0.0"
+  }
+}

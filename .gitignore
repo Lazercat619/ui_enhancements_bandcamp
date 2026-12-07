@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.idea/
+# Local sample sheets with real codes; keep them out of the repo.
+temp/
+__pycache__/

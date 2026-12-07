@@ -1,0 +1,327 @@
+import { extractCodes, hasLookalikes, lookalikeVariants, mergeCodes } from "../src/lib/codes.js";
+import { runChecks, remainingCodes, describe } from "../src/lib/checker.js";
+import { createOcr } from "../src/lib/ocr.js";
+
+const log = document.getElementById("log");
+const report = { passed: 0, failed: [], samples: [] };
+const print = (line, cls) => {
+  const span = document.createElement("span");
+  if (cls) span.className = cls;
+  span.textContent = `${line}\n`;
+  log.append(span);
+};
+
+async function test(name, fn) {
+  try {
+    await fn();
+    report.passed++;
+    print(`ok   ${name}`);
+  } catch (err) {
+    report.failed.push(`${name}: ${err.message}`);
+    print(`FAIL ${name}: ${err.message}`, "fail");
+  }
+}
+function eq(actual, expected) {
+  const a = JSON.stringify(actual), e = JSON.stringify(expected);
+  if (a !== e) throw new Error(`expected ${e}, got ${a}`);
+}
+
+// --- Finding codes in text -------------------------------------------------------------
+await test("extracts codes from OCR text", () => {
+  eq(extractCodes("Mirage\nSweeps\nABCD-ef12\nRedeem at https://x.bandcamp.com/yum"), ["abcd-ef12"]);
+});
+await test("accepts look-alike dashes and a space around the dash", () => {
+  eq(extractCodes("abcd – ef12  wxyz—9876 qqqq ~ rrrr"), ["abcd-ef12", "wxyz-9876", "qqqq-rrrr"]);
+});
+await test("accepts a bare eight-character line", () => {
+  eq(extractCodes("abcdef12\nnot this one abcdef12x"), ["abcd-ef12"]);
+});
+await test("ignores longer words and removes duplicates", () => {
+  eq(extractCodes("abcde-fghij abcd-efgh ABCD-EFGH IHNDIGS026.13 2026-12-06"), ["abcd-efgh"]);
+});
+await test("merges lists without duplicates", () => {
+  eq(mergeCodes(["a", "b"], ["b", "c"]), ["a", "b", "c"]);
+});
+await test("flags look-alike characters", () => {
+  eq(["lzfs-7ca7", "abcd-ef12", "bxzo-qqqq", "ab0d-wxyz", "abid-wxyz", "abcd-efgh"].map(hasLookalikes),
+    [true, true, true, true, true, false]);
+});
+
+await test("look-alike variants change one character", () => {
+  const v = lookalikeVariants("ws47-ugmx", 50);
+  eq(v.includes("ws47-uqmx"), true);
+  eq(v.every((x) => x.length === 9 && [...x].filter((ch, i) => ch !== "ws47-ugmx"[i]).length === 1), true);
+  eq(lookalikeVariants("ws47-ugmx", 3).length, 3);
+  eq(lookalikeVariants("hhhh-hhhh"), []);
+});
+
+// --- The checking loop -------------------------------------------------------------------
+const noWait = async () => {};
+const fakeCheck = (answers) => async (code) => answers[code] ?? { status: "invalid", reason: "invalid.promo_not_found" };
+
+await test("'first' stops at the first valid code", async () => {
+  const { results, stopped } = await runChecks({
+    codes: ["a", "b", "c"], mode: "first", delayMs: 0, wait: noWait,
+    check: fakeCheck({ a: { status: "redeemed" }, b: { status: "valid" } }),
+  });
+  eq(results.map((r) => r.status), ["redeemed", "valid"]);
+  eq(stopped, null);
+});
+await test("'all' checks every code", async () => {
+  const { results } = await runChecks({
+    codes: ["a", "b", "c"], mode: "all", delayMs: 0, wait: noWait,
+    check: fakeCheck({ a: { status: "valid" }, c: { status: "valid" } }),
+  });
+  eq(results.map((r) => r.status), ["valid", "invalid", "valid"]);
+});
+await test("stops on an unexpected answer", async () => {
+  const { results, stopped } = await runChecks({
+    codes: ["a", "b", "c"], mode: "all", delayMs: 0, wait: noWait,
+    check: fakeCheck({ b: { status: "timeout", reason: "15 s" } }),
+  });
+  eq(results.length, 2);
+  eq(stopped, "unexpected");
+});
+await test("a thrown error counts as unexpected", async () => {
+  const { results, stopped } = await runChecks({
+    codes: ["a"], mode: "all", delayMs: 0, wait: noWait, check: async () => { throw new Error("boom"); },
+  });
+  eq([results[0].status, results[0].reason, stopped], ["unexpected", "boom", "unexpected"]);
+});
+await test("waits between codes, not before the first", async () => {
+  const waits = [];
+  await runChecks({ codes: ["a", "b", "c"], mode: "all", delayMs: 5000, wait: async (ms) => waits.push(ms), check: fakeCheck({}) });
+  eq(waits, [5000, 5000]);
+});
+await test("stop aborts during the wait", async () => {
+  const controller = new AbortController();
+  const checked = [];
+  const run = runChecks({
+    codes: ["a", "b"], mode: "all", delayMs: 60000, signal: controller.signal,
+    check: async (c) => { checked.push(c); return { status: "redeemed" }; },
+  });
+  setTimeout(() => controller.abort(), 20);
+  const { stopped } = await run;
+  eq([checked, stopped], [["a"], "stopped"]);
+});
+await test("tries look-alikes when Bandcamp has no such code", async () => {
+  const asked = [];
+  const { results } = await runChecks({
+    codes: ["ws47-ugmx", "zzzz-zzzz"], mode: "all", delayMs: 0, wait: noWait,
+    variants: (c) => lookalikeVariants(c, 5),
+    check: async (c) => {
+      asked.push(c);
+      if (c === "ws47-uqmx") return { status: "valid" };
+      return { status: "invalid", reason: "invalid.promo_not_found" };
+    },
+  });
+  eq(results[0].status, "valid");
+  eq(results[0].actual, "ws47-uqmx");
+  eq(results[1].tried, 5); // eight look-alikes exist, capped at five
+  eq(asked.slice(0, 3), ["ws47-ugmx", "zzzz-zzzz", lookalikeVariants("ws47-ugmx")[0]]); // look-alikes come last
+  eq(describe(results[0]), "Valid, not redeemed yet, as ws47-uqmx (a look-alike of the code read)");
+});
+await test("'first' finishes the list before trying look-alikes", async () => {
+  const asked = [];
+  const updates = [];
+  const { results } = await runChecks({
+    codes: ["ws47-ugmx", "good-0001"], mode: "first", delayMs: 0, wait: noWait,
+    variants: (c) => lookalikeVariants(c), onUpdate: (r) => updates.push(r.code),
+    check: async (c) => { asked.push(c); return c === "good-0001" ? { status: "valid" } : { status: "invalid", reason: "invalid.promo_not_found" }; },
+  });
+  eq([asked, results.map((r) => r.status), updates], [["ws47-ugmx", "good-0001"], ["invalid", "valid"], []]);
+});
+await test("look-alikes are reported with onUpdate", async () => {
+  const updates = [];
+  await runChecks({
+    codes: ["ws47-ugmx"], mode: "all", delayMs: 0, wait: noWait,
+    variants: (c) => lookalikeVariants(c), onUpdate: (r) => updates.push([r.code, r.actual]),
+    check: async (c) => (c === "ws47-uqmx" ? { status: "redeemed" } : { status: "invalid", reason: "invalid.promo_not_found" }),
+  });
+  eq(updates, [["ws47-ugmx", "ws47-uqmx"]]);
+});
+await test("no look-alikes for a redeemed code", async () => {
+  const { results } = await runChecks({
+    codes: ["ws47-ugmx"], mode: "all", delayMs: 0, wait: noWait,
+    variants: (c) => lookalikeVariants(c), check: async () => ({ status: "redeemed" }),
+  });
+  eq([results[0].tried, results[0].actual], [0, null]);
+});
+await test("replaces a misread code with the look-alike found", () => {
+  eq(remainingCodes(["a", "b"], [{ code: "a", status: "valid", actual: "a2" }]), ["a2", "b"]);
+});
+await test("keeps valid and unchecked codes", () => {
+  eq(remainingCodes(["a", "b", "c", "d"], [
+    { code: "a", status: "redeemed" }, { code: "b", status: "valid" }, { code: "c", status: "invalid" },
+  ]), ["b", "d"]);
+});
+await test("describes results", () => {
+  eq(describe({ status: "invalid", reason: "invalid.promo_not_found" }), "No such code");
+  eq(describe({ status: "redeemed" }), "Already redeemed");
+});
+
+// --- yum-main.js against the fake redeem page --------------------------------------------
+function pageCheck(code, timeoutMs = 2000, action = "check") {
+  const id = Math.random();
+  return new Promise((resolve) => {
+    const onResult = (e) => {
+      const m = JSON.parse(e.detail);
+      if (m.id !== id) return;
+      document.removeEventListener("codesifter:result", onResult);
+      resolve(m.result);
+    };
+    document.addEventListener("codesifter:result", onResult);
+    document.dispatchEvent(new CustomEvent("codesifter:check", { detail: JSON.stringify({ id, action, code, timeoutMs }) }));
+  });
+}
+fakeYum.answers = {
+  "good-0001": "ok",
+  "used-0001": "invalid.already_redeemed",
+  "fail-0001": "@network",
+  "slow-0001": "@silent",
+  "oops-0001": "invalid.unknown_error",
+};
+await test("page: a valid code", async () => eq(await pageCheck("good-0001"), { status: "valid" }));
+await test("page: a redeemed code", async () => eq((await pageCheck("used-0001")).status, "redeemed"));
+await test("page: an unknown code", async () =>
+  eq(await pageCheck("nope-0001"), { status: "invalid", reason: "invalid.promo_not_found" }));
+await test("page: a failed request is not taken as valid", async () =>
+  eq((await pageCheck("fail-0001")).status, "unexpected"));
+await test("page: unknown_error is unexpected", async () => eq((await pageCheck("oops-0001")).status, "unexpected"));
+await test("page: no answer times out", async () => eq((await pageCheck("slow-0001", 300)).status, "timeout"));
+await test("page: the same code can be checked twice", async () => {
+  const before = fakeYum.requests.length;
+  await pageCheck("good-0001");
+  eq(fakeYum.requests.length, before + 1);
+});
+await test("page: checking never presses Redeem", () => eq(fakeYum.submits, 0));
+await test("page: redeem presses Redeem for a valid code", async () => {
+  const result = await pageCheck("good-0001", 2000, "redeem");
+  eq([result.status, fakeYum.submits], ["redeeming", 1]);
+});
+await test("page: redeem does not press Redeem for a used code", async () => {
+  eq((await pageCheck("used-0001", 2000, "redeem")).status, "redeemed");
+  eq(fakeYum.submits, 1);
+});
+await test("page: nothing but verify requests were made", () => {
+  eq(fakeYum.requests.every((c) => /^[a-z]{4}-\d{4}$/.test(c)), true);
+});
+
+// --- Which album a code is for ------------------------------------------------------------
+const pageDetails = (code) => pageCheck(code, 2000, "details");
+// Shaped like Bandcamp's "add this to your collection?" page (2026-12-06), with made-up values.
+const collectionPage = (type, id) => `<menu-bar></menu-bar><div id="pgBd">
+  <div id="collection-add">
+    <h2>Hi someone, add this to your collection?</h2>
+    <div class="redeem-item">
+      <img src="https://f4.bcbits.com/img/a111_6.jpg" title="Night Drives Cover Art" alt="Night Drives Cover Art" />
+      <div class="redeem-item-info"><div class="tralbum-title">Night Drives</div><div>by Test Artist</div></div>
+    </div>
+    <div class="buttons"><div class="button-wrap">
+      <a href="https://bandcamp.com/download?from=code&amp;id=${id}&amp;payment_id=1&amp;sig=x&amp;type=${type}&amp;collection_add=1"><button class="button-blue">Yes</button></a>
+      <a href="https://bandcamp.com/download?from=code&amp;id=${id}&amp;payment_id=1&amp;sig=x&amp;type=${type}"><button class="button-secondary">No</button></a>
+    </div></div>
+  </div></div>`;
+fakeYum.pages = {
+  "albm-0001": collectionPage("album", "123456"),
+  "trck-0001": collectionPage("track", "777"),
+  "none-0001": `<div id="yum"><p>Please enter your code:</p></div>`,
+};
+fakeYum.players = { "album=123456": "https://testartist.bandcamp.com/album/night-drives" }; // no track page
+await test("album: logged out, the page is never loaded", async () => {
+  fakeYum.setLoggedIn(false);
+  eq(await pageDetails("albm-0001"), { ok: false, reason: "logged-out" });
+  eq(fakeYum.pageRequests, []);
+});
+await test("album: read from the collection page", async () => {
+  fakeYum.setLoggedIn(true);
+  eq(await pageDetails("albm-0001"), {
+    ok: true, title: "Night Drives", artist: "Test Artist", art: "https://f4.bcbits.com/img/a111_6.jpg",
+    page: "https://testartist.bandcamp.com/album/night-drives",
+    player: "https://bandcamp.com/EmbeddedPlayer/album=123456/size=small/bgcol=ffffff/linkcol=0687f5/transparent=true/",
+  });
+});
+await test("album: a track code gets the track player, and no page if the player has none", async () => {
+  const info = await pageDetails("trck-0001");
+  eq([info.player.includes("/EmbeddedPlayer/track=777/size=small/"), info.page], [true, null]);
+});
+await test("album: any other page", async () => eq(await pageDetails("none-0001"), { ok: false, reason: "not-found" }));
+await test("album: only /yum?code= was loaded, never a download link", () =>
+  eq([fakeYum.pageRequests, fakeYum.playerRequests], [["albm-0001", "trck-0001", "none-0001"], ["album=123456", "track=777"]]));
+
+// --- OCR -----------------------------------------------------------------------------------
+const ocr = createOcr({ base: "../src/vendor/tesseract/" });
+
+// A made-up code sheet in the usual layout: a picture, a title, the code and the redeem address.
+async function drawSheet(codes, { cols, cardW, cardH, codePx }) {
+  const rows = Math.ceil(codes.length / cols);
+  const canvas = new OffscreenCanvas(cols * cardW, rows * cardH);
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  codes.forEach((code, i) => {
+    const x = (i % cols) * cardW, y = Math.floor(i / cols) * cardH;
+    const s = cardH / 320;
+    ctx.strokeStyle = "#ccc";
+    ctx.strokeRect(x + 0.5, y + 0.5, cardW - 1, cardH - 1);
+    const grad = ctx.createLinearGradient(x, y, x + 170 * s, y + 170 * s);
+    grad.addColorStop(0, "#3a6"); grad.addColorStop(1, "#d74");
+    ctx.fillStyle = grad;
+    ctx.fillRect(x + 30 * s, y + 30 * s, 170 * s, 170 * s);
+    ctx.fillStyle = "#000";
+    ctx.font = `bold ${18 * s}px Arial, sans-serif`;
+    ctx.fillText("Night Drives", x + 220 * s, y + 50 * s);
+    ctx.font = `${18 * s}px Arial, sans-serif`;
+    ctx.fillText("Test Artist", x + 220 * s, y + 75 * s);
+    ctx.font = `bold ${codePx}px Arial, sans-serif`;
+    ctx.fillText(code, x + 220 * s, y + 140 * s);
+    ctx.font = `${16 * s}px Arial, sans-serif`;
+    ctx.fillText("Redeem at https://testartist.bandcamp.com/yum", x + 30 * s, y + 250 * s);
+  });
+  return canvas.convertToBlob({ type: "image/png" });
+}
+function makeCodes(n, seed) {
+  const chars = "abcdefghjkmnpqrstuvwxyz23456789"; // no look-alikes, so misses are OCR's fault
+  let s = seed;
+  const rnd = () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
+  return Array.from({ length: n }, () => {
+    const pick = () => Array.from({ length: 4 }, () => chars[Math.floor(rnd() * chars.length)]).join("");
+    return `${pick()}-${pick()}`;
+  });
+}
+// Tesseract misreads some characters on these sheets (5 and s, 4 and d, q and g…).
+// A code counts as recoverable if it was read exactly or one look-alike swap away, since
+// the checker tries those swaps. `minShare` is the share of codes that must be recoverable.
+async function ocrTest(name, codes, layout, minShare) {
+  await test(name, async () => {
+    const t0 = performance.now();
+    const { codes: found } = await ocr.read(await drawSheet(codes, layout));
+    const exact = codes.filter((c) => found.includes(c));
+    const near = codes.filter((c) => !found.includes(c) && found.some((f) => lookalikeVariants(f, 50).includes(c)));
+    print(`     ${Math.round(performance.now() - t0)} ms: ${exact.length} exact, ${near.length} one swap away, ` +
+      `${codes.length - exact.length - near.length} lost, of ${codes.length}`);
+    const share = (exact.length + near.length) / codes.length;
+    if (share < minShare) throw new Error(`only ${Math.round(share * 100)}% recoverable, want ${minShare * 100}%`);
+  });
+}
+await ocrTest("ocr: large sheet, 2 columns", makeCodes(12, 7), { cols: 2, cardW: 600, cardH: 320, codePx: 44 }, 1);
+await ocrTest("ocr: small sheet, 3 columns", makeCodes(30, 11), { cols: 3, cardW: 150, cardH: 64, codePx: 10 }, 0.5);
+
+// Local sample sheets (temp/, not in the repo): print what OCR finds, for a person to compare.
+const samples = await fetch("/__samples").then((r) => (r.ok ? r.json() : [])).catch(() => []);
+for (const name of samples) {
+  const t0 = performance.now();
+  try {
+    const blob = await fetch(`/temp/${encodeURIComponent(name)}`).then((r) => r.blob());
+    const { codes, text } = await ocr.read(blob);
+    report.samples.push({ name, ms: Math.round(performance.now() - t0), codes, flagged: codes.filter(hasLookalikes), text });
+    print(`sample ${name}: ${codes.length} codes`);
+  } catch (err) {
+    report.samples.push({ name, error: String(err) });
+    print(`sample ${name}: ${err}`, "fail");
+  }
+}
+await ocr.terminate();
+
+print(`\n${report.passed} passed, ${report.failed.length} failed`, report.failed.length ? "fail" : "");
+await fetch("/__result", { method: "POST", body: JSON.stringify(report) }).catch(() => {});
