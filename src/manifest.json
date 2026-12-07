@@ -44,8 +44,8 @@
     {
       "matches": ["https://bandcamp.com/*"],
       "exclude_matches": ["https://bandcamp.com/yum*"],
-      "js": ["shared/platform.js", "features/settings.js", "features/collection-layout/collection-layout.js", "features/collection-search/collection-search.js"],
-      "css": ["features/collection-layout/collection-layout.css"],
+      "js": ["shared/platform.js", "features/settings.js", "features/collection-layout/collection-layout.js", "features/collection-search/collection-search.js", "features/feed-layout/feed-layout.js"],
+      "css": ["features/collection-layout/collection-layout.css", "features/feed-layout/feed-layout.css"],
       "run_at": "document_start"
     },
     {

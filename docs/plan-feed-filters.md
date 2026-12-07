@@ -160,7 +160,8 @@ Layout (CSS on Bandcamp's own elements plus one inserted block):
    topic, the filter bar, hiding, the count, the observer for new stories. Tests on a saved feed page.
 2. Price labels: the page-context script reading `fan_dash_feed_updates`, the labels, the
    Name your price and Hide preorders filters.
-3. Story layout: track list beside the cover, supported by under it.
+3. Story layout: track list beside the cover, supported by under it. **Built 2026-12-07**
+   (`src/features/feed-layout/`).
 4. Sidebar settings, hub card.
 5. Hide what I own, with the collection cache.
 

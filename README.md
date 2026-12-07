@@ -13,6 +13,9 @@ small fixes to Bandcamp's own behavior are on.
 - **Collection search ignores extra spaces** (on by default): Bandcamp's collection and
   wishlist search finds nothing when the text has a space before or after it; this searches
   for the trimmed text.
+- **Music feed layout** (`bandcamp.com/<fan>/feed`): each album's track list to the right of
+  its cover, "supported by" under it, then the album's description. Track lists come from
+  Bandcamp's album-details request (about 10 KB each), loaded as you scroll and kept 30 days.
 - **Artist discography layout** (`<artist>.bandcamp.com/music`): grid or list view, cover
   size, and full window width.
 

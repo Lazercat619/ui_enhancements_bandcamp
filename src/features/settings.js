@@ -18,6 +18,10 @@
     collectionSearch: {
       enabled: true, // ignore spaces before and after the collection search text
     },
+    feedLayout: {
+      enabled: false,
+      showAbout: true, // the release's description under the track list
+    },
     discographyLayout: {
       enabled: false,
       view: "grid",

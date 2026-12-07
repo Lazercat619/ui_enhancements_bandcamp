@@ -14,6 +14,8 @@ Last updated 2026-12-07. Read this first when resuming.
 - **Collection search ignores extra spaces** (`src/features/collection-search/`, on by
   default): trims the search text before Bandcamp's search; also for the
   wishlist search. Checked live on the user's collection 2026-12-07.
+- **Music feed layout** (`src/features/feed-layout/`, off until turned on in the hub): track list beside each album's cover, supported by under it, then the
+  description. Checked live on the user's feed 2026-12-07.
 - **Chrome groundwork:** `src/shared/platform.js`; rules in `docs/plan-chrome.md`.
 - Tests: `python test/run.py` (45 pass), `python test/smoke.py` (passes), `npm run lint`
   (3 warnings, all in the bundled tesseract files, as before).

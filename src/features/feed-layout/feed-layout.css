@@ -1,0 +1,118 @@
+/* Music feed: track list beside each album's cover (feed-layout.js). Everything is scoped by
+   data-bct-feed on <html>; without it the inserted blocks are hidden and Bandcamp's layout is
+   untouched. */
+
+html:not([data-bct-feed]) .bct-feed-tracks,
+html:not([data-bct-feed]) .bct-feed-about-slot,
+html:not([data-bct-feed-about]) .bct-feed-about-slot {
+  display: none !important;
+}
+
+/* Two columns: cover and title on the left; track list, supported by and the description
+   on the right. */
+html[data-bct-feed] li.story .tralbum-wrapper {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    "art tracks"
+    "art owners"
+    "art about";
+  grid-template-rows: auto auto 1fr;
+  column-gap: 24px;
+  align-items: start;
+}
+html[data-bct-feed] li.story .tralbum-wrapper::after { display: none; } /* Bandcamp's clearfix */
+html[data-bct-feed] li.story .tralbum-wrapper-col1 {
+  grid-area: art;
+  float: none;
+  margin: 0;
+}
+/* Bandcamp positions "supported by" with a large left margin and a fixed width; !important
+   because its rules are more specific. */
+html[data-bct-feed] li.story .tralbum-wrapper-col2 {
+  grid-area: owners;
+  float: none !important;
+  width: auto !important;
+  margin: 14px 0 0 !important;
+  padding: 0 !important;
+}
+html[data-bct-feed] li.story .bct-feed-tracks { grid-area: tracks; }
+html[data-bct-feed] li.story .bct-feed-about-slot { grid-area: about; }
+
+.bct-feed-head {
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #777;
+  margin: 0 0 6px;
+}
+.bct-feed-loading,
+.bct-feed-single {
+  color: #777;
+  font-size: 13px;
+}
+.bct-feed-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.bct-feed-list li {
+  margin: 0 !important; /* Bandcamp's feed gives list items a large margin */
+  display: grid;
+  grid-template-columns: 2.2em minmax(0, 1fr) auto;
+  gap: 4px;
+  padding: 2px 0;
+}
+.bct-feed-tracks:not(.bct-open) .bct-feed-list li.bct-extra { display: none; }
+.bct-feed-list .bct-n,
+.bct-feed-list .bct-d {
+  color: #999;
+  font-variant-numeric: tabular-nums;
+}
+.bct-feed-list .bct-title {
+  color: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bct-feed-list li.bct-featured .bct-title { font-weight: bold; }
+.bct-feed-more {
+  background: none;
+  border: 0;
+  padding: 4px 0 0;
+  font: inherit;
+  font-size: 12px;
+  color: #0687f5;
+  cursor: pointer;
+}
+.bct-feed-more:hover { text-decoration: underline; }
+.bct-feed-about {
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #555;
+}
+.bct-feed-about .bct-about-text {
+  white-space: pre-line;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+.bct-feed-about.bct-open .bct-about-text {
+  display: block;
+  -webkit-line-clamp: none;
+}
+
+/* Narrow windows and phones: the right column goes under the cover. */
+@media (max-width: 600px) {
+  html[data-bct-feed] li.story .tralbum-wrapper {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "art" "tracks" "owners" "about";
+    grid-template-rows: auto;
+  }
+  html[data-bct-feed] li.story .bct-feed-tracks { margin-top: 12px; }
+}
