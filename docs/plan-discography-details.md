@@ -135,7 +135,7 @@ The table:
   table reads both, once Bandcamp has drawn them. No requests.
 - **Columns:** play button, cover (small), title, artist (when not the band's own),
   type (Single / Album), tracks, duration, price, release date, owned, listened (checkbox),
-  wishlist (heart, see Wishlist heart), favorite (star; decided 2026-12-07). The star can be clicked on the artist page too, for
+  physical formats (icons, see Physical formats), wishlist (heart, see Wishlist heart), favorite (star; decided 2026-12-07). The star can be clicked on the artist page too, for
   any release, owned or not; it's the same store as the collection view's favorites
   (`plan-collection-cache.md`), whose Favorites entry lists the owned ones. The table can
   sort by it (favorites first) and has a "favorites" quick filter.
@@ -163,6 +163,50 @@ The table:
   (`plan-player.md`).
 - On phones the table shows fewer columns (cover, title, type, listened) and scrolls
   sideways for the rest.
+
+### A lighter source for the scan (to evaluate)
+
+Found 2026-12-07 (`plan-feed-filters.md`, story layout): Bandcamp's mobile app request
+`/api/mobile/24/tralbum_details` returns tracks with durations, price, `is_set_price`,
+`free_download`, `release_date`, `package_details_lite` and `tags` in about 10 KB, against
+310 KB for a release page. Before building the scan, compare it with the release page for
+a few releases (free, name your price, preorder, physical formats, sold out, owned); if it
+has everything, the scan uses it and falls back to the page.
+
+### Physical formats
+
+Wanted (2026-12-07): next to each release in the table, icons showing whether it's sold on
+tape, vinyl, CD or another physical format.
+
+Where it comes from (checked 2026-12-07 on two new releases): the release page's
+`data-tralbum` has `packages`, one entry per physical item, e.g.
+- `type_name` "2 x Vinyl LP", `type_id` 15, `price` 29, `currency` EUR,
+  `quantity_available` 53, `release_date` 11 Dec 2026 (ships then);
+- "Compact Disc (CD)" (`type_id` 1), "Vinyl LP" (2), "Vinyl Box Set" (17), each with its own
+  price; `quantity_available` null means no stock limit shown.
+- Digital-only releases have no `packages` (seen on all four earlier test pages).
+
+The scan already loads each release page, so this adds **no requests**: the formats are
+saved in the release details cache with the rest. Before a release is scanned its cell shows
+"–", like the other scanned columns.
+
+On the page:
+- A **Physical** column with one small icon per kind, drawn by the extension (no Bandcamp
+  artwork): **cassette**, **vinyl record**, **CD**, and a **box** for anything else
+  (box sets of other things, USB, minidisc…). Grouped by name: "Vinyl", "LP", 7"/10"/12" →
+  vinyl; "CD", "Compact Disc" → CD; "Cassette" → cassette; the rest → box. Several of a
+  kind (LP and box set) show one icon.
+- **Sold out:** `quantity_available` **0** (checked 2026-12-07 on a sold-out 7" vinyl from
+  45trio: `quantity_available` 0, `sold_out` null, the page says "Sold Out"; the package is
+  still listed). The icon is greyed out and crossed; if a kind has both sold-out and
+  available items, it shows as available. `null` means no limit shown, so available.
+- **Left out:** packages with `is_live_ticket` true (tickets to a live stream, not a
+  physical item) and those marked `private`.
+- Prices in the package's own currency with `Intl.NumberFormat` (that example is ¥2,200).
+- Hovering (or focusing) an icon lists the items: "2 x Vinyl LP · €29 · 53 left · ships
+  11 Dec 2026".
+- Sort by it (has physical first) and quick filters **Physical available**, then by kind
+  (Cassette, Vinyl, CD).
 
 ### Wishlist heart
 

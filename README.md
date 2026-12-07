@@ -1,4 +1,4 @@
-# Toolkit for Bandcamp
+# UI Enhancements for Bandcamp
 
 A Firefox extension (desktop and Android, Firefox 161+) with small tools that make Bandcamp
 easier to use. Not made by or affiliated with Bandcamp. The toolbar button opens the hub,

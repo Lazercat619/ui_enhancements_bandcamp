@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "Toolkit for Bandcamp",
+  "name": "UI Enhancements for Bandcamp",
   "version": "0.2.0",
-  "description": "Unofficial tools that make Bandcamp easier to use: roomier collection and discography layouts, and Code Sifter, which finds an unredeemed download code without redeeming it.",
+  "description": "Unofficial interface improvements that make Bandcamp easier to use: roomier collection and discography layouts, and Code Sifter, which finds an unredeemed download code without redeeming it.",
   "browser_specific_settings": {
     "gecko": {
-      "id": "bandcamp-toolkit@lazercat619",
+      "id": "ui-enhancements-bandcamp@lazercat619",
       "strict_min_version": "161.0",
       "data_collection_permissions": {
         "required": ["none"]
@@ -23,7 +23,7 @@
     "scripts": ["shared/platform.js", "background/background.js"]
   },
   "action": {
-    "default_title": "Toolkit for Bandcamp",
+    "default_title": "UI Enhancements for Bandcamp",
     "default_icon": "icons/icon.svg"
   },
   "permissions": ["storage", "scripting", "menus"],

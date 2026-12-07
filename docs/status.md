@@ -4,8 +4,8 @@ Last updated 2026-12-07. Read this first when resuming.
 
 ## Built (committed on branch `toolkit-hub`)
 
-- Renamed to **Toolkit for Bandcamp** (placeholder name), add-on ID
-  `bandcamp-toolkit@lazercat619`, version 0.2.0. Not published, so name and ID can still change.
+- Named **UI Enhancements for Bandcamp** (chosen 2026-12-07; "Bandcamp Enhancement Suite" is taken by a
+  Chrome extension), add-on ID `ui-enhancements-bandcamp@lazercat619`, version 0.2.0. Not published yet.
 - **Hub** (`src/hub/`): the toolbar button's page. Opens Code Sifter, turns features on and off.
 - **Collection layout** (`src/features/collection-layout/`): grid or list, cover size, full
   width, hide "appears in N other collections" and favorite tracks.
@@ -27,17 +27,20 @@ Last updated 2026-12-07. Read this first when resuming.
 - `docs/plan-discography-details.md`: release details (single/album, tracks, duration, price,
   release date, owned, listened checkbox), Scan button with progress and adjustable delay,
   **Bandcamp layout / Table** switch on the page, sortable table. Wishlist heart per release
-  (adds/removes on Bandcamp).
+  (adds/removes on Bandcamp). Physical format icons (cassette, vinyl, CD, other).
 - `docs/plan-player.md`: persistent desktop player with a slim bar on every Bandcamp page,
   audio played outside the page so browsing doesn't stop it.
 - `docs/plan-feed-filters.md`: filter the music feed by kind (new releases, fan purchases,
   wishlists, listening suggestions by topic, also bought, subscriptions) and by album or
-  track. Price label on each story ("$1 or more", "Name your price").
+  track. Price label on each story ("$1 or more", "Name your price"). Track list beside each
+  album's cover, supported by under it.
 - `docs/plan-chrome.md`: Firefox first; the Chrome port starts once the UI design is settled.
 - `docs/plan-new-releases-tab.md`: a tab on your own profile page
   listing recent releases by followed artists (from the feed page's 40, kept 60 days),
   newest first, Albums/Tracks/Name your price only checkboxes, New marks, artist filter,
   Dismiss.
+- `docs/plan-supporter-cards.md`: hovering a supporter on an album page shows their
+  collection size, items in common, whether you follow them, followers, artists followed.
 
 ## Next
 

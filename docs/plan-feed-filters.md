@@ -111,14 +111,58 @@ Getting the data for every story:
 Since every story's price is then known, two filters become cheap and are added to the
 filter bar: **Name your price only** and **Hide preorders**.
 
+### Story layout: track list beside the cover
+
+Wanted (2026-12-07): in each album story, the **track list** to the right of the cover and
+Bandcamp's **supported by** section under it (the user's example: cover and title on the
+left; "TRACKLIST" with numbers, titles and durations on the right, the release's text
+below).
+
+The page (feed's server-drawn stories, checked 2026-12-07): `li.story` →
+`.story-innards` → `.tralbum-wrapper`, with `.tralbum-wrapper-col1` (cover
+`.tralbum-art-container`, then `.tralbum-details`: title, artist, featured track) and
+`.tralbum-wrapper-col2.tralbum-owners` (the "supported by" fans), then the buy/wishlist
+controls and `.story-footer` (tags).
+
+The track list isn't in the feed: its data only has each story's **featured track**
+(`track_list` has one entry per story). So it's fetched per album:
+- **Bandcamp's album-details request** (the one its mobile app uses):
+  `GET https://bandcamp.com/api/mobile/24/tralbum_details?band_id=…&tralbum_type=a&tralbum_id=…`,
+  about **10 KB** instead of the 310 KB album page. Checked 2026-12-07: `tracks` (number,
+  title, duration), `about`, `credits`, `release_date`, `price`, `is_set_price`,
+  `free_download`, `package_details_lite`, `tags`. The story already has `band_id`,
+  `tralbum_type` and `tralbum_id`. Not a documented API, so if it stops working the list
+  falls back to the album page (or is left out).
+- Fetched when a story scrolls near the screen, one request at a time, 0.5 s apart, and
+  kept in the release details cache (`plan-discography-details.md`) for 30 days, so albums
+  seen again (or scanned on an artist page) need nothing.
+
+Layout (CSS on Bandcamp's own elements plus one inserted block):
+- `.tralbum-wrapper` becomes two columns: left, the cover with title, artist and featured
+  track under it (as now); right, the inserted **Tracklist** (number, title, duration;
+  the featured track highlighted), then Bandcamp's **supported by** (`.tralbum-owners`)
+  moved under it.
+- Long lists show the first 10 tracks and "Show all 24 tracks".
+- The release's **about** text under supported by, cut to 4 lines with "more": shown in
+  the example; a setting, on by default.
+- Clicking a track opens the album page at that track; playing it in place comes with the
+  player (`plan-player.md`).
+- **Track stories** (a single track): no list, just its duration in the right column, then
+  supported by.
+- Narrow windows (under about 600 px) and phones: the right column goes under the cover.
+- Stories that aren't about a release (follows, messages) are left alone.
+- While loading: "Loading tracks…"; if it fails, only supported by shows.
+- A setting in the hub's **Music feed** card: **Track list beside the cover** (on/off).
+
 ## Steps
 
 1. Content script on `bandcamp.com/*/feed`: read each story's type, item type and suggestion
    topic, the filter bar, hiding, the count, the observer for new stories. Tests on a saved feed page.
 2. Price labels: the page-context script reading `fan_dash_feed_updates`, the labels, the
    Name your price and Hide preorders filters.
-3. Sidebar settings, hub card.
-4. Hide what I own, with the collection cache.
+3. Story layout: track list beside the cover, supported by under it.
+4. Sidebar settings, hub card.
+5. Hide what I own, with the collection cache.
 
 ## Open questions
 
