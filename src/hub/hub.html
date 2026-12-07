@@ -75,6 +75,17 @@
       </fieldset>
     </form>
 
+    <form class="card" data-feature="collectionView">
+      <h3><label><input type="checkbox" name="enabled"> Your collection: toolkit view</label></h3>
+      <p class="muted">On your own collection page (logged in), your whole collection is cached in the browser and shown at once, in place of Bandcamp's grid: search, sort, Albums and Tracks. It uses the grid or list setting above. Off: Bandcamp's own grid.</p>
+      <fieldset>
+        <legend class="visually-hidden">Collection view settings</legend>
+        <p><label><input type="checkbox" name="showHidden"> Include your hidden items</label></p>
+        <p class="row"><span id="collection-cache" class="muted">No collection cached.</span>
+          <button id="clear-collection" type="button">Clear cache</button></p>
+      </fieldset>
+    </form>
+
     <form class="card" data-feature="feedLayout">
       <h3><label><input type="checkbox" name="enabled"> Music feed: track list beside the cover</label></h3>
       <p class="muted">Your feed, bandcamp.com/<i>yourname</i>/feed. Each album's tracks are loaded as you scroll, one album at a time, and kept for 30 days.</p>

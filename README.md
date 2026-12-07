@@ -13,6 +13,12 @@ small fixes to Bandcamp's own behavior are on.
 - **Collection search ignores extra spaces** (on by default): Bandcamp's collection search
   finds nothing when the text has a space before or after it; this searches for the trimmed
   text. (The wishlist tab has no search box.)
+- **Collection toolkit view** (your own `bandcamp.com/<you>`, logged in): your whole collection,
+  hidden items included, cached in the browser and shown at once in place of Bandcamp's grid,
+  with search, sorting, Albums/Tracks checkboxes and a hidden-items filter. Uses the grid or
+  list setting above. The first caching takes about a minute and a half for 4,600 items; after
+  that the page reads the cache, and fetches again only when your collection's counts change
+  (or on **Refresh now**).
 - **Music feed layout** (`bandcamp.com/<fan>/feed`): each album's track list to the right of
   its cover, "supported by" under it, then the album's description. Track lists come from
   Bandcamp's album-details request (about 10 KB each), loaded as you scroll and kept 30 days.
@@ -67,10 +73,15 @@ Needs Firefox 161+ and, for the npm scripts, Node.js.
 ```sh
 npm install
 npm start               # Firefox with the extension loaded, reloads on change
+npm run start:fresh     # the same in a throwaway profile
 npm run start:android   # on a phone over USB (adb)
 npm run lint            # checks the manifest and code against addons.mozilla.org rules
 npm run build           # packages a .zip into dist/
 ```
+
+`npm start` uses a Firefox profile kept in `.firefox-profile/` (git-ignored; settings in
+`web-ext-config.mjs`), so your Bandcamp login and the extension's data (settings, caches,
+Listened and favorites) are still there next time. Delete the folder to start over.
 
 Without Node: open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**
 and pick `src/manifest.json`.

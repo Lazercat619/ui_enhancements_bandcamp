@@ -3,7 +3,8 @@
   "version": "0.2.0",
   "private": true,
   "scripts": {
-    "start": "web-ext run --source-dir src",
+    "start": "web-ext run",
+    "start:fresh": "web-ext run --no-config-discovery --source-dir src",
     "start:android": "web-ext run --source-dir src --target firefox-android",
     "lint": "web-ext lint --source-dir src",
     "build": "web-ext build --source-dir src --artifacts-dir dist --overwrite-dest",

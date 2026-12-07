@@ -18,6 +18,7 @@ Phone testing (Firefox for Android) waits until everything is tested on desktop.
 | Collection and wishlist layout: grid/list, cover size, full width, hide extras | `src/features/collection-layout` | live: a public collection, desktop and 420 px; your wishlist tab logged in (grid and list) | a real Android phone |
 | Collection search ignores extra spaces (on by default) | `src/features/collection-search` | unit (4), live logged in (with and without the fix) | — (the wishlist tab has no search box) |
 | Discography table: Bandcamp/Table switch, scan, type, tracks, duration, price, release date, physical icons, owned, wishlist heart, Listened, favorites, sort, filters | `src/features/discography-table`, `src/background/releases.js` | unit (price labels, durations); live logged in on two artists (63 and 13 releases): scan, sorting, filters, switch, owned marks from your collection; wishlist heart clicked by the user (works, 2026-12-07) | a real Android phone (cramped beside Bandcamp's sidebar) |
+| Collection toolkit view: cache (visible and hidden), search, sort, Albums/Tracks, hidden filter, refresh, hub switch and Clear cache | `src/features/collection-view` | live logged in on your collection (4,639 items): first caching 85 s, search, filters, sorts (under 1 s), list view, wishlist tab and back, reload from cache, off | |
 | Music feed layout: track list beside the cover, supported by under it, description | `src/features/feed-layout` | live logged in: desktop, 420 px, off | no unit tests; a real Android phone |
 | Chrome groundwork (`shared/platform.js`) | `src/shared` | unit, smoke, live in Firefox | Chrome itself (comes with the port) |
 
@@ -25,7 +26,7 @@ Phone testing (Firefox for Android) waits until everything is tested on desktop.
 
 | Feature | Plan | Checked against Bandcamp so far | Still to check |
 | --- | --- | --- | --- |
-| Collection cache and toolkit view: switch in the hub, custom order (new purchases on top), folders, favorites, hidden items, Albums/Tracks checkboxes, file export/import | `plan-collection-cache.md` | probe logged in: batches of 500, hidden items, owned items | |
+| Collection view, stages 2–3: custom order (new purchases on top), folders, favorites, file export/import | `plan-collection-cache.md` | probe logged in: batches of 500, hidden items, owned items | |
 | Bulk download of owned items: format, checkboxes, queue, progress, cancel | `plan-collection-cache.md` | probe logged in: download page, formats, preparing a file | Firefox for Android's `downloads` API (partial) |
 | Wishlist cache | `plan-collection-cache.md` | — (same request as the collection) | |
 | Persistent player with a slim bar (desktop) | `plan-player.md` | live: Firefox audio host (pinned Player tab); probe: stream links of an owned album | media keys from the Player tab; real Bandcamp audio in a visible window |

@@ -106,8 +106,16 @@ so other visitors don't see them. The user has 1,041 visible and 3,597 hidden.
   refreshes, so switching back is instant.
 - A collection that isn't cached yet shows Bandcamp's grid with an offer to cache it.
 - It uses the layout settings already built (grid or list, cover size, full width), and
-  `loading="lazy"` covers with `content-visibility: auto`, so 5,000 items stay smooth without
-  extra libraries.
+  `loading="lazy"` covers. **Built 2026-12-07:** search, sort and filters run over the whole
+  collection, but only the first 150 matches are drawn, and 150 more as you scroll near the
+  end. Drawing all 4,639 at once was fine, but each re-sort then kept the browser busy for
+  6 s, or 46 s with `content-visibility: auto` (measured), so that style isn't used.
+  Also: `Intl.Collator`/`localeCompare` are very slow from a Firefox content script, so text
+  sorts compare keys made once per item.
+- **Built 2026-12-07, first version:** your own collection only (logged in); refresh fetches
+  everything again (about 85 s for 4,639 items) when the page's collection or hidden counts
+  differ from those at the last fetch, or on **Refresh now**; the hub shows the cache size
+  and has **Clear cache**. Incremental refresh (only new purchases) can come later.
 - Sort: custom order, date bought (Bandcamp's order), artist, title. A search box filters
   as you type, with no server request.
 - Clicking an item opens its album page. **Listening from the toolkit view is a future

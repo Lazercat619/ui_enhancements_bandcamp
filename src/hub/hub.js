@@ -46,6 +46,27 @@ Toolkit.watch((all) => {
   document.querySelectorAll("form[data-feature]").forEach(show);
 });
 
+// ---- Collection cache --------------------------------------------------------------------------
+
+async function showCollectionCache() {
+  const all = await browser.storage.local.get(null);
+  const caches = Object.entries(all).filter(([key]) => key.startsWith("collection:")).map(([, value]) => value);
+  const items = caches.reduce((sum, c) => sum + (c.items?.length ?? 0), 0);
+  const latest = Math.max(0, ...caches.map((c) => c.fetched ?? 0));
+  el("collection-cache").textContent = caches.length
+    ? `Cached: ${items.toLocaleString()} items, updated ${new Date(latest).toLocaleString()}.`
+    : "No collection cached.";
+  el("clear-collection").disabled = !caches.length;
+}
+el("clear-collection").addEventListener("click", async () => {
+  const keys = Object.keys(await browser.storage.local.get(null)).filter((key) => key.startsWith("collection:"));
+  await browser.storage.local.remove(keys);
+});
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && Object.keys(changes).some((key) => key.startsWith("collection:"))) showCollectionCache();
+});
+showCollectionCache();
+
 // ---- Access to Bandcamp ----------------------------------------------------------------------
 
 async function checkPermission() {
