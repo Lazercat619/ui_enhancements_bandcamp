@@ -3,46 +3,17 @@
 // Layout is in feed-layout.css, scoped by data-bct-feed on <html>.
 //
 // The feed's own data has only each story's featured track, so the list comes from the
-// album-details request Bandcamp's mobile app uses (about 10 KB), fetched when a story comes
-// near the screen, one at a time, and kept in storage.local for 30 days.
+// album-details request Bandcamp's mobile app uses (about 10 KB, background/releases.js),
+// fetched when a story comes near the screen, one at a time, and kept for 30 days.
 (() => {
   if (!/^\/[^/]+\/feed\/?$/.test(location.pathname)) return;
 
-  const API = "https://bandcamp.com/api/mobile/24/tralbum_details";
-  const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
   const GAP_MS = 500; // between requests
   const SHOWN = 10; // tracks shown before "Show all"
   const root = document.documentElement;
 
-  // ---- Release details: storage, then the network ------------------------------------------
-  const storageKey = (key) => `release:${key}`;
-
-  async function cached(key) {
-    const { [storageKey(key)]: entry } = await browser.storage.local.get(storageKey(key));
-    return entry && Date.now() - entry.fetched < KEEP_MS ? entry : null;
-  }
-
-  // Keeps only what the feed shows.
-  function fromApi(data) {
-    return {
-      fetched: Date.now(),
-      tracks: (data.tracks ?? []).map((t) => ({ n: t.track_num, title: t.title ?? "", d: t.duration ?? 0, id: t.track_id })),
-      about: (data.about ?? "").trim(),
-    };
-  }
-
-  async function fetchDetails({ key, bandId }) {
-    const url = `${API}?band_id=${encodeURIComponent(bandId)}&tralbum_type=${key[0]}&tralbum_id=${key.slice(1)}`;
-    const response = await fetch(url, { credentials: "omit" });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const data = await response.json();
-    if (data.error || !Array.isArray(data.tracks)) throw new Error(data.error_message || "no tracks");
-    const entry = fromApi(data);
-    await browser.storage.local.set({ [storageKey(key)]: entry });
-    return entry;
-  }
-
-  // One request at a time, GAP_MS apart. Stories already in storage skip the queue.
+  // ---- Release details, from background/releases.js (kept 30 days in storage.local) ---------
+  // One request at a time, GAP_MS apart; releases already stored don't wait.
   const queue = [];
   let running = false;
   async function drain() {
@@ -50,12 +21,16 @@
     running = true;
     while (queue.length) {
       const job = queue.shift();
+      let network = false;
       try {
-        job.done(await fetchDetails(job));
+        const answer = await browser.runtime.sendMessage({ type: "release:get", key: job.key, bandId: job.bandId });
+        if (answer?.error) throw new Error(answer.error);
+        network = answer.network;
+        job.done(answer.entry);
       } catch (err) {
         job.fail(err);
       }
-      if (queue.length) await new Promise((r) => setTimeout(r, GAP_MS));
+      if (network && queue.length) await new Promise((r) => setTimeout(r, GAP_MS));
     }
     running = false;
   }
@@ -141,7 +116,7 @@
     story.aboutBox = li.querySelector(".bct-feed-about-slot");
     const box = li.querySelector(".bct-feed-tracks");
     try {
-      const entry = (await cached(story.key)) ?? (story.bandId ? await request(story) : null);
+      const entry = story.bandId ? await request(story) : null;
       if (entry) drawTracks(box, entry, story);
       else box.replaceChildren();
     } catch {

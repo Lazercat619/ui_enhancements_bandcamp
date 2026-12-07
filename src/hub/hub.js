@@ -18,7 +18,9 @@ function show(form) {
     if (input.type === "checkbox") input.checked = Boolean(value);
     else if (input.type === "radio") input.checked = input.value === value;
     else input.value = value;
-    if (input.type === "range") input.closest(".size").querySelector("output").textContent = `${value} px`;
+    if (input.type === "range") {
+      input.closest(".size").querySelector("output").textContent = input.dataset.unit === "ms" ? `${value / 1000} s` : `${value} px`;
+    }
   }
   form.querySelector("fieldset").disabled = !values.enabled;
   form.dataset.view = values.view;

@@ -1,0 +1,57 @@
+// How release details are shown: prices, durations, dates. Used by content scripts.
+// Defines globalThis.ReleaseFormat.
+(() => {
+  if (globalThis.ReleaseFormat) return;
+
+  function money(amount, currency) {
+    if (amount == null) return "";
+    if (!currency) return String(amount);
+    try {
+      return new Intl.NumberFormat(undefined, { style: "currency", currency, minimumFractionDigits: amount % 1 ? 2 : 0 }).format(amount);
+    } catch {
+      return `${amount} ${currency}`;
+    }
+  }
+
+  // "Free", "Name your price", "£0.50 or more", "£9", "Not for sale", plus " · Preorder".
+  // Rules checked against release pages (docs/plan-discography-details.md); fixed price and
+  // not for sale haven't been seen yet.
+  function priceLabel(price) {
+    if (!price) return "";
+    let label;
+    if (price.free) label = "Free";
+    else if (!price.purchasable || !price.digital) label = "Not for sale";
+    else if (price.set) label = money(price.min, price.currency);
+    else if (!price.min) label = "Name your price";
+    else label = `${money(price.min, price.currency)} or more`;
+    return price.preorder ? `${label} · Preorder` : label;
+  }
+
+  // For sorting: free, name your price, then by amount, then not for sale.
+  function priceRank(price) {
+    if (!price) return null;
+    if (price.free) return -2;
+    if (!price.purchasable || !price.digital) return Number.MAX_SAFE_INTEGER;
+    if (!price.set && !price.min) return -1;
+    return price.min ?? 0;
+  }
+
+  function duration(seconds) {
+    const s = Math.round(seconds ?? 0);
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = String(s % 60).padStart(2, "0");
+    return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+  }
+
+  // "48 min", "1 h 18 min"
+  function longDuration(seconds) {
+    const m = Math.round((seconds ?? 0) / 60);
+    return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+  }
+
+  function date(ms) {
+    if (ms == null) return "";
+    return new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  }
+
+  globalThis.ReleaseFormat = { money, priceLabel, priceRank, duration, longDuration, date };
+})();

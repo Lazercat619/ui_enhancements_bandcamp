@@ -164,7 +164,7 @@ The table:
 - On phones the table shows fewer columns (cover, title, type, listened) and scrolls
   sideways for the rest.
 
-### A lighter source for the scan (to evaluate)
+### A lighter source for the scan (evaluated 2026-12-07: used)
 
 Found 2026-12-07 (`plan-feed-filters.md`, story layout): Bandcamp's mobile app request
 `/api/mobile/24/tralbum_details` returns tracks with durations, price, `is_set_price`,
@@ -172,6 +172,15 @@ Found 2026-12-07 (`plan-feed-filters.md`, story layout): Bandcamp's mobile app r
 310 KB for a release page. Before building the scan, compare it with the release page for
 a few releases (free, name your price, preorder, physical formats, sold out, owned); if it
 has everything, the scan uses it and falls back to the page.
+
+Result (six releases: free, name your price track, minimum price and owned, preorder with
+vinyl, CD/vinyl/box set, sold-out 7"): type, track count, minimum price, `is_set_price`, free
+download, preorder, release date and currency agree with the page; durations are *better*
+for preorders (the page only times released tracks). It lists physical editions by title
+only (`package_details_lite`), without kind or stock, and doesn't say owned or wishlisted.
+So the scan uses it for everything, reads the release page only for releases that have
+physical editions, and takes owned and wishlisted from the library (your collection and
+wishlist, about 12 requests for the user's 4,650 items).
 
 ### Physical formats
 

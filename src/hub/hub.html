@@ -50,18 +50,28 @@
       </fieldset>
     </form>
 
-    <form class="card" data-feature="discographyLayout">
-      <h3><label><input type="checkbox" name="enabled"> Artist discography</label></h3>
-      <p class="muted">Artists' music pages, like <i>artist</i>.bandcamp.com/music.</p>
+    <form class="card" data-feature="discographyTable">
+      <h3><label><input type="checkbox" name="enabled"> Artist discography table</label></h3>
+      <p class="muted">Artists' music pages, like <i>artist</i>.bandcamp.com/music. A switch above the releases chooses Bandcamp's layout or a table you can sort and filter; <b>Scan releases</b> fills in each release's details.</p>
       <fieldset>
-        <legend class="visually-hidden">Discography layout settings</legend>
-        <p class="row">View:
-          <label><input type="radio" name="view" value="grid"> Grid</label>
-          <label><input type="radio" name="view" value="list"> List</label>
+        <legend class="visually-hidden">Discography table settings</legend>
+        <p class="row">Layout:
+          <label><input type="radio" name="view" value="table"> Table</label>
+          <label><input type="radio" name="view" value="bandcamp"> Bandcamp's</label>
         </p>
-        <p class="size grid-only"><label>Cover size <input type="range" name="gridSize" min="100" max="400" step="10"></label> <output></output></p>
-        <p class="size list-only"><label>Cover size <input type="range" name="listSize" min="40" max="160" step="4"></label> <output></output></p>
-        <p><label><input type="checkbox" name="fullWidth"> Use the full window width</label></p>
+        <p class="size"><label>Wait between releases while scanning <input type="range" name="delay" min="500" max="10000" step="500" data-unit="ms"></label> <output></output></p>
+        <p class="row">Columns:
+          <label><input type="checkbox" name="colType"> Type</label>
+          <label><input type="checkbox" name="colTracks"> Tracks</label>
+          <label><input type="checkbox" name="colDuration"> Duration</label>
+          <label><input type="checkbox" name="colPrice"> Price</label>
+          <label><input type="checkbox" name="colReleased"> Released</label>
+          <label><input type="checkbox" name="colPhysical"> Physical</label>
+          <label><input type="checkbox" name="colOwned"> Owned</label>
+          <label><input type="checkbox" name="colWishlist"> Wishlist</label>
+          <label><input type="checkbox" name="colListened"> Listened</label>
+          <label><input type="checkbox" name="colFavorite"> Favorite</label>
+        </p>
       </fieldset>
     </form>
 
@@ -79,7 +89,7 @@
     <h2 id="h-fixes">Fixes</h2>
     <form class="card" data-feature="collectionSearch">
       <h3><label><input type="checkbox" name="enabled"> Collection search ignores extra spaces</label></h3>
-      <p class="muted">Bandcamp finds nothing for “ schemes” with a space before or after it. This searches for the text without those spaces.</p>
+      <p class="muted">On your collection, Bandcamp finds nothing for “ schemes” with a space before or after it. This searches for the text without those spaces.</p>
       <fieldset hidden></fieldset>
     </form>
   </section>

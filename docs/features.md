@@ -1,0 +1,44 @@
+# Features and testing
+
+What has been built, what is planned, and how each part has been tested. Update this when a
+feature is built or tested. Details are in each `plan-*.md`; `status.md` is the short summary.
+
+Tested by: **unit** = `python test/run.py`; **smoke** = `python test/smoke.py`; **live** =
+headless Firefox with the extension on real Bandcamp pages (logged in where noted);
+**probe** = a read-only request to Bandcamp to check how it behaves.
+
+Phone testing (Firefox for Android) waits until everything is tested on desktop.
+
+## Built
+
+| Feature | Where | Tested | Not tested yet |
+| --- | --- | --- | --- |
+| Code Sifter: find an unredeemed code, OCR, redeem on request | `src/app`, `src/content` | unit, smoke, live (0.1.0) | |
+| Hub: opens Code Sifter, feature switches | `src/hub` | unit (settings), live (opens and reuses the Code Sifter tab) | |
+| Collection and wishlist layout: grid/list, cover size, full width, hide extras | `src/features/collection-layout` | live: a public collection, desktop and 420 px; your wishlist tab logged in (grid and list) | a real Android phone |
+| Collection search ignores extra spaces (on by default) | `src/features/collection-search` | unit (4), live logged in (with and without the fix) | — (the wishlist tab has no search box) |
+| Discography table: Bandcamp/Table switch, scan, type, tracks, duration, price, release date, physical icons, owned, wishlist heart, Listened, favorites, sort, filters | `src/features/discography-table`, `src/background/releases.js` | unit (price labels, durations); live logged in on two artists (63 and 13 releases): scan, sorting, filters, switch, owned marks from your collection; wishlist heart clicked by the user (works, 2026-12-07) | a real Android phone (cramped beside Bandcamp's sidebar) |
+| Music feed layout: track list beside the cover, supported by under it, description | `src/features/feed-layout` | live logged in: desktop, 420 px, off | no unit tests; a real Android phone |
+| Chrome groundwork (`shared/platform.js`) | `src/shared` | unit, smoke, live in Firefox | Chrome itself (comes with the port) |
+
+## Planned
+
+| Feature | Plan | Checked against Bandcamp so far | Still to check |
+| --- | --- | --- | --- |
+| Collection cache and toolkit view: switch in the hub, custom order (new purchases on top), folders, favorites, hidden items, Albums/Tracks checkboxes, file export/import | `plan-collection-cache.md` | probe logged in: batches of 500, hidden items, owned items | |
+| Bulk download of owned items: format, checkboxes, queue, progress, cancel | `plan-collection-cache.md` | probe logged in: download page, formats, preparing a file | Firefox for Android's `downloads` API (partial) |
+| Wishlist cache | `plan-collection-cache.md` | — (same request as the collection) | |
+| Persistent player with a slim bar (desktop) | `plan-player.md` | live: Firefox audio host (pinned Player tab); probe: stream links of an owned album | media keys from the Player tab; real Bandcamp audio in a visible window |
+| Discography table: prices not seen yet | `plan-discography-details.md` | free, name your price, "or more", preorder | **fixed price**, **not for sale**, **a sale (discount)** |
+| Feed filters (kinds, listening-suggestion topics, Albums/Tracks, Name your price only, Hide preorders) and price labels | `plan-feed-filters.md` | probe logged in: story kinds, suggestion topics, prices | prices: fixed, sale |
+| New releases tab on your profile (Albums/Tracks/Name your price only, New marks, artist filter) | `plan-new-releases-tab.md` | probe logged in: the feed page's 40 new releases | |
+| Dismiss a new release | `plan-new-releases-tab.md` | — | a real dismiss of one release (changes the account: needs a go-ahead) |
+| Supporter hover cards on album pages | `plan-supporter-cards.md` | probe logged in: all five numbers on a fan's profile | |
+| Chrome port | `plan-chrome.md` | — | starts once the Firefox UI is settled |
+
+## Later (decided, not planned in detail)
+
+- Listening from the collection's toolkit view (uses the player).
+- Desktop-to-desktop sync of order, folders, favorites and Listened (Firefox Sync, Chrome sync).
+- A Follow button on supporter cards; the same cards wherever fan icons appear.
+- Feed filters on genre and tags; "Hide what I own" on the feed (needs the collection cache).

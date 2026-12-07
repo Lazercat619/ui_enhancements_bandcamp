@@ -22,12 +22,21 @@
       enabled: false,
       showAbout: true, // the release's description under the track list
     },
-    discographyLayout: {
+    discographyTable: {
       enabled: false,
-      view: "grid",
-      gridSize: 180,
-      listSize: 64,
-      fullWidth: true,
+      view: "table", // "table" or "bandcamp", switched on the artist's page
+      delay: 1000, // ms between requests while scanning
+      // Columns shown (cover and title always are)
+      colType: true,
+      colTracks: true,
+      colDuration: true,
+      colPrice: true,
+      colReleased: true,
+      colPhysical: true,
+      colOwned: true,
+      colWishlist: true,
+      colListened: true,
+      colFavorite: true,
     },
   };
 

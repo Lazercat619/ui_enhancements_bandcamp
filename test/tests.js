@@ -40,12 +40,12 @@ await test("settings: defaults fill in what isn't saved", async () => {
   fakeStorage({ features: { collectionLayout: { enabled: true, view: "list" } } });
   const all = await Toolkit.load();
   eq([all.collectionLayout.enabled, all.collectionLayout.view, all.collectionLayout.gridSize], [true, "list", 180]);
-  eq(all.discographyLayout, Toolkit.FEATURES.discographyLayout);
+  eq(all.discographyTable, Toolkit.FEATURES.discographyTable);
 });
 await test("settings: update changes one feature and keeps the rest", async () => {
   const data = fakeStorage({ features: { collectionLayout: { enabled: true } } });
-  await Toolkit.update("discographyLayout", { enabled: true, gridSize: 250 });
-  eq([data.features.collectionLayout.enabled, data.features.discographyLayout.enabled, data.features.discographyLayout.gridSize], [true, true, 250]);
+  await Toolkit.update("discographyTable", { enabled: true, delay: 2500 });
+  eq([data.features.collectionLayout.enabled, data.features.discographyTable.enabled, data.features.discographyTable.delay], [true, true, 2500]);
 });
 await test("settings: layout attributes follow the settings, and go when it's off", () => {
   const root = document.documentElement;
@@ -58,6 +58,31 @@ await test("settings: layout attributes follow the settings, and go when it's of
       root.style.getPropertyValue("--t-x-size")], [false, false, false, ""]);
 });
 delete globalThis.browser;
+
+// --- Release labels (src/shared/release-format.js) -------------------------------------------
+// The cases checked against Bandcamp's pages on 2026-12-07 (docs/plan-discography-details.md).
+const price = (o) => ({ min: 0, set: false, free: false, currency: "GBP", preorder: false, purchasable: true, digital: true, ...o });
+await test("prices: free, name your price, minimum, fixed, not for sale, preorder", () => {
+  const L = ReleaseFormat.priceLabel;
+  eq([
+    L(price({ free: true, purchasable: false, currency: "USD" })),
+    L(price({})),
+    L(price({ min: 0.5 })).replace(/\s/g, " "),
+    L(price({ min: 9, set: true })),
+    L(price({ purchasable: false })),
+    L(price({ min: 13, currency: "EUR", preorder: true })).endsWith("or more · Preorder"),
+  ], ["Free", "Name your price", "£0.50 or more", "£9", "Not for sale", true]);
+});
+await test("prices: sort order is free, name your price, by amount, not for sale", () => {
+  const R = ReleaseFormat.priceRank;
+  const order = [price({ min: 5 }), price({ purchasable: false }), price({}), price({ free: true }), price({ min: 0.5 })]
+    .map((p) => [R(p), ReleaseFormat.priceLabel(p)]).sort((a, b) => a[0] - b[0]).map((x) => x[1].replace(/\s/g, " "));
+  eq(order, ["Free", "Name your price", "£0.50 or more", "£5 or more", "Not for sale"]);
+});
+await test("durations", () => {
+  eq([ReleaseFormat.duration(186), ReleaseFormat.duration(4659), ReleaseFormat.longDuration(368), ReleaseFormat.longDuration(4659)],
+     ["3:06", "1:17:39", "6 min", "1 h 18 min"]);
+});
 
 // --- Collection search trimming (src/features/collection-search/search-trim-main.js) --------
 // A stand-in for jQuery's Deferred: resolves with several values, like Bandcamp's search.

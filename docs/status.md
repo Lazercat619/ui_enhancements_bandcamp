@@ -14,6 +14,9 @@ Last updated 2026-12-07. Read this first when resuming.
 - **Collection search ignores extra spaces** (`src/features/collection-search/`, on by
   default): trims the search text before Bandcamp's search; also for the
   wishlist search. Checked live on the user's collection 2026-12-07.
+- **Artist discography table** (`src/features/discography-table/`, `src/background/releases.js`,
+  off until turned on in the hub; replaces the discography grid/list layout): built and
+  checked live 2026-12-07; wishlist heart tested by the user.
 - **Music feed layout** (`src/features/feed-layout/`, off until turned on in the hub): track list beside each album's cover, supported by under it, then the
   description. Checked live on the user's feed 2026-12-07.
 - **Chrome groundwork:** `src/shared/platform.js`; rules in `docs/plan-chrome.md`.
@@ -54,3 +57,5 @@ Last updated 2026-12-07. Read this first when resuming.
    pages say `is_purchased`. Still unseen: a fixed-price release, a not-for-sale release.
    Firefox audio host tested: a pinned Player tab (the background page is unloaded).
 4. Branch `toolkit-hub` is not pushed or merged yet.
+
+Phone testing waits until every feature is tested on desktop (decided 2026-12-07).

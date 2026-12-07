@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "UI Enhancements for Bandcamp",
   "version": "0.2.0",
-  "description": "Unofficial interface improvements that make Bandcamp easier to use: roomier collection and discography layouts, and Code Sifter, which finds an unredeemed download code without redeeming it.",
+  "description": "Unofficial interface improvements that make Bandcamp easier to use: roomier collection layouts, a sortable table of an artist's releases, track lists on the music feed, and Code Sifter, which finds an unredeemed download code without redeeming it.",
   "browser_specific_settings": {
     "gecko": {
       "id": "ui-enhancements-bandcamp@lazercat619",
@@ -20,7 +20,7 @@
     "96": "icons/icon.svg"
   },
   "background": {
-    "scripts": ["shared/platform.js", "background/background.js"]
+    "scripts": ["shared/platform.js", "background/releases.js", "background/background.js"]
   },
   "action": {
     "default_title": "UI Enhancements for Bandcamp",
@@ -58,8 +58,8 @@
     {
       "matches": ["https://*.bandcamp.com/*"],
       "exclude_matches": ["https://bandcamp.com/*"],
-      "js": ["shared/platform.js", "features/settings.js", "features/discography-layout/discography-layout.js"],
-      "css": ["features/discography-layout/discography-layout.css"],
+      "js": ["shared/platform.js", "features/settings.js", "shared/marks.js", "shared/release-format.js", "features/discography-table/discography-table.js"],
+      "css": ["features/discography-table/discography-table.css"],
       "run_at": "document_start"
     }
   ],

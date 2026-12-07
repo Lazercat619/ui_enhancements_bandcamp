@@ -1,0 +1,146 @@
+/* Artist discography table (discography-table.js). Scoped by data-bct-dtable on <html>:
+   "bandcamp" shows Bandcamp's grid and only the layout switch; "table" hides the grid and shows
+   the table, using the full window width on pages that have the grid. */
+
+html:not([data-bct-dtable]) .bct-dt { display: none !important; }
+html[data-bct-dtable="bandcamp"] .bct-dt > :not(.bct-dt-top),
+html[data-bct-dtable="bandcamp"] .bct-dt-scan { display: none !important; }
+html[data-bct-dtable="table"] ol#music-grid { display: none !important; }
+
+/* Full width: Bandcamp's music column is about 750 px. */
+html[data-bct-dtable="table"] #centerWrapper:has(ol#music-grid) { width: auto !important; }
+html[data-bct-dtable="table"] #pgBd:has(ol#music-grid) {
+  width: auto !important;
+  margin-left: 24px !important;
+  margin-right: 24px !important;
+}
+html[data-bct-dtable="table"] .leftMiddleColumns:has(ol#music-grid) { width: calc(100% - 150px) !important; }
+
+.bct-dt {
+  font-size: 13px;
+  line-height: 1.4;
+  color: #333;
+  margin: 0 0 16px;
+}
+.bct-dt button,
+.bct-dt select,
+.bct-dt input {
+  font: inherit;
+  color: inherit;
+}
+.bct-dt-top,
+.bct-dt-filters,
+.bct-dt-scan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.bct-dt-top { justify-content: space-between; margin-bottom: 10px; }
+.bct-dt-filters { margin-bottom: 8px; }
+
+.bct-dt-switch { display: inline-flex; border: 1px solid #ccc; border-radius: 4px; overflow: hidden; }
+.bct-dt-switch button {
+  border: 0;
+  background: #fff;
+  padding: 4px 12px;
+  cursor: pointer;
+}
+.bct-dt-switch button + button { border-left: 1px solid #ccc; }
+.bct-dt-switch button[aria-pressed="true"] { background: #333; color: #fff; }
+
+.bct-dt-scan button {
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  background: #fff;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+.bct-dt-scan button.bct-primary { background: #1da0c3; border-color: #1da0c3; color: #fff; }
+.bct-dt-scan progress { width: 140px; }
+.bct-dt:not(.bct-scanning) .bct-scanning-only,
+.bct-dt.bct-scanning .bct-idle-only,
+.bct-dt.bct-scanning .bct-dt-scaninfo { display: none; }
+.bct-dt:not(.bct-scanning) .bct-dt-scan progress:not([value]),
+.bct-dt:not(.bct-scanning) .bct-dt-scan progress[value="0"] { display: none; }
+.bct-dt-progress-text { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.bct-dt-text { width: 200px; padding: 3px 6px; border: 1px solid #ccc; border-radius: 4px; }
+.bct-dt-check { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.bct-dt-count { margin-left: auto; color: #777; }
+.bct-dt-message { margin: 4px 0 8px; padding: 6px 10px; background: #fff4e5; border-radius: 4px; }
+.bct-dt-library { margin: 0 0 8px; }
+.bct-muted { color: #999; }
+
+.bct-dt-wrap { overflow-x: auto; }
+.bct-dt-table { width: 100%; border-collapse: collapse; }
+.bct-dt-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #fff;
+  border-bottom: 2px solid #ddd;
+  text-align: left;
+  font-weight: normal;
+  white-space: nowrap;
+  padding: 0;
+}
+.bct-dt-table .bct-sort {
+  border: 0;
+  background: none;
+  padding: 6px 8px;
+  cursor: pointer;
+  font-weight: bold;
+  color: #555;
+}
+.bct-dt-table th[aria-sort="ascending"] .bct-sort::after { content: " ▲"; font-size: 9px; }
+.bct-dt-table th[aria-sort="descending"] .bct-sort::after { content: " ▼"; font-size: 9px; }
+.bct-dt-table td {
+  border-bottom: 1px solid #eee;
+  padding: 4px 8px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.bct-dt-table tr:hover td { background: #f7f9fa; }
+.bct-dt-table td.bct-col-cover { width: 40px; padding: 3px 4px; }
+.bct-dt-table td.bct-col-cover img { width: 40px; height: 40px; object-fit: cover; display: block; }
+.bct-dt-table td.bct-col-title { white-space: normal; min-width: 200px; }
+.bct-dt-title { font-weight: bold; }
+.bct-dt-artist { color: #777; font-size: 12px; }
+.bct-dt-table td.bct-col-tracks,
+.bct-dt-table td.bct-col-duration { text-align: right; font-variant-numeric: tabular-nums; }
+.bct-dt-table td.bct-col-listened,
+.bct-dt-table td.bct-col-favorite,
+.bct-dt-table td.bct-col-wishlist { text-align: center; }
+.bct-owned { color: #2a8b2a; }
+
+.bct-heart,
+.bct-star {
+  border: 0;
+  background: none;
+  padding: 0 4px;
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+  color: #999;
+}
+.bct-heart.bct-on { color: #d33; }
+.bct-star.bct-on { color: #e0a800; }
+
+.bct-phys { display: inline-flex; margin-right: 4px; color: #333; cursor: default; }
+.bct-phys svg { width: 16px; height: 16px; }
+.bct-phys.bct-soldout { color: #bbb; }
+
+.bct-visually-hidden {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .bct-dt-count { margin-left: 0; }
+  .bct-dt-text { width: 100%; }
+  .bct-dt-table td.bct-col-title { min-width: 140px; }
+}

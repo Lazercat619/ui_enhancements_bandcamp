@@ -43,6 +43,14 @@ Read from the page and its script (`fan_2017-*.js`) on 2026-12-07, logged out:
   the first 20 hidden keys in `hidden_data.pending_sequence` and a `last_token`.
 - So the first fetch uses **batches of 500**: the user's 1,041 + 3,597 items take about 10
   requests, a minute or so with the pause between them. Refreshes stay small batches.
+- **Paging (corrected 2026-12-07):** continue from the **last item's `token`**, not
+  `last_token`. For `collection_items`, `last_token` moves only 20 items on, so 500-item
+  batches overlapped by 480 (14 requests gave 760 unique items). With the last item's token:
+  3 requests for 1,042 visible items, 8 for 3,597 hidden, 1 for the wishlist, no repeats.
+  (`hidden_items` and `wishlist_items` return the same token either way.)
+- Firefox unloads the background page after about 30 s without messages, so a long fetch is
+  driven from the page one batch per message (built for the discography table's owned and
+  wishlist marks: `background/releases.js`, `library:page`).
 - In the user's items, `is_purchasable: false` meant **free download** (both examples had a
   Free Download button), not "no longer for sale".
 

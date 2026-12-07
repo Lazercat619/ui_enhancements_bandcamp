@@ -10,18 +10,21 @@ small fixes to Bandcamp's own behavior are on.
   you press **Redeem code**.
 - **Collection and wishlist layout** (`bandcamp.com/<fan>`): grid or list view, cover size,
   full window width, and hiding "appears in N other collections" and favorite tracks.
-- **Collection search ignores extra spaces** (on by default): Bandcamp's collection and
-  wishlist search finds nothing when the text has a space before or after it; this searches
-  for the trimmed text.
+- **Collection search ignores extra spaces** (on by default): Bandcamp's collection search
+  finds nothing when the text has a space before or after it; this searches for the trimmed
+  text. (The wishlist tab has no search box.)
 - **Music feed layout** (`bandcamp.com/<fan>/feed`): each album's track list to the right of
   its cover, "supported by" under it, then the album's description. Track lists come from
   Bandcamp's album-details request (about 10 KB each), loaded as you scroll and kept 30 days.
-- **Artist discography layout** (`<artist>.bandcamp.com/music`): grid or list view, cover
-  size, and full window width.
+- **Artist discography table** (`<artist>.bandcamp.com/music`): a switch above the releases
+  chooses Bandcamp's layout or a table you can sort and filter. **Scan releases** fills in
+  each release's type (single or album), tracks, duration, price, release date and physical
+  editions (cassette, vinyl, CD, other; sold out greyed). Owned and wishlisted come from your
+  collection and wishlist; the heart adds to or removes from your Bandcamp wishlist.
+  Listened and favorites are kept only in the extension.
 
-The layouts are CSS only (`src/features/*/`). Each feature's script sets attributes on
-`<html>` from its settings, and every rule in its stylesheet starts with them, so a feature
-that's off changes nothing. Settings changes show right away in open tabs.
+Each feature (`src/features/*/`) sets attributes on `<html>` from its settings, and every
+rule in its stylesheet starts with them, so a feature that's off changes nothing. Settings changes show right away in open tabs.
 Artists' own domains (not `*.bandcamp.com`) aren't covered yet.
 
 ## Code Sifter: how it works
@@ -86,8 +89,10 @@ python test/smoke.py   # loads the extension into headless Firefox and reads a p
 ### Layout
 
 - `src/manifest.json`: the manifest
-- `src/shared/platform.js`: browser differences (see Browser support)
-- `src/background/`: toolbar button and the image menu
+- `src/shared/platform.js`: browser differences (see Browser support); `marks.js`: Listened
+  and favorites; `release-format.js`: prices, durations, dates
+- `src/background/`: toolbar button, the image menu, and `releases.js`: release details and
+  your library (owned and wishlisted), fetched for the pages
 - `src/hub/`: the hub page (toolbar button): tools and feature settings
 - `src/features/`: page features. `settings.js` holds every feature's defaults and saved
   settings; each feature folder has a content script and stylesheet, listed in the manifest
