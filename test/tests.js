@@ -108,6 +108,28 @@ await test("order: export and import round trip; bad files refused", () => {
   eq(errors, ["this", "this", "this"]);
 });
 
+await test("folders: add, rename, assign, delete; names must differ", () => {
+  const O = CollectionOrder;
+  let { folders, id } = O.addFolder(O.emptyFolders(), " Synthwave ");
+  const second = O.addFolder(folders, "Jazz");
+  folders = O.assign(second.folders, ["a1", "a2"], id);
+  folders = O.assign(folders, ["a2"], second.id);
+  folders = O.assign(folders, ["a3"], id);
+  folders = O.assign(folders, ["a3"], null);
+  eq([id, second.id, folders.of], ["f1", "f2", { a1: "f1", a2: "f2" }]);
+  const dup = (() => { try { O.addFolder(folders, "jazz"); return "accepted"; } catch { return "refused"; } })();
+  folders = O.renameFolder(folders, "f2", "Jazz fusion");
+  folders = O.deleteFolder(folders, "f1");
+  eq([dup, folders.list, folders.of, O.addFolder(folders, "New").id], ["refused", [{ id: "f2", name: "Jazz fusion" }], { a2: "f2" }, "f3"]);
+});
+await test("folders: travel in the export file, cleaned on import", () => {
+  const O = CollectionOrder;
+  const folders = { list: [{ id: "f1", name: "Keep" }, { id: "bad", name: "x" }], of: { a1: "f1", a2: "f9", nope: "f1" } };
+  eq(O.parseFile(O.exportFile({ fanId: 7, keys: ["a1"], folders })).folders, { list: [{ id: "f1", name: "Keep" }], of: { a1: "f1" } });
+  eq(O.parseFile(O.exportFile({ fanId: 7, keys: ["a1"], folders: O.emptyFolders() })).folders, null);
+  eq(O.cleanFolders({ list: [{ id: "f1", name: "A" }], of: { a1: "f1", a2: "f1" } }, ["a2"]).of, { a2: "f1" });
+});
+
 // --- Collection search trimming (src/features/collection-search/search-trim-main.js) --------
 // A stand-in for jQuery's Deferred: resolves with several values, like Bandcamp's search.
 function fakeDeferred() {

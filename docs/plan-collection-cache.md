@@ -174,6 +174,17 @@ Stored compactly: the folder list (id, name), and with each key in the custom or
 index of its folder. So folders add only a byte or two per item to the export file and the
 sync budget.
 
+**Built 2026-12-07** (stored more simply than above, for now): `folders:<fanId>` =
+`{ list: [{ id: "f1", name }], of: { itemKey: folderId } }`, apart from the order; in the
+export file as `folders` (imported files are cleaned: unknown folders and items you don't own
+are dropped). "Use folders" in the hub's collection card, off by default. Folder bar: All,
+each folder with its count, Not in a folder, + New folder, Rename / Delete folder for the one
+shown; the chosen folder is remembered. While arranging: 📁 on each item and **Move to
+folder…** for the selection open a small menu (folders, Not in a folder, + New folder…), and
+items can be dragged onto a folder; the bar then sticks below Bandcamp's pinned tab bar
+(`#grid-tabs-sticky.fixed`, 115 px), and edge scrolling starts below it. Items show their
+folder's name as a mark (not inside that folder's own view).
+
 ### Wishlist cache
 
 Also cache your **wishlist** (Bandcamp's `wishlist_items`, the same call as

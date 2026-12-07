@@ -26,6 +26,11 @@ small fixes to Bandcamp's own behavior are on.
   purchases appear on top. **Export order** / **Import order…** save it to a file and load it
   in another browser; **Reset to date bought** forgets it. Saved apart from the cache, so
   refreshing or clearing the cache keeps it.
+  **Folders** (turn on **Use folders** in the hub): a bar of folders above the grid (All, each
+  folder, Not in a folder, + New folder; Rename and Delete for the one shown). While
+  arranging, 📁 on an item or **Move to folder…** for a selection puts items in a folder, and
+  you can drag items onto a folder in the bar, which stays in view. One folder per item, one
+  level; folders show items in the custom order and travel in the export file.
 - **Music feed layout** (`bandcamp.com/<fan>/feed`): each album's track list to the right of
   its cover, "supported by" under it, then the album's description. Track lists come from
   Bandcamp's album-details request (about 10 KB each), loaded as you scroll and kept 30 days.

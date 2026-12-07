@@ -7,6 +7,10 @@
 // or with Move to top / bottom / position, for one item or several selected; export and import
 // as a file. Saved as storage.local "order:<fanId>" = { keys, updated }.
 //
+// Folders (optional, "Use folders" in the hub): a folder bar to show All, one folder or Not in a
+// folder; while arranging, Move to folder for an item or the selection, or drag items onto a
+// folder. Saved as storage.local "folders:<fanId>" (see order.js) and in the export file.
+//
 // Cache: storage.local "collection:<fanId>" = { fanId, fetched, pageCounts, items }.
 // Items, newest purchase first: { k: "a123", type: "a"|"t", t: title, a: artist, u: url,
 // art: art id, b: bought (ms), h: true if hidden, s: sale item key }.
@@ -79,7 +83,8 @@
     pageCounts: null,
     cache: null,
     fetching: false,
-    filters: { text: "", sort: "custom", albums: true, tracks: true, hidden: "all" },
+    filters: { text: "", sort: "custom", albums: true, tracks: true, hidden: "all", folder: "all" },
+    folders: { list: [], of: {} },
     savedOrder: null, // keys as saved, or null: never arranged
     order: [], // the order shown: CollectionOrder.merge(savedOrder, cache)
     arranging: false,
@@ -110,6 +115,7 @@
     text.append(el("div", "bct-cv-title", item.t), el("div", "bct-cv-artist", item.a));
     if (item.h) text.append(el("span", "bct-cv-mark", "hidden"));
     if (item.type === "t") text.append(el("span", "bct-cv-mark", "track"));
+    text.append(el("span", "bct-cv-mark bct-cv-foldermark"));
     link.append(cover, text);
     li.append(link);
     li.dataset.key = item.k;
@@ -119,7 +125,7 @@
     pick.type = "checkbox";
     pick.setAttribute("aria-label", `Select ${item.t}`);
     tools.append(pick);
-    for (const [action, label, hint] of [["top", "⤒", "Move to top"], ["position", "#", "Move to position…"], ["bottom", "⤓", "Move to bottom"]]) {
+    for (const [action, label, hint] of [["top", "⤒", "Move to top"], ["position", "#", "Move to position…"], ["bottom", "⤓", "Move to bottom"], ["folder", "📁", "Move to folder…"]]) {
       const button = el("button", "bct-cv-move", label);
       button.type = "button";
       button.dataset.action = action;
@@ -164,10 +170,31 @@
   let matched = [];
   let drawn = 0;
 
+  const useFolders = () => Boolean(state.settings?.useFolders);
+
+  function inFolder(key) {
+    const f = state.filters.folder;
+    if (!useFolders() || f === "all") return true;
+    const id = state.folders.of[key] ?? null;
+    return f === "none" ? !id : id === f;
+  }
+
+  // Selection tick and folder mark of a drawn item.
+  function updateItem(e) {
+    e.li.querySelector(".bct-cv-pick").checked = state.selected.has(e.item.k);
+    const id = useFolders() ? state.folders.of[e.item.k] : null;
+    const mark = e.li.querySelector(".bct-cv-foldermark");
+    mark.textContent = id ? state.folders.list.find((f) => f.id === id)?.name ?? "" : "";
+    mark.hidden = !mark.textContent || state.filters.folder === id;
+  }
+
   function drawMore() {
     if (drawn >= matched.length) return;
     const fragment = document.createDocumentFragment();
-    for (const e of matched.slice(drawn, drawn + CHUNK)) fragment.append(e.li);
+    for (const e of matched.slice(drawn, drawn + CHUNK)) {
+      updateItem(e);
+      fragment.append(e.li);
+    }
     drawn = Math.min(drawn + CHUNK, matched.length);
     ui.grid.append(fragment);
   }
@@ -184,7 +211,8 @@
     matched = [...entries].sort(SORTS[f.sort] ?? SORTS.bought).filter(({ item, text }) =>
       (item.type === "t" ? f.tracks : f.albums) &&
       (showHidden ? (f.hidden === "all" || (f.hidden === "hidden") === item.h) : !item.h) &&
-      (!needle || text.includes(needle)));
+      (!needle || text.includes(needle)) &&
+      inFolder(item.k));
     if (keep && drawn) {
       const list = matched.slice(0, Math.min(drawn, matched.length));
       drawn = list.length;
@@ -196,7 +224,8 @@
       ui.grid.replaceChildren();
       drawMore();
     }
-    for (const e of matched.slice(0, drawn)) e.li.querySelector(".bct-cv-pick").checked = state.selected.has(e.item.k);
+    for (const e of matched.slice(0, drawn)) updateItem(e);
+    showFolders();
     showSelection();
     const total = showHidden ? entries.length : entries.filter((e) => !e.item.h).length;
     ui.count.textContent = `${matched.length.toLocaleString()} of ${total.toLocaleString()}`;
@@ -232,8 +261,8 @@
   // ---- Controls --------------------------------------------------------------------------------
 
   function saveFilters() {
-    const { sort, albums, tracks, hidden } = state.filters;
-    browser.storage.local.set({ [STATE_KEY]: { sort, albums, tracks, hidden } });
+    const { sort, albums, tracks, hidden, folder } = state.filters;
+    browser.storage.local.set({ [STATE_KEY]: { sort, albums, tracks, hidden, folder } });
   }
 
   function buildUi(container) {
@@ -324,10 +353,15 @@
     const help = el("span", "bct-cv-muted", "Drag items (the mouse wheel and Page Up/Down scroll meanwhile; Esc cancels), or use ⤒ # ⤓ on an item. Tick several to move them together.");
     const selection = el("span", "bct-cv-selection");
     const selectionMoves = el("span", "bct-cv-selmoves");
-    for (const [action, text] of [["top", "Move to top"], ["position", "Move to position…"], ["bottom", "Move to bottom"], ["clear", "Clear selection"]]) {
+    for (const [action, text] of [["top", "Move to top"], ["position", "Move to position…"], ["bottom", "Move to bottom"], ["folder", "Move to folder…"], ["clear", "Clear selection"]]) {
       const button = el("button", "bct-cv-button", text);
       button.type = "button";
-      button.addEventListener("click", () => action === "clear" ? clearSelection() : moveCommand(action, [...state.selected]));
+      button.dataset.action = action;
+      button.addEventListener("click", () => {
+        if (action === "clear") clearSelection();
+        else if (action === "folder") openFolderMenu(button, [...state.selected]);
+        else moveCommand(action, [...state.selected]);
+      });
       selectionMoves.append(button);
     }
     const files = el("span", "bct-cv-files");
@@ -368,9 +402,14 @@
     // No native drag of links and covers while arranging: the toolkit's own drag replaces it.
     grid.addEventListener("dragstart", (event) => { if (state.arranging) event.preventDefault(); });
 
-    box.append(bar, controls, arrangeBar, message, empty, grid, more);
+    // Folders: All, each folder, Not in a folder, + New folder; Rename and Delete for the one shown.
+    const folderBar = el("nav", "bct-cv-folders");
+    folderBar.setAttribute("aria-label", "Folders");
+    folderBar.addEventListener("click", onFolderBarClick);
+
+    box.append(bar, controls, folderBar, arrangeBar, message, empty, grid, more);
     container.prepend(box);
-    ui = { root: box, status, progress, refresh, count, message, empty, grid, hiddenFilter, arrange, sort, selection, selectionMoves };
+    ui = { root: box, status, progress, refresh, count, message, empty, grid, hiddenFilter, arrange, sort, selection, selectionMoves, folderBar };
   }
 
   function showMessage(text) {
@@ -437,7 +476,9 @@
     const button = event.target.closest(".bct-cv-move");
     if (button) {
       event.preventDefault();
-      moveCommand(button.dataset.action, movingWith(button.closest("li").dataset.key));
+      const keys = movingWith(button.closest("li").dataset.key);
+      if (button.dataset.action === "folder") openFolderMenu(button, keys);
+      else moveCommand(button.dataset.action, keys);
       return;
     }
     // While arranging, a click on an item selects it instead of opening it (not after a drag).
@@ -518,7 +559,18 @@
   // The item under the pointer, also after the page scrolls under a still pointer.
   function markTarget() {
     if (!drag) return;
-    const li = document.elementFromPoint(drag.x, drag.y)?.closest("li.bct-cv-item");
+    const under = document.elementFromPoint(drag.x, drag.y);
+    // Over a folder in the folder bar: drop puts the items in it.
+    const folder = useFolders() ? under?.closest(".bct-cv-folder") : null;
+    for (const f of ui.folderBar.querySelectorAll(".bct-cv-folder-drop")) if (f !== folder) f.classList.remove("bct-cv-folder-drop");
+    drag.folder = folder && folder.dataset.folder !== "all" ? folder : null;
+    drag.folder?.classList.add("bct-cv-folder-drop");
+    if (drag.folder) {
+      clearDropMark();
+      drag.target = null;
+      return;
+    }
+    const li = under?.closest("li.bct-cv-item");
     const target = li && ui.grid.contains(li) && !drag.keys.includes(li.dataset.key) ? li : null;
     if (dropMark !== target) clearDropMark();
     drag.target = target;
@@ -532,7 +584,15 @@
 
   function edgeScroll() {
     if (!drag) return;
-    const top = EDGE - drag.y;
+    // Not over the folder bar (it stays at the top while arranging), and the top zone starts
+    // below it, so pointing at a folder doesn't scroll the page.
+    const bar = useFolders() ? ui.folderBar.getBoundingClientRect() : null;
+    if (bar && drag.y >= bar.top && drag.y <= bar.bottom) {
+      drag.frame = requestAnimationFrame(edgeScroll);
+      return;
+    }
+    const topLine = bar && bar.top <= stickyTop() + 1 ? bar.bottom : 0;
+    const top = drag.y > topLine ? topLine + EDGE - drag.y : 0;
     const bottom = drag.y - (innerHeight - EDGE);
     const speed = top > 0 ? -top : bottom > 0 ? bottom : 0;
     if (speed) scrollBy(0, Math.round((Math.min(speed, EDGE) / EDGE) * 28));
@@ -552,6 +612,10 @@
     cancelDrag();
     if (!done) return; // a click, not a drag
     dragEndedAt = Date.now();
+    if (done.folder) {
+      moveToFolder(done.keys, done.folder.dataset.folder === "none" ? null : done.folder.dataset.folder);
+      return;
+    }
     if (!done.target) return;
     const O = CollectionOrder;
     const key = done.target.dataset.key;
@@ -571,14 +635,197 @@
     document.removeEventListener("keydown", onDragKey, true);
     removeEventListener("scroll", markTarget);
     clearDropMark();
+    for (const f of ui.folderBar.querySelectorAll(".bct-cv-folder-drop")) f.classList.remove("bct-cv-folder-drop");
     dragEndedAt = Date.now();
     drag = null;
+  }
+
+  // ---- Folders ------------------------------------------------------------------------------------
+
+  const foldersKey = () => `folders:${state.fanId}`;
+
+  // Once you scroll, Bandcamp pins its tab bar (#grid-tabs-sticky.fixed) to the top of the
+  // window; the folder bar sticks just below it.
+  function stickyTop() {
+    const tabs = document.getElementById("grid-tabs-sticky");
+    return tabs && getComputedStyle(tabs).position === "fixed" ? tabs.getBoundingClientRect().bottom : 0;
+  }
+  let stuckAt = -1;
+  function placeFolderBar() {
+    const top = Math.max(0, Math.round(stickyTop()));
+    if (top === stuckAt || !ui) return;
+    stuckAt = top;
+    ui.folderBar.style.setProperty("--bct-cv-sticky-top", `${top}px`);
+  }
+  // After Bandcamp's own scroll handler has pinned or unpinned its tabs.
+  let placeFrame = 0;
+  const placeSoon = () => {
+    cancelAnimationFrame(placeFrame);
+    placeFrame = requestAnimationFrame(placeFolderBar);
+  };
+  addEventListener("scroll", placeSoon, { passive: true });
+  addEventListener("resize", placeSoon, { passive: true });
+
+  async function saveFolders(folders, note) {
+    state.folders = folders;
+    if (state.filters.folder !== "all" && state.filters.folder !== "none" && !folders.list.some((f) => f.id === state.filters.folder)) {
+      state.filters.folder = "all";
+      saveFilters();
+    }
+    applyView({ keep: true });
+    await browser.storage.local.set({ [foldersKey()]: folders });
+    if (note != null) showMessage(note);
+  }
+
+  function folderCounts() {
+    const showHidden = state.settings.showHidden;
+    const counts = { all: 0, none: 0 };
+    for (const item of state.cache?.items ?? []) {
+      if (!showHidden && item.h) continue;
+      counts.all++;
+      const id = state.folders.of[item.k];
+      if (id) counts[id] = (counts[id] ?? 0) + 1; else counts.none++;
+    }
+    return counts;
+  }
+
+  function showFolders() {
+    const bar = ui.folderBar;
+    bar.hidden = !useFolders();
+    ui.root.classList.toggle("bct-cv-nofolders", bar.hidden);
+    if (bar.hidden) return;
+    const counts = folderCounts();
+    const current = state.filters.folder;
+    const tab = (id, name) => {
+      const button = el("button", "bct-cv-folder");
+      button.type = "button";
+      button.dataset.folder = id;
+      button.setAttribute("aria-pressed", String(current === id));
+      button.append(el("span", "bct-cv-folder-name", name), el("span", "bct-cv-folder-count", (counts[id] ?? 0).toLocaleString()));
+      return button;
+    };
+    const parts = [tab("all", "All")];
+    for (const f of state.folders.list) parts.push(tab(f.id, f.name));
+    parts.push(tab("none", "Not in a folder"));
+    const add = el("button", "bct-cv-folder-action", "+ New folder");
+    add.type = "button";
+    add.dataset.folderAction = "new";
+    parts.push(add);
+    if (state.folders.list.some((f) => f.id === current)) {
+      for (const [action, text] of [["rename", "Rename"], ["delete", "Delete folder"]]) {
+        const button = el("button", "bct-cv-folder-action", text);
+        button.type = "button";
+        button.dataset.folderAction = action;
+        parts.push(button);
+      }
+    }
+    bar.replaceChildren(...parts);
+  }
+
+  function askFolderName(question, initial) {
+    const name = prompt(question, initial ?? "");
+    return name == null ? null : name;
+  }
+
+  async function newFolder(keys) {
+    const name = askFolderName("Name of the new folder:");
+    if (name == null) return null;
+    try {
+      const { folders, id } = CollectionOrder.addFolder(state.folders, name);
+      const moved = keys?.length ? CollectionOrder.assign(folders, keys, id) : folders;
+      const label = folders.list.find((f) => f.id === id).name;
+      await saveFolders(moved, keys?.length ? `Made the folder "${label}" and moved ${what(keys)} into it.` : `Made the folder "${label}".`);
+      return id;
+    } catch (err) {
+      showMessage(`Couldn't make the folder: ${err.message}.`);
+      return null;
+    }
+  }
+
+  async function onFolderBarClick(event) {
+    const tab = event.target.closest(".bct-cv-folder");
+    if (tab) {
+      if (Date.now() - dragEndedAt < 300) return; // a drop onto the folder, not a click
+      state.filters.folder = tab.dataset.folder;
+      saveFilters();
+      applyView();
+      return;
+    }
+    const action = event.target.closest(".bct-cv-folder-action")?.dataset.folderAction;
+    const current = state.folders.list.find((f) => f.id === state.filters.folder);
+    if (action === "new") {
+      await newFolder(null); // stays on the folder shown; the new one appears in the bar
+    } else if (action === "rename" && current) {
+      const name = askFolderName(`New name for "${current.name}":`, current.name);
+      if (name == null) return;
+      try {
+        await saveFolders(CollectionOrder.renameFolder(state.folders, current.id, name), "");
+      } catch (err) {
+        showMessage(`Couldn't rename the folder: ${err.message}.`);
+      }
+    } else if (action === "delete" && current) {
+      const n = folderCounts()[current.id] ?? 0;
+      if (!confirm(`Delete the folder "${current.name}"? Its ${n.toLocaleString()} items stay in your collection, in no folder.`)) return;
+      await saveFolders(CollectionOrder.deleteFolder(state.folders, current.id), `Deleted the folder "${current.name}".`);
+    }
+  }
+
+  const what = (keys) => (keys.length === 1 ? "1 item" : `${keys.length.toLocaleString()} items`);
+
+  async function moveToFolder(keys, id) {
+    if (!keys.length) return;
+    const name = id ? state.folders.list.find((f) => f.id === id)?.name : null;
+    await saveFolders(CollectionOrder.assign(state.folders, keys, id), id ? `Moved ${what(keys)} to "${name}".` : `Took ${what(keys)} out of their folder.`);
+  }
+
+  // A small menu of folders under `anchor`: choose one, Not in a folder, or a new folder.
+  let folderMenu = null;
+  function closeFolderMenu() {
+    folderMenu?.remove();
+    folderMenu = null;
+    document.removeEventListener("pointerdown", outsideFolderMenu, true);
+    document.removeEventListener("keydown", folderMenuKey, true);
+  }
+  const outsideFolderMenu = (event) => { if (!folderMenu?.contains(event.target)) closeFolderMenu(); };
+  const folderMenuKey = (event) => { if (event.key === "Escape") closeFolderMenu(); };
+
+  function openFolderMenu(anchor, keys) {
+    closeFolderMenu();
+    if (!keys.length) return;
+    if (!useFolders()) {
+      showMessage("Turn on \"Use folders\" in the extension's hub (toolbar button) to use folders.");
+      return;
+    }
+    const menu = el("div", "bct-cv-foldermenu");
+    menu.setAttribute("role", "menu");
+    menu.append(el("div", "bct-cv-foldermenu-title", `Move ${what(keys)} to:`));
+    const option = (text, onPick) => {
+      const button = el("button", null, text);
+      button.type = "button";
+      button.setAttribute("role", "menuitem");
+      button.addEventListener("click", () => { closeFolderMenu(); onPick(); });
+      menu.append(button);
+      return button;
+    };
+    for (const f of state.folders.list) option(f.name, () => moveToFolder(keys, f.id));
+    option("Not in a folder", () => moveToFolder(keys, null));
+    option("+ New folder…", () => newFolder(keys));
+    document.body.append(menu);
+    const box = anchor.getBoundingClientRect();
+    menu.style.left = `${Math.max(4, Math.min(box.left, innerWidth - menu.offsetWidth - 4))}px`;
+    menu.style.top = `${box.bottom + 4 + menu.offsetHeight > innerHeight ? Math.max(4, box.top - menu.offsetHeight - 4) : box.bottom + 4}px`;
+    menu.querySelector("button")?.focus();
+    folderMenu = menu;
+    setTimeout(() => {
+      document.addEventListener("pointerdown", outsideFolderMenu, true);
+      document.addEventListener("keydown", folderMenuKey, true);
+    });
   }
 
   // ---- Export and import ----
 
   function exportOrder() {
-    const text = CollectionOrder.exportFile({ fanId: state.fanId, keys: state.order });
+    const text = CollectionOrder.exportFile({ fanId: state.fanId, keys: state.order, folders: state.folders });
     const link = el("a");
     link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
     link.download = `bandcamp-collection-order-${new Date().toISOString().slice(0, 10)}.json`;
@@ -586,7 +833,7 @@
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-    showMessage(`Exported the order of ${state.order.length.toLocaleString()} items.`);
+    showMessage(`Exported the order of ${state.order.length.toLocaleString()} items${state.folders.list.length ? ` and ${state.folders.list.length.toLocaleString()} folders` : ""}.`);
   }
 
   async function importOrder(file) {
@@ -604,6 +851,11 @@
     const notes = [`Imported the order: ${matching.toLocaleString()} items placed`];
     if (parsed.keys.length > matching) notes.push(`${(parsed.keys.length - matching).toLocaleString()} not in your collection skipped`);
     if (keys.length > matching) notes.push(`${(keys.length - matching).toLocaleString()} not in the file put on top`);
+    if (parsed.folders) {
+      const folders = CollectionOrder.cleanFolders(parsed.folders, state.cache.items.map((i) => i.k));
+      notes.push(`${folders.list.length.toLocaleString()} folders with ${Object.keys(folders.of).length.toLocaleString()} items`);
+      await saveFolders(folders);
+    }
     await saveOrder(keys, `${notes.join(", ")}.`);
   }
 
@@ -669,9 +921,18 @@
     started = true;
     state.fanId = blob.fan_data.fan_id;
     state.pageCounts = { visible: blob.collection_data?.item_count ?? null, hidden: blob.hidden_data?.item_count ?? null };
-    const stored = await browser.storage.local.get([cacheKey(), STATE_KEY, orderKey()]);
+    const stored = await browser.storage.local.get([cacheKey(), STATE_KEY, orderKey(), foldersKey()]);
     state.cache = stored[cacheKey()] ?? null;
     state.savedOrder = stored[orderKey()]?.keys ?? null;
+    state.folders = CollectionOrder.cleanFolders(stored[foldersKey()]);
+    browser.storage.onChanged.addListener((changes, area) => {
+      const change = changes[foldersKey()];
+      if (area !== "local" || !change) return;
+      const next = CollectionOrder.cleanFolders(change.newValue);
+      if (JSON.stringify(next) === JSON.stringify(state.folders)) return;
+      state.folders = next;
+      applyView({ keep: true });
+    });
     // The order changed in another tab (or by an import there): follow it.
     browser.storage.onChanged.addListener((changes, area) => {
       const change = changes[orderKey()];

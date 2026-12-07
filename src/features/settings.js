@@ -18,6 +18,7 @@
     collectionView: {
       enabled: false, // the toolkit view in place of Bandcamp's collection grid
       showHidden: true, // include your hidden items
+      useFolders: false, // folders to organize the collection (toolkit view only)
     },
     collectionSearch: {
       enabled: true, // ignore spaces before and after the collection search text
