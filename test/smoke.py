@@ -18,7 +18,7 @@ import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-ADDON_ID = "code-sifter@lazercat619"
+ADDON_ID = "bandcamp-toolkit@lazercat619"
 DEFAULT_FIREFOX = [r"C:\Program Files\Mozilla Firefox\firefox.exe", "/usr/bin/firefox"]
 
 # Runs in the extension page: picks a made-up code sheet in the page's file box,
@@ -114,7 +114,7 @@ def main():
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     ext_uuid = str(uuid.uuid4())
-    profile = tempfile.mkdtemp(prefix="codesifter-smoke-")
+    profile = tempfile.mkdtemp(prefix="bctoolkit-smoke-")
     Path(profile, "user.js").write_text(
         f'user_pref("extensions.webextensions.uuids", {json.dumps(json.dumps({ADDON_ID: ext_uuid}))});\n')
     proc = subprocess.Popen([firefox, "-headless", "-no-remote", "-new-instance", "-profile", profile,

@@ -26,6 +26,39 @@ function eq(actual, expected) {
   if (a !== e) throw new Error(`expected ${e}, got ${a}`);
 }
 
+// --- Feature settings (src/features/settings.js) ----------------------------------------
+// A stand-in for browser.storage.local, enough for Toolkit.load and Toolkit.update.
+function fakeStorage(saved = {}) {
+  const data = structuredClone(saved);
+  globalThis.browser = { storage: {
+    local: { get: async (key) => (key in data ? { [key]: structuredClone(data[key]) } : {}), set: async (o) => Object.assign(data, structuredClone(o)) },
+    onChanged: { addListener() {} },
+  } };
+  return data;
+}
+await test("settings: defaults fill in what isn't saved", async () => {
+  fakeStorage({ features: { collectionLayout: { enabled: true, view: "list" } } });
+  const all = await Toolkit.load();
+  eq([all.collectionLayout.enabled, all.collectionLayout.view, all.collectionLayout.gridSize], [true, "list", 180]);
+  eq(all.discographyLayout, Toolkit.FEATURES.discographyLayout);
+});
+await test("settings: update changes one feature and keeps the rest", async () => {
+  const data = fakeStorage({ features: { collectionLayout: { enabled: true } } });
+  await Toolkit.update("discographyLayout", { enabled: true, gridSize: 250 });
+  eq([data.features.collectionLayout.enabled, data.features.discographyLayout.enabled, data.features.discographyLayout.gridSize], [true, true, 250]);
+});
+await test("settings: layout attributes follow the settings, and go when it's off", () => {
+  const root = document.documentElement;
+  const settings = { ...Toolkit.FEATURES.collectionLayout, enabled: true, view: "list", listSize: 72, hideCollectedBy: true };
+  Toolkit.setLayoutAttributes("t-x", settings, { fullWidth: "wide", hideCollectedBy: "no-cb", hideFavoriteTrack: "no-fav" });
+  eq([root.getAttribute("data-t-x"), root.hasAttribute("data-t-x-wide"), root.hasAttribute("data-t-x-no-cb"),
+      root.hasAttribute("data-t-x-no-fav"), root.style.getPropertyValue("--t-x-size")], ["list", true, true, false, "72px"]);
+  Toolkit.setLayoutAttributes("t-x", { ...settings, enabled: false }, { fullWidth: "wide", hideCollectedBy: "no-cb" });
+  eq([root.hasAttribute("data-t-x"), root.hasAttribute("data-t-x-wide"), root.hasAttribute("data-t-x-no-cb"),
+      root.style.getPropertyValue("--t-x-size")], [false, false, false, ""]);
+});
+delete globalThis.browser;
+
 // --- Finding codes in text -------------------------------------------------------------
 await test("extracts codes from OCR text", () => {
   eq(extractCodes("Mirage\nSweeps\nABCD-ef12\nRedeem at https://x.bandcamp.com/yum"), ["abcd-ef12"]);

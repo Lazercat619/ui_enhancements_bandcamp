@@ -1,0 +1,72 @@
+/* Discography layout. Every rule starts with html[data-bct-disco], which
+   discography-layout.js sets only while the feature is on.
+   Bandcamp's grid (ol#music-grid.editable-grid) has 2, 3 or 4 fixed columns, chosen by the
+   artist, in a 756px column; these rules replace them with a CSS grid sized by --bct-disco-size.
+   Never set `display` on the grid's li: Bandcamp hides filtered items with style="display:none". */
+
+html[data-bct-disco] ol.music-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(var(--bct-disco-size), 1fr));
+  column-gap: 20px;
+  width: auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+html[data-bct-disco] ol.music-grid > li {
+  width: auto !important;
+  min-height: 0 !important;
+  margin: 0 0 24px !important;
+}
+
+/* ---- Grid view: covers fill their column ---- */
+
+html[data-bct-disco="grid"] ol.music-grid .art,
+html[data-bct-disco="grid"] ol.music-grid .art img {
+  width: 100% !important;
+  height: auto !important;
+  aspect-ratio: 1;
+}
+html[data-bct-disco="grid"] ol.music-grid .art img {
+  object-fit: cover;
+}
+
+/* ---- List view: a small cover with the title beside it ---- */
+
+html[data-bct-disco="list"] ol.music-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--bct-disco-size) + 240px)), 1fr));
+}
+html[data-bct-disco="list"] ol.music-grid > li {
+  margin: 0 0 10px !important;
+}
+html[data-bct-disco="list"] ol.music-grid > li > a {
+  display: flex !important;
+  align-items: center;
+  gap: 12px;
+}
+html[data-bct-disco="list"] ol.music-grid .art {
+  flex: none;
+  width: var(--bct-disco-size) !important;
+  height: var(--bct-disco-size) !important;
+}
+html[data-bct-disco="list"] ol.music-grid .art img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover;
+}
+html[data-bct-disco="list"] ol.music-grid p.title {
+  margin: 0 !important;
+}
+
+/* ---- Full window width: only on pages that have the grid ---- */
+
+html[data-bct-disco][data-bct-disco-wide] #centerWrapper:has(ol.music-grid) {
+  width: auto !important;
+}
+html[data-bct-disco][data-bct-disco-wide] #pgBd:has(ol.music-grid) {
+  width: auto !important;
+  margin-left: 24px !important;
+  margin-right: 24px !important;
+}
+html[data-bct-disco][data-bct-disco-wide] .leftMiddleColumns:has(ol.music-grid) {
+  width: calc(100% - 150px) !important;
+}

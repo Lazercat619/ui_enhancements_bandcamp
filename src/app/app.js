@@ -229,7 +229,7 @@ async function connect(tabId) {
     }
     // A tab opened before Code Sifter was installed or updated has no scripts yet.
     await browser.scripting.executeScript({ target: { tabId }, files: ["content/yum-main.js"], world: "MAIN" });
-    await browser.scripting.executeScript({ target: { tabId }, files: ["content/yum-bridge.js"] });
+    await browser.scripting.executeScript({ target: { tabId }, files: ["shared/platform.js", "content/yum-bridge.js"] });
   }
   throw new Error("couldn't connect to the Bandcamp tab");
 }
@@ -486,7 +486,7 @@ ui.undo.addEventListener("click", () => {
 
 // ---- Found by the toolbar button --------------------------------------------------------------
 
-browser.runtime.onMessage.addListener((message) => {
+Platform.onMessage((message) => {
   if (message?.type === "app:where") {
     return browser.tabs.getCurrent().then((tab) => ({ tabId: tab.id, windowId: tab.windowId }));
   }

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Toolkit for Bandcamp</title>
+  <link rel="icon" href="../icons/icon.svg">
+  <link rel="stylesheet" href="../app/app.css">
+  <link rel="stylesheet" href="hub.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Toolkit for Bandcamp</h1>
+    <p>Small tools that make Bandcamp easier to use. Not made by or affiliated with Bandcamp.</p>
+  </header>
+
+  <p id="permission" class="notice" hidden>
+    The toolkit needs access to bandcamp.com and artists' Bandcamp pages to change them.
+    <button id="grant" type="button">Allow access</button>
+  </p>
+
+  <section aria-labelledby="h-tools">
+    <h2 id="h-tools">Tools</h2>
+    <div class="card">
+      <h3>Code Sifter</h3>
+      <p class="muted">Finds a download code that hasn't been redeemed yet, from a list or a picture of codes, without redeeming it.</p>
+      <button id="open-sifter" type="button">Open Code Sifter</button>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-layouts">
+    <h2 id="h-layouts">Page layouts</h2>
+    <p class="muted">Changes show right away in open Bandcamp tabs.</p>
+
+    <form class="card" data-feature="collectionLayout">
+      <h3><label><input type="checkbox" name="enabled"> Collection and wishlist</label></h3>
+      <p class="muted">Fan pages, like bandcamp.com/<i>yourname</i>.</p>
+      <fieldset>
+        <legend class="visually-hidden">Collection layout settings</legend>
+        <p class="row">View:
+          <label><input type="radio" name="view" value="grid"> Grid</label>
+          <label><input type="radio" name="view" value="list"> List</label>
+        </p>
+        <p class="size grid-only"><label>Cover size <input type="range" name="gridSize" min="100" max="400" step="10"></label> <output></output></p>
+        <p class="size list-only"><label>Cover size <input type="range" name="listSize" min="40" max="160" step="4"></label> <output></output></p>
+        <p><label><input type="checkbox" name="fullWidth"> Use the full window width</label></p>
+        <p><label><input type="checkbox" name="hideCollectedBy"> Hide “appears in other collections”</label></p>
+        <p><label><input type="checkbox" name="hideFavoriteTrack"> Hide favorite tracks</label></p>
+      </fieldset>
+    </form>
+
+    <form class="card" data-feature="discographyLayout">
+      <h3><label><input type="checkbox" name="enabled"> Artist discography</label></h3>
+      <p class="muted">Artists' music pages, like <i>artist</i>.bandcamp.com/music.</p>
+      <fieldset>
+        <legend class="visually-hidden">Discography layout settings</legend>
+        <p class="row">View:
+          <label><input type="radio" name="view" value="grid"> Grid</label>
+          <label><input type="radio" name="view" value="list"> List</label>
+        </p>
+        <p class="size grid-only"><label>Cover size <input type="range" name="gridSize" min="100" max="400" step="10"></label> <output></output></p>
+        <p class="size list-only"><label>Cover size <input type="range" name="listSize" min="40" max="160" step="4"></label> <output></output></p>
+        <p><label><input type="checkbox" name="fullWidth"> Use the full window width</label></p>
+      </fieldset>
+    </form>
+  </section>
+</main>
+<script src="../shared/platform.js"></script>
+<script src="../features/settings.js"></script>
+<script type="module" src="hub.js"></script>
+</body>
+</html>

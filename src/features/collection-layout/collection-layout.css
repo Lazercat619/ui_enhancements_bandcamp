@@ -1,0 +1,92 @@
+/* Collection and wishlist layout. Every rule starts with html[data-bct-collection], which
+   collection-layout.js sets only while the feature is on, so with it off nothing here applies.
+   Bandcamp's own rules give the grid fixed widths (230px tiles, 210px covers); these replace
+   them with a CSS grid sized by --bct-collection-size.
+   Never set `display` on li.collection-item-container: Bandcamp hides items that way
+   (.render-hidden, and .initial-batch past the first 40) while the page loads more. */
+
+html[data-bct-collection] ol.collection-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(var(--bct-collection-size), 1fr));
+  column-gap: 4px;
+  width: auto !important;
+  margin: 0 !important;
+}
+html[data-bct-collection] ol.collection-grid > li.collection-item-container {
+  width: auto !important;
+  min-height: 0 !important;
+  margin: 0 0 12px !important;
+}
+
+/* Bandcamp keeps 36px free for the "favorite track" chooser even where it's invisible (on
+   other fans' pages, and items without one). A chosen favorite track still shows. */
+html[data-bct-collection] .collection-grid .collection-item-fav-track {
+  min-height: 0 !important;
+}
+
+/* ---- Grid view: covers fill their column ---- */
+
+html[data-bct-collection="grid"] .collection-grid .collection-item-art,
+html[data-bct-collection="grid"] .collection-grid .collection-item-art.empty {
+  width: 100% !important;
+  height: auto !important;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+html[data-bct-collection="grid"] .collection-grid .collection-item-art-container .banner-container {
+  width: 100% !important;
+  height: auto !important;
+  aspect-ratio: 1;
+}
+/* The "New" ribbon is placed for a 210px cover; keep it in the corner at any size. */
+html[data-bct-collection="grid"] .collection-grid .collection-item-art-container .banner-outer {
+  margin-left: calc(100% - 152px) !important;
+}
+
+/* ---- List view: a small cover with the details beside it ---- */
+
+html[data-bct-collection="list"] ol.collection-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--bct-collection-size) + 360px)), 1fr));
+}
+html[data-bct-collection="list"] ol.collection-grid > li.collection-item-container {
+  margin: 0 !important;
+  border-bottom-color: color-mix(in srgb, currentColor 12%, transparent);
+}
+html[data-bct-collection="list"] ol.collection-grid > li.collection-item-container::after {
+  content: "";
+  display: block;
+  clear: both;
+}
+html[data-bct-collection="list"] .collection-grid .collection-item-art-container {
+  float: left;
+  width: var(--bct-collection-size);
+  margin: 0 12px 0 0 !important;
+}
+html[data-bct-collection="list"] .collection-grid .collection-item-art,
+html[data-bct-collection="list"] .collection-grid .collection-item-art.empty {
+  width: var(--bct-collection-size) !important;
+  height: var(--bct-collection-size) !important;
+  object-fit: cover;
+}
+html[data-bct-collection="list"] .collection-grid .collection-item-art-container .banner-container {
+  display: none;
+}
+
+/* ---- Full window width ---- */
+
+html[data-bct-collection][data-bct-collection-wide] .fan-container .grid,
+html[data-bct-collection][data-bct-collection-wide] .fan-container .fan-bio-wrapper,
+html[data-bct-collection][data-bct-collection-wide] .fan-container .tabs,
+html[data-bct-collection][data-bct-collection-wide] .fan-container .owner-controls,
+html[data-bct-collection][data-bct-collection-wide] .fan-container .grid-header {
+  width: auto !important;
+  margin-left: 24px !important;
+  margin-right: 24px !important;
+}
+
+/* ---- Hidden extras ---- */
+
+html[data-bct-collection][data-bct-collection-no-collected-by] .collection-grid .collected-by,
+html[data-bct-collection][data-bct-collection-no-fav-track] .collection-grid [id^="favtrack-why-wrapper"] {
+  display: none !important;
+}

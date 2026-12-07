@@ -1,12 +1,25 @@
-# Code Sifter
+# Toolkit for Bandcamp
 
-A Firefox extension (desktop and Android, Firefox 161+) that finds a Bandcamp download code
-that hasn't been redeemed yet, from a list of codes or a picture of a code sheet. It only
-checks codes, and redeems one only when you press **Redeem code**.
+A Firefox extension (desktop and Android, Firefox 161+) with small tools that make Bandcamp
+easier to use. Not made by or affiliated with Bandcamp. The toolbar button opens the hub,
+where each feature is turned on and set up. Every page feature is off until you turn it on.
 
-## How it works
+- **Code Sifter** finds a Bandcamp download code that hasn't been redeemed yet, from a list
+  of codes or a picture of a code sheet. It only checks codes, and redeems one only when
+  you press **Redeem code**.
+- **Collection and wishlist layout** (`bandcamp.com/<fan>`): grid or list view, cover size,
+  full window width, and hiding "appears in N other collections" and favorite tracks.
+- **Artist discography layout** (`<artist>.bandcamp.com/music`): grid or list view, cover
+  size, and full window width.
 
-1. Click the toolbar button to open the Code Sifter page.
+The layouts are CSS only (`src/features/*/`). Each feature's script sets attributes on
+`<html>` from its settings, and every rule in its stylesheet starts with them, so a feature
+that's off changes nothing. Settings changes show right away in open tabs.
+Artists' own domains (not `*.bandcamp.com`) aren't covered yet.
+
+## Code Sifter: how it works
+
+1. Click the toolbar button, then **Open Code Sifter**.
 2. Add codes: paste them, or read them from a picture (choose a file, paste or drop an image,
    give a picture address, or on desktop right-click an image â†’ **Read Bandcamp codes**).
    OCR runs inside the extension with [tesseract.js](https://github.com/naptha/tesseract.js).
@@ -29,6 +42,13 @@ once, for the first valid code. It reads the album from `bandcamp.com/yum?code=â
 logged in, only asks "add this to your collection?": the code stays valid until you answer.
 It skips this when you're logged out, where that address may redeem the code at once, and on
 Android, where it hasn't been tried.
+
+## Browser support
+
+Firefox only for now, on desktop and Android. Chrome is planned for later
+(`docs/plan-chrome.md`), so the code keeps browser differences in `src/shared/platform.js`:
+use `browser.*`, load that file first in every extension page and content script, and listen
+for messages with `Platform.onMessage`.
 
 ## Develop
 
@@ -59,11 +79,15 @@ python test/smoke.py   # loads the extension into headless Firefox and reads a p
 ### Layout
 
 - `src/manifest.json`: the manifest
+- `src/shared/platform.js`: browser differences (see Browser support)
 - `src/background/`: toolbar button and the image menu
+- `src/hub/`: the hub page (toolbar button): tools and feature settings
+- `src/features/`: page features. `settings.js` holds every feature's defaults and saved
+  settings; each feature folder has a content script and stylesheet, listed in the manifest
 - `src/app/`: the Code Sifter page
 - `src/content/`: scripts on the Bandcamp redeem page: `yum-main.js` runs in the page's
   context and drives its code box, `yum-bridge.js` relays messages to it
 - `src/lib/`: finding codes in text, the checking loop, OCR
 - `src/vendor/tesseract/`: tesseract.js 7, its WebAssembly core and English data, bundled
   because add-ons may not load code from the network. `scripts/fetch-vendor.sh` downloads them again.
-- `docs/notes.md`: planning notes
+- `docs/`: planning notes (`notes.md` for Code Sifter, `plan-*.md` for planned features)

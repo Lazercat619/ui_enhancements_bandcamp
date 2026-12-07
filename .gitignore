@@ -4,3 +4,6 @@ dist/
 # Local sample sheets with real codes; keep them out of the repo.
 temp/
 __pycache__/
+
+# Local secrets (Bandcamp login cookie); never commit.
+.env

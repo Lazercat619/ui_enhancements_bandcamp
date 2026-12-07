@@ -31,7 +31,7 @@
     });
   }
 
-  browser.runtime.onMessage.addListener((message) => {
+  Platform.onMessage((message) => {
     if (message?.type === "yum:ping") {
       return Promise.resolve({ ready: !!document.getElementById("code-input") });
     }

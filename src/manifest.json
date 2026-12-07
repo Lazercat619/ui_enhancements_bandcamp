@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "Code Sifter",
-  "version": "0.1.0",
-  "description": "Finds an unredeemed Bandcamp download code in a list or a picture of codes, without redeeming it.",
+  "name": "Toolkit for Bandcamp",
+  "version": "0.2.0",
+  "description": "Unofficial tools that make Bandcamp easier to use: roomier collection and discography layouts, and Code Sifter, which finds an unredeemed download code without redeeming it.",
   "browser_specific_settings": {
     "gecko": {
-      "id": "code-sifter@lazercat619",
+      "id": "bandcamp-toolkit@lazercat619",
       "strict_min_version": "161.0",
       "data_collection_permissions": {
         "required": ["none"]
@@ -20,14 +20,14 @@
     "96": "icons/icon.svg"
   },
   "background": {
-    "scripts": ["background/background.js"]
+    "scripts": ["shared/platform.js", "background/background.js"]
   },
   "action": {
-    "default_title": "Code Sifter",
+    "default_title": "Toolkit for Bandcamp",
     "default_icon": "icons/icon.svg"
   },
   "permissions": ["storage", "scripting", "menus"],
-  "host_permissions": ["https://bandcamp.com/*"],
+  "host_permissions": ["https://bandcamp.com/*", "https://*.bandcamp.com/*"],
   "optional_host_permissions": ["https://*/*", "http://*/*"],
   "content_scripts": [
     {
@@ -38,8 +38,22 @@
     },
     {
       "matches": ["https://bandcamp.com/yum*"],
-      "js": ["content/yum-bridge.js"],
+      "js": ["shared/platform.js", "content/yum-bridge.js"],
       "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://bandcamp.com/*"],
+      "exclude_matches": ["https://bandcamp.com/yum*"],
+      "js": ["shared/platform.js", "features/settings.js", "features/collection-layout/collection-layout.js"],
+      "css": ["features/collection-layout/collection-layout.css"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://*.bandcamp.com/*"],
+      "exclude_matches": ["https://bandcamp.com/*"],
+      "js": ["shared/platform.js", "features/settings.js", "features/discography-layout/discography-layout.js"],
+      "css": ["features/discography-layout/discography-layout.css"],
+      "run_at": "document_start"
     }
   ],
   "content_security_policy": {
