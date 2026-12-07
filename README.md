@@ -19,6 +19,13 @@ small fixes to Bandcamp's own behavior are on.
   list setting above. The first caching takes about a minute and a half for 4,600 items; after
   that the page reads the cache, and fetches again only when your collection's counts change
   (or on **Refresh now**).
+  **Custom order:** the "Custom order" sort, and **Arrange** to change it: drag items (the
+  mouse wheel, Page Up/Down and holding near the window's top or bottom edge scroll meanwhile;
+  Esc cancels), or use
+  ⤒ (top), # (position) and ⤓ (bottom) on an item; tick several to move them together. New
+  purchases appear on top. **Export order** / **Import order…** save it to a file and load it
+  in another browser; **Reset to date bought** forgets it. Saved apart from the cache, so
+  refreshing or clearing the cache keeps it.
 - **Music feed layout** (`bandcamp.com/<fan>/feed`): each album's track list to the right of
   its cover, "supported by" under it, then the album's description. Track lists come from
   Bandcamp's album-details request (about 10 KB each), loaded as you scroll and kept 30 days.

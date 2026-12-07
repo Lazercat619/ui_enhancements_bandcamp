@@ -134,6 +134,17 @@ so other visitors don't see them. The user has 1,041 visible and 3,597 hidden.
   collection drop out of the order.
 - **Export / import** the order as a file, to back it up or move it to another browser.
   Works everywhere; in the first version.
+- **Built 2026-12-07** (`collection-view/order.js`, Arrange mode in `collection-view.js`):
+  - "Custom order" is the default sort; with nothing arranged yet it equals date bought.
+  - Arrange: ⤒ # ⤓ on each item, selection checkboxes (clicking an item selects it while
+    arranging), the same moves for the selection, dragging (left half of an item: before
+    it, right half: after). The drag uses pointer events, not the browser's drag and drop,
+    because Firefox ignores the mouse wheel and keys during a native drag; the wheel, Page
+    Up/Down and the window's edges scroll, Esc cancels. Mouse and pen only; touch scrolls. Move to position counts in the whole order, whatever the filters.
+  - File: `{ format: "ui-enhancements-for-bandcamp/collection", version: 1, fanId, exported,
+    order }`. Import keeps items you own, skips the rest, and puts items missing from the file
+    on top; it asks first if the file came from another account. Reset to date bought.
+  - Other tabs follow a change to the order.
 
 ### Folders (optional)
 

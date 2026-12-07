@@ -84,6 +84,30 @@ await test("durations", () => {
      ["3:06", "1:17:39", "6 min", "1 h 18 min"]);
 });
 
+// --- Custom order (src/features/collection-view/order.js) ----------------------------------------
+await test("order: new purchases on top, newest first; removed items drop out", () => {
+  const O = CollectionOrder;
+  eq(O.merge(null, ["a3", "a2", "a1"]), ["a3", "a2", "a1"]);
+  eq(O.merge(["a1", "a9", "a2"], ["a4", "a3", "a2", "a1"]), ["a4", "a3", "a1", "a2"]);
+});
+await test("order: move a block to a position, before or after an item", () => {
+  const O = CollectionOrder, order = ["a1", "a2", "a3", "a4", "a5"];
+  eq(O.moveTo(order, ["a4", "a2"], 0), ["a2", "a4", "a1", "a3", "a5"]);
+  eq(O.moveTo(order, ["a1"], 99), ["a2", "a3", "a4", "a5", "a1"]);
+  eq(O.moveBefore(order, ["a5"], "a2"), ["a1", "a5", "a2", "a3", "a4"]);
+  eq(O.moveBefore(order, ["a1"], null), ["a2", "a3", "a4", "a5", "a1"]);
+  eq(O.moveAfter(order, ["a1", "a2"], "a4"), ["a3", "a4", "a1", "a2", "a5"]);
+});
+await test("order: export and import round trip; bad files refused", () => {
+  const O = CollectionOrder;
+  const back = O.parseFile(O.exportFile({ fanId: 7, keys: ["a1", "t2", "a1", "x3"] }));
+  eq([back.keys, back.fanId], [["a1", "t2"], 7]);
+  const errors = ["{", "{}", JSON.stringify({ format: O.FORMAT, version: 2, order: [] })].map((text) => {
+    try { O.parseFile(text); return "accepted"; } catch (err) { return err.message.split(" ")[0]; }
+  });
+  eq(errors, ["this", "this", "this"]);
+});
+
 // --- Collection search trimming (src/features/collection-search/search-trim-main.js) --------
 // A stand-in for jQuery's Deferred: resolves with several values, like Bandcamp's search.
 function fakeDeferred() {
