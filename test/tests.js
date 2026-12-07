@@ -59,6 +59,62 @@ await test("settings: layout attributes follow the settings, and go when it's of
 });
 delete globalThis.browser;
 
+// --- Collection search trimming (src/features/collection-search/search-trim-main.js) --------
+// A stand-in for jQuery's Deferred: resolves with several values, like Bandcamp's search.
+function fakeDeferred() {
+  let state = null, values = [];
+  const done = [], fail = [];
+  const d = {
+    resolve(...v) { state = "done"; values = v; done.forEach((f) => f(...v)); return d; },
+    reject(...v) { state = "fail"; values = v; fail.forEach((f) => f(...v)); return d; },
+    then(f, g) {
+      if (state === "done") f?.(...values); else if (state === "fail") g?.(...values);
+      else { if (f) done.push(f); if (g) fail.push(g); }
+      return d;
+    },
+    promise() { return d; },
+  };
+  return d;
+}
+const searchCalls = [];
+const pageJQuery = window.jQuery; // the fake redeem page's, used by the yum-main.js tests
+window.jQuery = { Deferred: fakeDeferred };
+window.FanCollectionAPI = {
+  searchItems: (fanId, key, type) => { searchCalls.push(key); return fakeDeferred().resolve(["item"], [], {}, {}, {}, {}, key); },
+};
+await new Promise((r) => setTimeout(r, 400)); // search-trim-main.js looks for the API every 200 ms
+const searchAnswer = (key) => new Promise((r) => FanCollectionAPI.searchItems(1, key, "collection").then((...v) => r(v)));
+await test("search: sends trimmed text, answers under the text as typed", async () => {
+  document.documentElement.setAttribute("data-bct-search-trim", "");
+  searchCalls.length = 0;
+  const answer = await searchAnswer("  schemes  ");
+  eq([searchCalls, answer[0], answer[6]], [["schemes"], ["item"], "  schemes  "]);
+});
+await test("search: leaves text without outer spaces, and inner spaces, alone", async () => {
+  searchCalls.length = 0;
+  await searchAnswer("daft punk");
+  eq(searchCalls, ["daft punk"]);
+});
+await test("search: off, sends the text as typed", async () => {
+  document.documentElement.removeAttribute("data-bct-search-trim");
+  searchCalls.length = 0;
+  await searchAnswer(" schemes ");
+  eq(searchCalls, [" schemes "]);
+});
+await test("search: a box with only spaces is emptied", () => {
+  document.documentElement.setAttribute("data-bct-search-trim", "");
+  const controls = Object.assign(document.createElement("div"), { className: "collection-controls" });
+  const box = Object.assign(document.createElement("input"), { className: "search-box", value: "   " });
+  controls.append(box); document.body.append(controls);
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+  const emptied = box.value;
+  box.value = " a "; box.dispatchEvent(new Event("input", { bubbles: true }));
+  eq([emptied, box.value], ["", " a "]);
+  controls.remove();
+  document.documentElement.removeAttribute("data-bct-search-trim");
+});
+window.jQuery = pageJQuery; delete window.FanCollectionAPI;
+
 // --- Finding codes in text -------------------------------------------------------------
 await test("extracts codes from OCR text", () => {
   eq(extractCodes("Mirage\nSweeps\nABCD-ef12\nRedeem at https://x.bandcamp.com/yum"), ["abcd-ef12"]);

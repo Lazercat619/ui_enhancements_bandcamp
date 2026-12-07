@@ -2,13 +2,17 @@
 
 A Firefox extension (desktop and Android, Firefox 161+) with small tools that make Bandcamp
 easier to use. Not made by or affiliated with Bandcamp. The toolbar button opens the hub,
-where each feature is turned on and set up. Every page feature is off until you turn it on.
+where each feature is turned on and set up. Page layouts are off until you turn them on;
+small fixes to Bandcamp's own behavior are on.
 
 - **Code Sifter** finds a Bandcamp download code that hasn't been redeemed yet, from a list
   of codes or a picture of a code sheet. It only checks codes, and redeems one only when
   you press **Redeem code**.
 - **Collection and wishlist layout** (`bandcamp.com/<fan>`): grid or list view, cover size,
   full window width, and hiding "appears in N other collections" and favorite tracks.
+- **Collection search ignores extra spaces** (on by default): Bandcamp's collection and
+  wishlist search finds nothing when the text has a space before or after it; this searches
+  for the trimmed text.
 - **Artist discography layout** (`<artist>.bandcamp.com/music`): grid or list view, cover
   size, and full window width.
 

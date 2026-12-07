@@ -135,7 +135,7 @@ The table:
   table reads both, once Bandcamp has drawn them. No requests.
 - **Columns:** play button, cover (small), title, artist (when not the band's own),
   type (Single / Album), tracks, duration, price, release date, owned, listened (checkbox),
-  favorite (star; decided 2026-12-07). The star can be clicked on the artist page too, for
+  wishlist (heart, see Wishlist heart), favorite (star; decided 2026-12-07). The star can be clicked on the artist page too, for
   any release, owned or not; it's the same store as the collection view's favorites
   (`plan-collection-cache.md`), whose Favorites entry lists the owned ones. The table can
   sort by it (favorites first) and has a "favorites" quick filter.
@@ -163,6 +163,54 @@ The table:
   (`plan-player.md`).
 - On phones the table shows fewer columns (cover, title, type, listened) and scrolls
   sideways for the rest.
+
+### Wishlist heart
+
+Wanted (2026-12-07): in the table, an outlined heart ♡ for releases not on your wishlist and
+a filled heart ♥ for those on it; clicking toggles it, adding to or removing from your
+Bandcamp wishlist. Unlike Listened and favorites, this changes your Bandcamp account.
+
+What Bandcamp does (`tralbum-*.js`, `fan_2017-*.js`; pages read logged in, 2026-12-07):
+- Add: `POST /collect_item_cb` with `fan_id`, `item_id`, `item_type`, `band_id` (and
+  `ref_token` if the page has one). Remove: `POST /uncollect_item_cb`, same fields. Sent to
+  the artist's own site (same origin as the music page) with the login cookie, through
+  Bandcamp's `Crumb.ajax`, which adds a security token ("crumb") per address.
+- The page's crumbs are in `#js-crumbs-data` (`data-crumbs`). The **music page** has one for
+  `collect_item_cb` but **not** for `uncollect_item_cb`; album pages have both.
+- **Tested 2026-12-07 with a real add and remove** (the user agreed; their wishlist was left
+  as it was), on "When The Bell Tolls" from the strawberrystation music page:
+  - **Requests must come from the page.** Without an `Origin` or `Referer` header Bandcamp
+    refuses ("expected either an origin or a referrer"). So the extension sends them from the
+    page's own context (a page-context script using the page's `fetch`), where the browser
+    adds both, with the login cookie.
+  - **Add with the music page's crumb:** `{"ok": true}`, and the release showed as wishlisted.
+  - **Remove with no crumb:** refused ("old or no crumb specified"), and *without* a fresh
+    crumb to retry with, unlike Bandcamp's `invalid_crumb` answers.
+  - **Remove with the release page's crumb:** `{"ok": true}`, and it was off the wishlist.
+  - So: adding uses the music page's crumb; removing first reads the release's page
+    (one request) for a fresh `uncollect_item_cb` crumb. If any answer is `invalid_crumb`
+    with a new crumb, retry with it (at most twice), as `Crumb.ajax` does; if a crumb is
+    refused as old, fetch the release page for fresh ones and try once more.
+- Form fields, as sent: `fan_id`, `item_id`, `item_type` (`album` or `track`), `band_id`,
+  `crumb`, form-encoded.
+- Your id: `fan_id` from the page's identities. A release's ids: `data-item-id`
+  (`album-3214477333`) and `data-band-id` on the music page.
+- Wishlist state per release: album pages have `tralbum-collect-info` with **`is_collected`**
+  (on your wishlist) and `is_purchased`, plus `collect_item_id`, `collect_item_type`,
+  `collect_band_id` (seen logged in).
+
+Design:
+- **State for every row at once:** from a wishlist cache, fetched like the collection cache
+  (`plan-collection-cache.md`; Bandcamp's `wishlist_items`, the same call as
+  `collection_items`), so no request per release. Until it exists: from `is_collected` saved by the scan (the release details cache).
+- **Clicking:** the heart changes at once, the request goes out; if Bandcamp answers with an
+  error, the heart goes back and a short message says why. The wishlist cache is updated
+  too, so the collection's wishlist view and other artist pages agree.
+- **Owned releases:** no heart (Bandcamp doesn't wishlist what you own); the Owned column
+  already says it.
+- **Logged out:** no hearts.
+- The table can sort by it (wishlisted first) and has a "wishlisted" quick filter.
+- Only on the toolkit's table, not in Bandcamp's layout.
 
 ## Steps
 

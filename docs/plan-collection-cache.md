@@ -147,6 +147,28 @@ Stored compactly: the folder list (id, name), and with each key in the custom or
 index of its folder. So folders add only a byte or two per item to the export file and the
 sync budget.
 
+### Wishlist cache
+
+Also cache your **wishlist** (Bandcamp's `wishlist_items`, the same call as
+`collection_items`), refreshed the same way. Used by the discography table's wishlist hearts
+(`plan-discography-details.md`) to show every release's state at once, and kept up to date
+when a heart is clicked.
+
+### Albums and Tracks checkboxes
+
+Wanted (2026-12-07): two checkboxes in the toolkit view's filter bar, **Albums** and
+**Tracks**, to show either kind or both.
+- Each cached item has Bandcamp's type (`item_type` `album` or `track`, `tralbum_type` `a` or
+  `t`). In a sample of 520 of the user's items: 518 albums, 2 tracks.
+- Both on by default. Unticking one hides that kind at once (no request); unticking the last
+  ticked one isn't allowed, so the view is never empty because of these boxes.
+- Works together with folders, Favorites, the hidden-items filter and search; the count reads
+  e.g. "518 of 520". Remembered between visits.
+- A one-track album counts as an album here, as Bandcamp has it. (The discography table's
+  "Single" also counts one-track albums; the collection could do the same once track counts
+  are cached, if wanted.)
+- In bulk download mode, "select all" selects only what the boxes show.
+
 ### Favorites
 
 Wanted (2026-12-07): mark albums and tracks as favorites in the toolkit view, to find them

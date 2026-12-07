@@ -2,7 +2,7 @@
 
 Last updated 2026-12-07. Read this first when resuming.
 
-## Built (on `main`, not committed yet)
+## Built (committed on branch `toolkit-hub`)
 
 - Renamed to **Toolkit for Bandcamp** (placeholder name), add-on ID
   `bandcamp-toolkit@lazercat619`, version 0.2.0. Not published, so name and ID can still change.
@@ -11,25 +11,33 @@ Last updated 2026-12-07. Read this first when resuming.
   width, hide "appears in N other collections" and favorite tracks.
 - **Discography layout** (`src/features/discography-layout/`): grid or list, cover size, full
   width. **To be removed** when the discography table is built (decided).
+- **Collection search ignores extra spaces** (`src/features/collection-search/`, on by
+  default): trims the search text before Bandcamp's search; also for the
+  wishlist search. Checked live on the user's collection 2026-12-07.
 - **Chrome groundwork:** `src/shared/platform.js`; rules in `docs/plan-chrome.md`.
-- Tests: `python test/run.py` (41 pass), `python test/smoke.py` (passes), `npm run lint`
+- Tests: `python test/run.py` (45 pass), `python test/smoke.py` (passes), `npm run lint`
   (3 warnings, all in the bundled tesseract files, as before).
 
 ## Planned
 
 - `docs/plan-collection-cache.md`: collection cache (hidden items included), toolkit view (switched in the hub),
   custom order (new purchases at the top), optional folders (one folder per item, one level,
-  shared order), favorites, file export/import, bulk download of owned items; desktop-to-desktop sync
+  shared order), favorites, Albums/Tracks checkboxes, file export/import, bulk download of owned items; desktop-to-desktop sync
   later.
 - `docs/plan-discography-details.md`: release details (single/album, tracks, duration, price,
   release date, owned, listened checkbox), Scan button with progress and adjustable delay,
-  **Bandcamp layout / Table** switch on the page, sortable table.
+  **Bandcamp layout / Table** switch on the page, sortable table. Wishlist heart per release
+  (adds/removes on Bandcamp).
 - `docs/plan-player.md`: persistent desktop player with a slim bar on every Bandcamp page,
   audio played outside the page so browsing doesn't stop it.
 - `docs/plan-feed-filters.md`: filter the music feed by kind (new releases, fan purchases,
   wishlists, listening suggestions by topic, also bought, subscriptions) and by album or
-  track.
+  track. Price label on each story ("$1 or more", "Name your price").
 - `docs/plan-chrome.md`: Firefox first; the Chrome port starts once the UI design is settled.
+- `docs/plan-new-releases-tab.md`: a tab on your own profile page
+  listing recent releases by followed artists (from the feed page's 40, kept 60 days),
+  newest first, Albums/Tracks/Name your price only checkboxes, New marks, artist filter,
+  Dismiss.
 
 ## Next
 
@@ -40,4 +48,4 @@ Last updated 2026-12-07. Read this first when resuming.
    API batches of 500 work, hidden items load the same way, the download flow works, owned
    pages say `is_purchased`. Still unseen: a fixed-price release, a not-for-sale release.
    Firefox audio host tested: a pinned Player tab (the background page is unloaded).
-4. Consider committing the built work before starting.
+4. Branch `toolkit-hub` is not pushed or merged yet.

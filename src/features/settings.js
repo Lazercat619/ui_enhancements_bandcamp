@@ -3,7 +3,8 @@
 (() => {
   if (globalThis.Toolkit) return;
 
-  // Every feature is off until it's turned on in the hub.
+  // Page layouts are off until turned on in the hub. Fixes that only correct Bandcamp's
+  // behavior (collectionSearch) are on.
   const FEATURES = {
     collectionLayout: {
       enabled: false,
@@ -13,6 +14,9 @@
       fullWidth: true,
       hideCollectedBy: false,
       hideFavoriteTrack: false,
+    },
+    collectionSearch: {
+      enabled: true, // ignore spaces before and after the collection search text
     },
     discographyLayout: {
       enabled: false,

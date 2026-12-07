@@ -68,16 +68,57 @@ and its script (`fan_dash-*.js`):
   that's its normal behavior, nothing extra is requested.
 - **Sidebar:** hide "New Releases" and "Recommended Fans", each a setting.
 - Choices are remembered. A **Music feed** card in the hub has the same settings.
-- Later, if wanted: filters on preorder, price (free, name your price), genre or tags. The
-  first 10 stories' data is in the page; for stories loaded later it would mean reading
-  Bandcamp's `fan_dash_feed_updates` answers, so it waits until asked for.
+- Later, if wanted: filters on genre or tags (the data comes the same way as the price,
+  see below).
+
+### Price on each story
+
+Wanted (2026-12-07): show each release's price on the feed, and whether it's "name your
+price".
+
+What the story data means, checked 2026-12-07 against four album pages:
+- `price` is the release's **minimum price**, in `currency`; `is_set_price` false means the
+  buyer can pay more ("or more").
+
+  | Story data | Album page | Show |
+  | --- | --- | --- |
+  | `price` 0, `is_set_price` false | "name your price" (3 albums) | **Name your price** |
+  | `price` 1.0, `is_set_price` false | "$1 or more" | **$1 or more** |
+  | `is_set_price` true (not seen yet) | fixed price | **$9** |
+  | `is_preorder` true | preorder | adds **· Preorder** |
+  | `discount` set (not seen yet) | a sale | to check when seen |
+
+- **Limit:** the story data has no `download_pref`, so a **free download** and name your
+  price with no minimum look the same (`price` 0, not fixed). Shown as "Name your price"
+  unless the release details cache (`plan-discography-details.md`) already knows it's free,
+  in which case **Free**. No extra request per story.
+- Currency symbol from the code (`USD` $, `EUR` €, `GBP` £, others as the code), with
+  `Intl.NumberFormat`.
+
+On the page: a small price label next to the story's title (or by its "buy now" link),
+styled like Bandcamp's secondary text. Purchases you'd see on a "fan bought" story are the
+release's current price, not what the fan paid.
+
+Getting the data for every story:
+- The first 10 stories: `#stories-vm`'s `data-initial-values` (`stories`).
+- Stories loaded while scrolling: from Bandcamp's own `POST /fan_dash_feed_updates` answers
+  (20 stories each, checked: `stories.entries` with the same fields). A small page-context
+  script (like Code Sifter's `yum-main.js`) watches those answers and hands each story's
+  price fields to the content script, matched to the story on the page by release
+  (`tralbum_type` + `tralbum_id`). No extra requests.
+- If a story's data can't be found, it simply has no label.
+
+Since every story's price is then known, two filters become cheap and are added to the
+filter bar: **Name your price only** and **Hide preorders**.
 
 ## Steps
 
 1. Content script on `bandcamp.com/*/feed`: read each story's type, item type and suggestion
    topic, the filter bar, hiding, the count, the observer for new stories. Tests on a saved feed page.
-2. Sidebar settings, hub card.
-3. Hide what I own, with the collection cache.
+2. Price labels: the page-context script reading `fan_dash_feed_updates`, the labels, the
+   Name your price and Hide preorders filters.
+3. Sidebar settings, hub card.
+4. Hide what I own, with the collection cache.
 
 ## Open questions
 
