@@ -56,8 +56,8 @@ small fixes to Bandcamp's own behavior are on.
   **Dismiss all** dismisses every release shown (it asks first; can't be undone). Scrolling to the bottom (or **Look further back**) loads older releases from your feed's
   older stories, up to that limit.
 - **Music feed filters** (`bandcamp.com/<fan>/feed`): a bar above the stories to show only the
-  kinds you want (new releases, fans' purchases, listening suggestions and their
-  genres (with an **Edit followed genres** link to your profile), also bought, follows), name your price only, and no
+  kinds you want (new releases, fans' purchases, listening suggestions, also bought, follows),
+  name your price only, and no
   preorders; a price label on each release ("Name your price", "$1 or more"). The stories use the
   full width and the sidebar is hidden (your new releases are in the new releases tab). Off
   until turned on in the hub.
@@ -80,6 +80,11 @@ small fixes to Bandcamp's own behavior are on.
   volume, a queue panel and close (which stops the music). The audio plays in a pinned
   "Player" tab: the first Play shows it for a moment, then switches back. Plays Bandcamp's
   128 kbps streams; off until turned on in the hub.
+- **Dark mode** (bandcamp.com): dark music feed, fan profile and collection pages, Discover and
+  home page, each a checkbox. A see-through layer over the window inverts the page
+  (`backdrop-filter`, so fixed parts like the player bar stay in place) and pictures (covers,
+  banners, video, your avatar) are turned back, so they keep their colors. Off until turned
+  on in the hub. Headless Firefox doesn't draw this layer, so screenshots in tests can't show it.
 - **Supporter cards** (album and track pages): resting the pointer on a fan's icon in
   "supported by" adds their numbers to Bandcamp's hover box: collection size, items in common
   with you, artists they follow, followers, and whether you follow them. Each profile is read
@@ -101,10 +106,13 @@ Artists' own domains (not `*.bandcamp.com`) aren't covered yet.
 1. Click the toolbar button, then **Open Code Sifter**.
 2. Add codes: paste them, or read them from a picture (choose a file, paste or drop an image,
    give a picture address, or on desktop right-click an image → **Read Bandcamp codes**).
+   A new picture's codes replace what the list held (several pictures chosen at once are combined).
    OCR runs inside the extension with [tesseract.js](https://github.com/naptha/tesseract.js).
    Codes OCR was unsure of, or that contain easily confused characters, are listed for you to compare with the picture.
 3. **Find a valid code** checks the codes one at a time and stops at the first valid one;
-   **Check all** checks every code. Used and unknown codes are removed from the list (with Undo).
+   **Check all** checks every code, going on past a code it couldn't check (a timeout, or
+   Bandcamp's "unknown error"), which stays in the list; it stops if the Bandcamp tab stops
+   answering or after 3 such codes in a row. Used and unknown codes are removed from the list (with Undo).
 4. Press **Redeem code** to claim the valid code. Code Sifter checks it once more, presses
    Redeem on the Bandcamp tab and switches to that tab, where the download page opens.
 

@@ -1,6 +1,6 @@
 // Feed filters (docs/plan-feed-filters.md): on your feed (bandcamp.com/<you>/feed), a bar above
 // the stories to show only the kinds you want (new releases, fans' purchases,
-// listening suggestions by topic, …), name your price only, no preorders; a
+// listening suggestions, …), name your price only, no preorders; a
 // price label on each release; the stories as wide as the bar, with the sidebar hidden. Filtering only hides stories
 // (data-bct-ff-hidden), so turning a filter off shows them again at once; stories Bandcamp adds
 // while you scroll are filtered as they arrive. Prices come from the page's first stories and
@@ -35,7 +35,6 @@
     return [...li.classList].find((c) => c !== "story" && /^[a-z]{2}$/.test(c)) ?? "";
   }
   const kindOf = (li) => KIND_OF.get(storyType(li)) ?? "other";
-  const topicOf = (li) => li.querySelector(".discover-spec-name")?.textContent.trim() || "";
   const keyOf = (li) => li.dataset.storyTralbumKey || "";
 
   // Prices by release key ("a123"), from the page's first stories and later answers.
@@ -73,13 +72,11 @@
 
   let settings = null;
   let ui = null;
-  const topicsSeen = new Map(); // topic -> number of stories
 
   function hiddenBy(li) {
     const s = settings;
     const kind = kindOf(li);
     if (s.kindsOff.includes(kind)) return true;
-    if (kind === "df" && s.topicsOff.includes(topicOf(li))) return true;
     const key = keyOf(li);
     const release = RELEASE_TYPES.has(storyType(li)) && key;
     if (s.nyp || s.hidePreorders) {
@@ -114,18 +111,10 @@
     for (const li of stories) {
       const kind = kindOf(li);
       perKind.set(kind, (perKind.get(kind) ?? 0) + 1);
-      if (kind === "df") {
-        const topic = topicOf(li);
-        if (topic && !topicsSeen.has(topic)) topicsSeen.set(topic, 0);
-      }
       const hide = hiddenBy(li);
       li.toggleAttribute("data-bct-ff-hidden", hide);
       if (!hide) shown++;
       showPrice(li);
-    }
-    for (const topic of topicsSeen.keys()) topicsSeen.set(topic, 0);
-    for (const li of stories) {
-      if (kindOf(li) === "df" && topicOf(li)) topicsSeen.set(topicOf(li), topicsSeen.get(topicOf(li)) + 1);
     }
     if (ui) showCounts(stories.length, shown, perKind);
   }
@@ -180,32 +169,18 @@
     const all = el("button", "bct-ff-button", "Show all");
     all.type = "button";
     all.addEventListener("click", () => {
-      save({ kindsOff: [], topicsOff: [], nyp: false, hidePreorders: false });
+      save({ kindsOff: [], nyp: false, hidePreorders: false });
       refreshBar();
     });
     kindsRow.append(nyp.wrap, pre.wrap);
     itemRow.append(count, all);
 
-    // Listening suggestions by genre (topic): the ones seen so far, each on or off, and a link
-    // to the genres you follow on your profile (Following > Genres), in a new tab.
-    const topics = el("div", "bct-ff-topics");
-    const summary = el("span", "bct-ff-head", "Genres:");
-    const topicList = el("div", "bct-ff-topiclist");
-    const edit = el("a", "bct-ff-edit", "Edit followed genres");
-    edit.href = `https://bandcamp.com/${location.pathname.split("/")[1]}/following/genres`;
-    edit.target = "_blank";
-    edit.rel = "noopener";
-    edit.title = "Opens the genres you follow on your profile, in a new tab";
-    const side = el("div", "bct-ff-side");
-    side.append(summary, edit);
-    topics.append(side, topicList);
-
-    bar.append(kindsRow, itemRow, topics);
+    bar.append(kindsRow, itemRow);
     // Above both the stories and the sidebar, so it's wide enough for two rows; else above the stories.
     const wide = document.getElementById("dash-container");
     if (wide?.contains(list)) wide.prepend(bar);
     else list.before(bar);
-    ui = { bar, kindBoxes, kindCounts, nyp, pre, count, topics, summary, topicList };
+    ui = { bar, kindBoxes, kindCounts, nyp, pre, count };
     return true;
   }
 
@@ -227,26 +202,6 @@
     ui.count.textContent = shown === total
       ? `${total.toLocaleString()} stories`
       : `showing ${shown.toLocaleString()} of ${total.toLocaleString()}, ${(total - shown).toLocaleString()} hidden by filters`;
-    // Topic checkboxes, in order of how many stories each has.
-    const names = [...topicsSeen.keys()].sort((a, b) => topicsSeen.get(b) - topicsSeen.get(a) || a.localeCompare(b));
-    // Only while listening suggestions are shown; the link even before any have loaded.
-    ui.topics.hidden = settings.kindsOff.includes("df");
-    const off = settings.topicsOff.filter((t) => names.includes(t)).length;
-    ui.summary.textContent = `Genres${off ? ` (${off} hidden)` : ""}:`;
-    const current = [...ui.topicList.querySelectorAll("input")].map((i) => i.value).join("\n");
-    if (current !== names.join("\n")) {
-      ui.topicList.replaceChildren(...names.map((name) => {
-        const { wrap, input } = checkbox(name, !settings.topicsOff.includes(name), (on) => {
-          save({ topicsOff: on ? settings.topicsOff.filter((t) => t !== name) : [...settings.topicsOff, name] });
-        });
-        input.value = name;
-        wrap.append(" ", el("span", "bct-ff-n", `(${topicsSeen.get(name)})`));
-        return wrap;
-      }));
-    } else {
-      for (const input of ui.topicList.querySelectorAll("input")) input.checked = !settings.topicsOff.includes(input.value);
-      ui.topicList.querySelectorAll(".bct-ff-n").forEach((n, i) => { n.textContent = `(${topicsSeen.get(names[i])})`; });
-    }
   }
 
   // ---- Start, and turning it on and off ----
@@ -276,7 +231,7 @@
   }
 
   Toolkit.follow("feedFilters", (next) => {
-    settings = { ...next, kindsOff: [...(next.kindsOff ?? [])], topicsOff: [...(next.topicsOff ?? [])] };
+    settings = { ...next, kindsOff: [...(next.kindsOff ?? [])] };
     // While on, the sidebar is hidden and the stories use the bar's full width.
     root.toggleAttribute("data-bct-ff", Boolean(settings.enabled));
     if (!settings.enabled) {

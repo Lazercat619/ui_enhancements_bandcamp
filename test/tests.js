@@ -379,17 +379,38 @@ await test("'all' checks every code", async () => {
   });
   eq(results.map((r) => r.status), ["valid", "invalid", "valid"]);
 });
-await test("stops on an unexpected answer", async () => {
+await test("'first' stops on an unexpected answer", async () => {
   const { results, stopped } = await runChecks({
-    codes: ["a", "b", "c"], mode: "all", delayMs: 0, wait: noWait,
+    codes: ["a", "b", "c"], mode: "first", delayMs: 0, wait: noWait,
     check: fakeCheck({ b: { status: "timeout", reason: "15 s" } }),
   });
   eq(results.length, 2);
   eq(stopped, "unexpected");
 });
+await test("'all' goes on past a problem with one code", async () => {
+  const { results, stopped } = await runChecks({
+    codes: ["a", "b", "c", "d"], mode: "all", delayMs: 0, wait: noWait,
+    check: fakeCheck({ b: { status: "timeout", reason: "15 s" }, c: { status: "unexpected", reason: "invalid.unknown_error" }, d: { status: "valid" } }),
+  });
+  eq(results.map((r) => r.status), ["invalid", "timeout", "unexpected", "valid"]);
+  eq(stopped, null);
+  eq(remainingCodes(["a", "b", "c", "d"], results), ["b", "c", "d"]); // kept to check again
+});
+await test("'all' stops after three problems in a row, or when the tab can't check", async () => {
+  const three = await runChecks({
+    codes: ["a", "b", "c", "d", "e"], mode: "all", delayMs: 0, wait: noWait,
+    check: fakeCheck({ b: { status: "timeout" }, c: { status: "timeout" }, d: { status: "timeout" } }),
+  });
+  eq([three.results.length, three.stopped], [4, "unexpected"]);
+  const tab = await runChecks({
+    codes: ["a", "b", "c"], mode: "all", delayMs: 0, wait: noWait,
+    check: fakeCheck({ a: { status: "unavailable", reason: "the Bandcamp tab didn't answer" } }),
+  });
+  eq([tab.results.length, tab.stopped], [1, "unexpected"]);
+});
 await test("a thrown error counts as unexpected", async () => {
   const { results, stopped } = await runChecks({
-    codes: ["a"], mode: "all", delayMs: 0, wait: noWait, check: async () => { throw new Error("boom"); },
+    codes: ["a"], mode: "first", delayMs: 0, wait: noWait, check: async () => { throw new Error("boom"); },
   });
   eq([results[0].status, results[0].reason, stopped], ["unexpected", "boom", "unexpected"]);
 });

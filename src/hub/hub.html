@@ -52,10 +52,22 @@
 
     <form class="card" data-feature="player">
       <h3><label><input type="checkbox" name="enabled"> Player (desktop)</label></h3>
-      <p class="muted">A slim player at the bottom of Bandcamp's pages that keeps playing while you move between pages. Album and track pages get <b>Play while browsing</b>, <b>+ Queue</b> and a ▶ on each track. The music plays in a pinned "Player" tab, which opens in front for a moment the first time and closes when you close the player. It plays the same 128 kbps streams as Bandcamp's own player.</p>
+      <p class="muted">A slim player at the bottom of Bandcamp's pages that keeps playing while you move between pages. Bandcamp's own play buttons (on album, track and artist pages, your collection and the music feed) play through it, and album pages get <b>+ Add Album to Queue</b>. The music plays in a pinned "Player" tab, which opens in front for a moment the first time and closes when you close the player. It plays the same 128 kbps streams as Bandcamp's own player.</p>
       <fieldset>
         <legend class="visually-hidden">Player settings</legend>
         <label><input type="checkbox" name="continueQueue"> Go on to the next release in the queue</label>
+      </fieldset>
+    </form>
+
+    <form class="card" data-feature="darkMode">
+      <h3><label><input type="checkbox" name="enabled"> Dark mode</label></h3>
+      <p class="muted">Dark pages on bandcamp.com. Pictures keep their colors.</p>
+      <fieldset>
+        <legend class="visually-hidden">Dark mode pages</legend>
+        <label><input type="checkbox" name="feed"> Music feed</label>
+        <label><input type="checkbox" name="profile"> Fan profiles and your collection</label>
+        <label><input type="checkbox" name="discover"> Discover</label>
+        <label><input type="checkbox" name="home"> Home page</label>
       </fieldset>
     </form>
 
@@ -114,7 +126,7 @@
 
     <form class="card" data-feature="feedFilters">
       <h3><label><input type="checkbox" name="enabled"> New Music Feed Layout</label></h3>
-      <p class="muted">On your feed, a bar above the stories to show only the kinds you want (new releases, fans' purchases, listening suggestions by topic…), name your price only, and no preorders. Each album's track list is shown beside its cover (loaded as you scroll, one album at a time, kept for 30 days). The choices are made on the feed itself. The stories use the full width, and the sidebar (New Releases, Recommended Fans) is hidden; your new releases are in your profile's new releases tab.</p>
+      <p class="muted">On your feed, a bar above the stories to show only the kinds you want (new releases, fans' purchases, listening suggestions…), name your price only, and no preorders. Each album's track list is shown beside its cover (loaded as you scroll, one album at a time, kept for 30 days). The choices are made on the feed itself. The stories use the full width, and the sidebar (New Releases, Recommended Fans) is hidden; your new releases are in your profile's new releases tab.</p>
       <fieldset>
         <legend class="visually-hidden">Music feed filter settings</legend>
         <p><label><input type="checkbox" name="prices"> A price label on each release ("Name your price", "$1 or more")</label></p>

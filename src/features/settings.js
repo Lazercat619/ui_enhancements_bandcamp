@@ -26,7 +26,6 @@
     feedFilters: {
       enabled: false, // the filter bar on your feed
       kindsOff: [], // kinds of story hidden: nr, fp, df, np, nf, other
-      topicsOff: [], // listening suggestion topics hidden ("ambient jungle", …)
       nyp: false, // name your price only
       hidePreorders: false,
       prices: true, // a price label on each release
@@ -35,6 +34,13 @@
     player: {
       enabled: false, // the bar at the bottom of Bandcamp's pages and the play buttons
       continueQueue: true, // go on to the next release in the queue
+    },
+    darkMode: {
+      enabled: false, // dark pages on bandcamp.com; which ones:
+      feed: true, // the music feed
+      profile: true, // fan profiles and your collection
+      discover: true, // bandcamp.com/discover
+      home: true, // bandcamp.com
     },
     supporterCards: {
       enabled: false, // fans' numbers on their icons in "supported by" (album and track pages)

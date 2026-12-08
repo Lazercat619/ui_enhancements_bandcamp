@@ -81,15 +81,23 @@ function ocrStatus(text, { error = false, progress = null } = {}) {
   if (progress !== null) ui.ocrProgress.value = progress;
 }
 
-/** Reads codes from pictures one after another and adds them to the list. */
+/** Reads codes from pictures one after another. They replace what the list held before (codes
+ * from the same batch of pictures are combined); the list is cleared only once a picture has
+ * been read, so one that can't be read leaves it as it was. */
 function readPictures(items) {
   ocrQueue = ocrQueue.then(async () => {
+    let first = true;
     for (const { blob, name } of items) {
       try {
         ocr ??= createOcr({ base: browser.runtime.getURL("vendor/tesseract/") });
         ocrStatus(`Reading ${name}…`, { progress: 0 });
         const result = await ocr.read(blob, (fraction, status) =>
           ocrStatus(`Reading ${name}: ${status}…`, { progress: fraction }));
+        if (first) {
+          ui.removed.hidden = true;
+          setCodes([]);
+          first = false;
+        }
         const before = currentCodes();
         const added = result.codes.filter((c) => !before.includes(c));
         result.unsure.forEach((c) => unsure.add(c));
@@ -442,7 +450,11 @@ async function run(mode) {
     const last = results.at(-1);
     if (stopped === "stopped") runStatus(`Stopped after ${results.length} of ${codes.length} codes.`);
     else if (stopped === "unexpected") runStatus(`Stopped at ${last.code}: ${describe(last)}.`, true);
-    else if (mode === "all") runStatus(`Checked ${results.length} codes: ${valid.length} valid.`);
+    else if (mode === "all") {
+      const problems = results.filter((r) => !["valid", "redeemed", "invalid"].includes(r.status)).length;
+      runStatus(`Checked ${results.length} codes: ${valid.length} valid` +
+        (problems ? `, ${problems} couldn't be checked (left in the list to try again).` : "."), problems > 0);
+    }
     else if (!valid.length) runStatus(`None of the ${results.length} codes is valid.`);
     else runStatus(`Found a valid code after checking ${results.length} of ${codes.length}.`);
   } catch (err) {
