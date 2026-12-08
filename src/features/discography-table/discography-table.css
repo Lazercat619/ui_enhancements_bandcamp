@@ -4,8 +4,11 @@
 
 html:not([data-bct-dtable]) .bct-dt { display: none !important; }
 html[data-bct-dtable="bandcamp"] .bct-dt > :not(.bct-dt-top),
-html[data-bct-dtable="bandcamp"] .bct-dt-scan { display: none !important; }
+html[data-bct-dtable="bandcamp"] .bct-dt-scan,
+html[data-bct-dtable="bandcamp"] .bct-dt-split { display: none !important; }
 html[data-bct-dtable="table"] ol#music-grid { display: none !important; }
+/* The big covers of featured releases above the grid (label pages); they're in the table too. */
+html[data-bct-dtable="table"] ol.featured-grid.featured-music { display: none !important; }
 
 /* Full width: Bandcamp's music column is about 750 px. */
 html[data-bct-dtable="table"] #centerWrapper:has(ol#music-grid) { width: auto !important; }
@@ -37,6 +40,7 @@ html[data-bct-dtable="table"] .leftMiddleColumns:has(ol#music-grid) { width: cal
   gap: 8px 12px;
 }
 .bct-dt-top { justify-content: space-between; margin-bottom: 10px; }
+.bct-dt-scan { margin-left: auto; } /* on the right, also when the layout switch is elsewhere */
 .bct-dt-filters { margin-bottom: 8px; }
 
 .bct-dt-switch { display: inline-flex; border: 1px solid #ccc; border-radius: 4px; overflow: hidden; }
@@ -108,10 +112,9 @@ html[data-bct-dtable="table"] .leftMiddleColumns:has(ol#music-grid) { width: cal
 .bct-dt-title { font-weight: bold; }
 .bct-dt-artist { color: #777; font-size: 12px; }
 .bct-dt-table td.bct-col-tracks,
-.bct-dt-table td.bct-col-duration { text-align: right; font-variant-numeric: tabular-nums; }
-.bct-dt-table td.bct-col-listened,
-.bct-dt-table td.bct-col-favorite,
-.bct-dt-table td.bct-col-wishlist { text-align: center; }
+.bct-dt-table td.bct-col-duration { font-variant-numeric: tabular-nums; }
+/* Numbers and marks centred under their column titles (the titles too, so they line up). */
+.bct-dt-table :is(th, td):is(.bct-col-tracks, .bct-col-duration, .bct-col-owned, .bct-col-listened, .bct-col-favorite, .bct-col-wishlist) { text-align: center; }
 .bct-owned { color: #2a8b2a; }
 
 .bct-heart,
@@ -124,6 +127,9 @@ html[data-bct-dtable="table"] .leftMiddleColumns:has(ol#music-grid) { width: cal
   line-height: 1;
   color: #999;
 }
+/* Bandcamp's own styles underline buttons on the artist's page; not the heart or the star. */
+:is(.bct-heart, .bct-star),
+:is(.bct-heart, .bct-star):is(:hover, :focus, :active) { text-decoration: none !important; }
 .bct-heart.bct-on { color: #d33; }
 .bct-star.bct-on { color: #e0a800; }
 

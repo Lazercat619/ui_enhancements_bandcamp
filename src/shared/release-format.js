@@ -1,5 +1,5 @@
-// How release details are shown: prices, durations, dates. Used by content scripts.
-// Defines globalThis.ReleaseFormat.
+// How release details are shown: prices, durations, dates. Used by content scripts, and by the
+// background for DETAILS_VERSION. Defines globalThis.ReleaseFormat.
 (() => {
   if (globalThis.ReleaseFormat) return;
 
@@ -15,15 +15,16 @@
 
   // "Free", "Name your price", "£0.50 or more", "£9", "Not for sale", plus " · Preorder".
   // Rules checked against release pages (docs/plan-discography-details.md); fixed price and
-  // not for sale haven't been seen yet.
-  function priceLabel(price) {
+  // not for sale haven't been seen yet. With `short`, a minimum price is shown without
+  // " or more" ("£0.50"), as in the discography table's Price column.
+  function priceLabel(price, { short = false } = {}) {
     if (!price) return "";
     let label;
     if (price.free) label = "Free";
     else if (!price.purchasable || !price.digital) label = "Not for sale";
     else if (price.set) label = money(price.min, price.currency);
     else if (!price.min) label = "Name your price";
-    else label = `${money(price.min, price.currency)} or more`;
+    else label = short ? money(price.min, price.currency) : `${money(price.min, price.currency)} or more`;
     return price.preorder ? `${label} · Preorder` : label;
   }
 
@@ -53,5 +54,11 @@
     return new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   }
 
-  globalThis.ReleaseFormat = { money, priceLabel, priceRank, duration, longDuration, date };
+  // The version of the release details kept as storage.local "release:<key>" (written by
+  // background/releases.js): one number for the background and the pages that read the records
+  // (the discography table counts older ones as not scanned). 3: tracks say whether they can be
+  // streamed (s).
+  const DETAILS_VERSION = 3;
+
+  globalThis.ReleaseFormat = { money, priceLabel, priceRank, duration, longDuration, date, DETAILS_VERSION };
 })();

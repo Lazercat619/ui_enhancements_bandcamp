@@ -40,8 +40,9 @@
       js: ["features/discography-table/discography-table.js"],
       css: ["features/discography-table/discography-table.css"],
     },
-    // On artists' subdomains only for daily.bandcamp.com (dark-mode.js checks; its rules all
-    // need the attribute it sets, so elsewhere they do nothing).
+    // On artists' subdomains only for daily.bandcamp.com and for a music page in the discography
+    // table's Table layout (dark-mode.js checks; its rules all need the attribute it sets, so
+    // elsewhere they do nothing).
     darkMode: { sites: [BANDCAMP, ARTISTS], js: ["features/dark-mode/dark-mode.js"], css: ["features/dark-mode/dark-mode.css"] },
     // "Custom album page layout": the supporter cards and the album page's own changes.
     supporterCards: { sites: [ARTISTS], js: ["features/supporter-cards/supporter-cards.js", "features/album-page/album-page.js"], css: ["features/supporter-cards/supporter-cards.css", "features/album-page/album-page.css"] },

@@ -18,7 +18,7 @@ small fixes to Bandcamp's own behavior are on.
   with search (titles, artists and genre tags), a Genre menu (Refresh now also reads each release's tags, once),
   sorting (including Recently played, Most played and Least played, by plays in the extension's player), Albums/Tracks checkboxes and a hidden-items filter (Bandcamp's "hidden
   items" and "not seeing a purchase?" links are removed). The wishlist tab shows each item's current price, as in the new releases tab
-  (read as items come into view, kept 30 days). Searches ignore
+  (read as items come into view, kept until you clear the cache in the hub). Searches ignore
   spaces before and after the text, in the toolkit view and in Bandcamp's own collection search. Uses the grid or
   list setting above. The first caching takes about a minute and a half for 4,600 items; after
   that the page reads the cache, and fetches again only when your collection's counts change
@@ -47,7 +47,7 @@ small fixes to Bandcamp's own behavior are on.
   Needs the `downloads` permission.
 - **New releases tab** (your own profile page, logged in): a "new releases" tab after
   Bandcamp's, with releases from artists you follow, newest first: cover, title, artist, date,
-  total duration and track count (loaded as you scroll, kept 30 days),
+  total duration and track count (loaded as you scroll, kept until you clear the cache in the hub),
   price ("Name your price", "$1 or more"…), **New** marks for releases newer than any the tab
   had when you last opened it, an **owned** mark, and a **♡ heart** on each cover (bottom right) that adds the
   release to your Bandcamp wishlist, or removes it when the heart is filled; the page's
@@ -55,7 +55,7 @@ small fixes to Bandcamp's own behavior are on.
   only**, **Favorite artists only** (mark artists and labels with the ☆ on their picture in your
   profile's "following" tab) and an artist filter box. The "following" tab's artists & labels and genres get a
   search box that finds them by name among all those followed (not only those Bandcamp has shown);
-  once their list is kept (a day, or until the count changes), all are shown without "view all". Clicking a title or an artist opens the release's page in a
+  once their list is kept (until the count changes; yours also for at most a day, another fan's until you clear it in the hub), all are shown without "view all". Clicking a title or an artist opens the release's page in a
   new tab; with the player on, clicking a cover plays its featured track in the bar (previous/next:
   the releases before and after it in the tab). Read from your
   feed page and its newest stories, since Bandcamp's own list can be days behind (as soon as
@@ -76,7 +76,7 @@ small fixes to Bandcamp's own behavior are on.
   story's play button plays the release in the bar, and clicking a track plays that track
   there (instead of opening the album; Ctrl+click still opens it), shown in bold. Tracks the
   artist doesn't let be streamed are greyed out and do nothing when clicked. Track lists come from
-  Bandcamp's album-details request (about 10 KB each), loaded as you scroll and kept 30 days.
+  Bandcamp's album-details request (about 10 KB each), loaded as you scroll and kept until you clear the cache in the hub.
 - **Player** (desktop, all Bandcamp pages): a slim bar at the bottom that keeps playing while
   you move between Bandcamp pages. On album and track pages, Bandcamp's own play buttons (the
   big one and each track's) play through the bar; Bandcamp's title, time, progress bar and
@@ -85,14 +85,16 @@ small fixes to Bandcamp's own behavior are on.
   release isn't in the queue yet. On your collection page (Bandcamp's grid or the toolkit view)
   a click on a cover plays that release in the bar (a ▶ shows on hover); the title opens
   its page in a new tab. On the wishlist tab, a cover plays only that item's featured track, and
-  previous/next go to the items before and after it on the wishlist. On artists' music pages, each cover (Bandcamp's grid or the table) gets
-  a ▶ on hover that plays the release in the bar; the rest of the cover still opens its page. The bar has previous, play/pause, next, a seek bar,
+  previous/next go to the items before and after it on the wishlist. On artists' music pages, each cover gets a ▶ on hover:
+  in Bandcamp's grid it plays the release in the bar (the rest of the cover still opens its page);
+  in the table it plays only the release's featured track, and previous/next go to the rows above
+  and below, as on the wishlist tab. The bar has previous, play/pause, next, a seek bar,
   volume, a queue panel and close (which stops the music). The audio plays in a pinned
   "Player" tab: the first Play shows it for a moment, then switches back. Plays Bandcamp's
   128 kbps streams; off until turned on in the hub.
 - **Dark mode** (bandcamp.com and Bandcamp Daily): every page of bandcamp.com (feed, profiles
   and collections, playlists, Discover, home page, gift cards, radio…) and daily.bandcamp.com,
-  one checkbox; artists' own pages keep their colors. Emoji are turned back too. A see-through layer over the window inverts the page
+  one checkbox; artists' own pages keep their colors, except a music page in the discography table's Table layout. Code Sifter and the settings page turn dark with it. Emoji are turned back too. A see-through layer over the window inverts the page
   (`backdrop-filter`, so fixed parts like the player bar stay in place) and pictures (covers,
   banners, video, your avatar) are turned back, so they keep their colors. Off until turned
   on in the hub. Headless Firefox doesn't draw this layer, so screenshots in tests can't show it.
@@ -101,7 +103,7 @@ small fixes to Bandcamp's own behavior are on.
   "+ Add Album to Queue" row), above the buy section. Supporter cards: resting the pointer on a fan's icon in
   "supported by" adds their numbers to Bandcamp's hover box: collection size, items in common
   with you, artists they follow, followers, and whether you follow them. Each profile is read
-  once and kept 24 hours. Clicking an icon opens the fan's profile in a new tab. Off until
+  once and kept until you clear it in the hub. Clicking an icon opens the fan's profile in a new tab. Off until
   turned on in the hub.
 - **Custom artist discography layout** (`<artist>.bandcamp.com/music`; the setting for all the
   extension's changes there, id `discographyTable`). So far, the discography table: a switch above the releases
@@ -109,7 +111,9 @@ small fixes to Bandcamp's own behavior are on.
   each release's type (single or album), tracks, duration, price, release date and physical
   editions (cassette, vinyl, CD, other; sold out greyed). Owned and wishlisted come from your
   collection and wishlist; the heart adds to or removes from your Bandcamp wishlist.
-  Listened and favorites are kept only in the extension.
+  Listened and favorites are kept only in the extension. Listened is ticked for you on releases
+  you own and have played in the extension's player (from your collection page or elsewhere);
+  untick it and it stays unticked.
 
 Each feature (`src/features/*/`) sets attributes on `<html>` from its settings, and every
 rule in its stylesheet starts with them, so a feature that's off changes nothing. Settings changes show right away in open tabs.
@@ -119,15 +123,16 @@ Artists' own domains (not `*.bandcamp.com`) aren't covered yet.
 
 1. Click the toolbar button, then **Open Code Sifter**.
 2. Add codes: paste them, or read them from a picture (choose a file, paste or drop an image,
-   or give a picture address).
+   or give a picture address). The list starts empty each time Code Sifter opens.
    A new picture's codes replace what the list held (several pictures chosen at once are combined).
    OCR runs inside the extension with [tesseract.js](https://github.com/naptha/tesseract.js).
    Codes OCR was unsure of, or that contain easily confused characters, are listed for you to compare with the picture.
-3. **Find a valid code** checks the codes one at a time and stops at the first valid one;
-   **Check all** checks every code, going on past a code it couldn't check (a timeout, or
+3. **Find an available code** checks the codes one at a time and stops at the first valid one;
+   **Check all codes** checks every code and shows which are available in a table (with a button to
+   copy the valid ones), without the Redeem code box or the album's player. It goes on past a code it couldn't check (a timeout, or
    Bandcamp's "unknown error"), which stays in the list; it stops if the Bandcamp tab stops
    answering or after 3 such codes in a row. Used and unknown codes are removed from the list (with Undo).
-4. Press **Redeem code** to claim the valid code. Code Sifter checks it once more, presses
+4. After **Find an available code**, press **Redeem code** to claim the valid code. Code Sifter checks it once more, presses
    Redeem on the Bandcamp tab and switches to that tab, where the download page opens.
 
 Checking happens on `https://bandcamp.com/yum`, which Code Sifter opens in a background tab.

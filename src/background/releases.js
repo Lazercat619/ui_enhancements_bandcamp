@@ -14,8 +14,7 @@
 (() => {
   const DETAILS_API = "https://bandcamp.com/api/mobile/24/tralbum_details";
   const COLLECTION_API = "https://bandcamp.com/api/fancollection/1/";
-  const VERSION = 3; // 3: tracks say whether they can be streamed (s)
-  const PRICE_MAX_AGE = 30 * 24 * 60 * 60 * 1000; // prices change; refetch after 30 days
+  const VERSION = ReleaseFormat.DETAILS_VERSION; // shared/release-format.js
   const LIBRARY_MAX_AGE = 6 * 60 * 60 * 1000;
   const storageKey = (key) => `release:${key}`;
 
@@ -87,7 +86,8 @@
     if (!/^[at]\d+$/.test(key ?? "")) throw new Error("bad release key");
     const id = storageKey(key);
     let { [id]: entry } = await browser.storage.local.get(id);
-    const fresh = entry?.v === VERSION && Date.now() - entry.fetched < PRICE_MAX_AGE;
+    // Kept until cleared in the hub (Caches) or rescanned (force): no age limit (2026-12-08).
+    const fresh = entry?.v === VERSION;
     let network = false;
     if (force || !fresh || (tags && !Array.isArray(entry.tags))) {
       if (!bandId) throw new Error("no band id");
@@ -172,6 +172,46 @@
     return { bandId: id };
   }
 
+  // Adds a release to your wishlist or removes it through bandcamp.com, for a heart on an
+  // artist's or label's site next to a release from another artist's site. Bandcamp takes those
+  // only from a bandcamp.com page (2026-12-08): through the label's own site it answers ok but
+  // doesn't add; the release's own site refuses another site's page ("request must use the base
+  // domain"); bandcamp.com has no CORS for other pages and refuses the extension's own origin
+  // ("custom domain host does not match any existing bands"). So the page loads a bandcamp.com
+  // embedded player in a hidden frame (shared/wishlist.js), and this runs the request in that
+  // frame, as the page's own: `frame` is the marker in the frame's address.
+  // There's no crumb to start with: with a placeholder shaped like a crumb ("|endpoint|time|hash"),
+  // the first answer is invalid_crumb with a fresh one, as for Dismiss on the new releases tab.
+  // With none, or one not shaped like a crumb ("x"), Bandcamp just refuses ("old or no crumb").
+  async function wishlistSet({ fanId, key, bandId, on, frame }, sender) {
+    if (!/^[at]\d+$/.test(key ?? "") || !/^\d+$/.test(String(fanId)) || !/^\d+$/.test(String(bandId))) throw new Error("bad release");
+    if (!/^bct-wishlist-\w+$/.test(frame ?? "") || sender?.tab?.id == null) throw new Error("no frame to send it from");
+    const fields = { fan_id: String(fanId), item_id: key.slice(1), item_type: key[0] === "a" ? "album" : "track", band_id: String(bandId) };
+    const results = await browser.scripting.executeScript({
+      target: { tabId: sender.tab.id, allFrames: true },
+      world: "MAIN",
+      args: [frame, on ? "collect_item_cb" : "uncollect_item_cb", fields],
+      func: async (marker, endpoint, fields) => {
+        if (location.origin !== "https://bandcamp.com" || !location.hash.includes(marker)) return null;
+        const body = new URLSearchParams({ ...fields, crumb: `|${endpoint}|0|placeholder` });
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const response = await fetch(`/${endpoint}`, {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" },
+            body: body.toString(),
+          });
+          const answer = await response.json().catch(() => ({ ok: false, error: `HTTP ${response.status}, not JSON` }));
+          if (answer.error === "invalid_crumb" && answer.crumb) { body.set("crumb", answer.crumb); continue; }
+          return answer;
+        }
+        return { ok: false, error_message: "Bandcamp kept asking for a fresh security token" };
+      },
+    });
+    const answer = results.map((r) => r.result).find((r) => r);
+    return answer ?? { ok: false, error_message: "the hidden bandcamp.com frame wasn't found" };
+  }
+
   // After a wishlist heart is clicked on a page: keep the stored list in step.
   async function setWishlisted({ key, on }) {
     const { library } = await browser.storage.local.get("library");
@@ -183,7 +223,7 @@
     return { ok: true };
   }
 
-  Platform.onMessage((message) => {
+  Platform.onMessage((message, sender) => {
     switch (message?.type) {
       case "release:get": return getRelease(message);
       case "library:state": return libraryState(message);
@@ -191,6 +231,7 @@
       case "library:progress": return libraryProgress(message);
       case "library:save": return saveLibrary(message);
       case "library:wishlisted": return setWishlisted(message);
+      case "wishlist:set": return wishlistSet(message, sender);
       case "release:bandId": return releaseBandId(message);
     }
   });

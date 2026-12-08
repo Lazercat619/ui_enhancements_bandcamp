@@ -45,7 +45,8 @@ against the live page:
 - Answers (confirmed in the script on 2026-12-04): a **valid** code sets `code.state("check")`
   with no error; an **invalid** one sets `code.errorKey(<reason>)` and `code.state("")`.
   Known reasons: `invalid.already_redeemed`, `invalid.bad_format`, `invalid.demo_code`,
-  `invalid.item_deleted`, `invalid.promo_not_found`, `invalid.unknown_error`. Changing
+  `invalid.item_deleted`, `invalid.promo_not_found`, `invalid.unknown_error`, and a bare `invalid`
+  (2026-12-08: a real code with one character misread, where made-up codes got `promo_not_found`). Changing
   `code.value` clears the previous error first. A redeem answer instead sends the page to
   `a.dest`.
 - Knockout is the TKO build and is global: `window.ko` (with `ko.dataFor`). The view model is

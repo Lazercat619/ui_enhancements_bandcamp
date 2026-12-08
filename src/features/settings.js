@@ -53,17 +53,6 @@
       enabled: false,
       view: "table", // "table" or "bandcamp", switched on the artist's page
       delay: 1000, // ms between requests while scanning
-      // Columns shown (cover and title always are)
-      colType: true,
-      colTracks: true,
-      colDuration: true,
-      colPrice: true,
-      colReleased: true,
-      colPhysical: true,
-      colOwned: true,
-      colWishlist: true,
-      colListened: true,
-      colFavorite: true,
     },
   };
 
@@ -75,6 +64,9 @@
     // One switch for profile pages: the new releases tab (and the following tab's stars and
     // search, which go with it) is on when the custom profile layout is.
     all.newReleasesTab.enabled = all.collectionView.enabled;
+    // The scan's wait between releases: 0.25 to 3 s (the hub's slider); a longer one saved
+    // before the slider changed (it went to 10 s) counts as 3 s.
+    all.discographyTable.delay = Math.min(3000, Math.max(250, Number(all.discographyTable.delay) || 1000));
     return all;
   }
 

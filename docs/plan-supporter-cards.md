@@ -36,7 +36,7 @@ Also there, and cheap to show: wishlist size (`wishlist_data.item_count`), fans 
 - **Requests only on purpose:** the profile is fetched after the pointer rests on an icon
   for 300 ms (not when passing over), one at a time, by the extension's background script
   with your Bandcamp login (album pages are on the artist's site, profiles on bandcamp.com).
-- **Cached** for 24 hours per fan (a few hundred bytes each), so hovering again is instant
+- **Cached** per fan until cleared in the hub (Cached data → Other fans; it was 24 hours until 2026-12-08) (a few hundred bytes each), so hovering again is instant
   and other albums they supported show the card without a request.
 - **The card:** Bandcamp's hover box is extended rather than a second box added: under the
   name, lines like
@@ -49,7 +49,7 @@ Also there, and cheap to show: wishlist size (`wishlist_data.item_count`), fans 
 ## Built (2026-12-08)
 
 `src/background/fans.js` (message `fan:get`: the profile read with your login, one at a time,
-kept 24 hours as `fan:<username>`; `Fans.parseProfile` unit-tested) and
+kept as `fan:<username>` until cleared in the hub; `Fans.parseProfile` unit-tested) and
 `src/features/supporter-cards/` (on `*.bandcamp.com`); hub card **Supporter cards**, off by
 default.
 - After a short wait on an icon (or focus), lines under the name in Bandcamp's own hover box, one

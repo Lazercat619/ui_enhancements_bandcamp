@@ -2,11 +2,11 @@
 // (<artist>.bandcamp.com/music, or any page with Bandcamp's #music-grid) a switch above the
 // releases chooses Bandcamp's layout or a sortable, filterable table. Release details come from
 // the Scan button (background/releases.js); owned and wishlisted from your library; Listened and
-// favorites from shared/marks.js. Styles in discography-table.css, scoped by data-bct-dtable.
+// favorites from shared/marks.js. Listened is ticked for you on releases you own and have played
+// in the extension's player (storage.local "plays"), unless you unticked it. Styles in discography-table.css, scoped by data-bct-dtable.
 (() => {
   const root = document.documentElement;
   const F = globalThis.ReleaseFormat;
-  const PRICE_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
   const STATE_KEY = "discographyTableState"; // remembered sort
 
   const send = (message) => browser.runtime.sendMessage(message).then((answer) => {
@@ -147,10 +147,9 @@
     { id: "physical", label: "Physical", dir: -1, sort: (r) => (r.entry?.physical ? (r.entry.physical.some((i) => i.left !== 0) ? 2 : r.entry.physical.length ? 1 : 0) : null) },
     { id: "owned", label: "Owned", dir: -1, sort: (r) => (state.library ? (state.library.owned.has(r.key) ? 1 : 0) : null) },
     { id: "wishlist", label: "Wishlist", dir: -1, sort: (r) => (state.library ? (state.library.wishlist.has(r.key) ? 1 : 0) : null) },
-    { id: "listened", label: "Listened", dir: -1, sort: (r) => (state.marks[r.key]?.l ? 1 : 0) },
+    { id: "listened", label: "Listened", dir: -1, sort: (r) => (isListened(r) ? 1 : 0) },
     { id: "favorite", label: "Favorite", dir: -1, sort: (r) => (state.marks[r.key]?.f ? 1 : 0) },
   ];
-  const SETTING = (id) => `col${id[0].toUpperCase()}${id.slice(1)}`; // "tracks" -> colTracks
 
   // ---- State ---------------------------------------------------------------------------------------
 
@@ -159,6 +158,7 @@
     rows: [],
     marks: {},
     library: null, // { owned: Set, wishlist: Set } once known
+    plays: {}, // play counts from the extension's player: { key: { n, at } }
     libraryState: "", // "", "refreshing", "logged-out", "failed"
     libraryProgress: 0,
     libraryError: "",
@@ -182,13 +182,20 @@
           img.loading = "lazy";
           cell.append(img);
         }
-        // Plays the release in the player (player-bar.js handles the click; shown while it's on).
+        // Plays the release's featured track in the player, as on your wishlist tab: Previous and
+        // Next go to the rows above and below, one featured track each (playFeatured; the button
+        // is styled and marked playing by player-bar.js, shown while the player is on).
         if (row.url) {
           const play = el("button", "bct-pb-cover");
           play.type = "button";
           play.dataset.url = new URL(row.url, location.href).href;
-          play.title = `Play “${row.title || entry?.title || "this release"}” in the player`;
+          play.dataset.ownList = ""; // player-bar.js leaves the click to this
+          play.title = `Play the featured track of “${row.title || entry?.title || "this release"}” in the player`;
           play.setAttribute("aria-label", play.title);
+          play.addEventListener("click", (event) => {
+            event.preventDefault();
+            playFeatured(row);
+          });
           cell.append(play);
           document.dispatchEvent(new CustomEvent("bct-player-covers"));
         }
@@ -209,11 +216,11 @@
       }
       case "tracks": cell.append(entry ? String(entry.tracks.length) : "–"); break;
       case "duration": cell.append(entry ? F.longDuration(totalSeconds(row)) : "–"); break;
-      case "price": cell.append(entry ? F.priceLabel(entry.price) : "–"); break;
+      case "price": cell.append(entry ? F.priceLabel(entry.price, { short: true }) : "–"); break;
       case "released": cell.append(entry?.release ? F.date(entry.release) : "–"); break;
       case "physical": physicalCell(cell, entry); break;
       case "owned": {
-        if (state.library) cell.append(state.library.owned.has(row.key) ? el("span", "bct-owned", "✓ Owned") : "");
+        if (state.library) cell.append(state.library.owned.has(row.key) ? el("span", "bct-owned", "✓") : "");
         else if (state.libraryState === "refreshing") cell.append(el("span", "bct-muted", "…"));
         break;
       }
@@ -232,9 +239,12 @@
       case "listened": {
         const box = el("input");
         box.type = "checkbox";
-        box.checked = Boolean(state.marks[row.key]?.l);
+        box.checked = isListened(row);
         box.setAttribute("aria-label", `Listened: ${row.title}`);
-        box.addEventListener("change", () => Marks.set(row.key, "l", box.checked));
+        if (playedOwned(row)) box.title = "You own this and have played it in the extension's player";
+        // Unticking one that's ticked for you is remembered (l: false); otherwise the mark is
+        // set, or cleared.
+        box.addEventListener("change", () => Marks.set(row.key, "l", box.checked, { keepFalse: playedOwned(row) }));
         cell.append(box);
         break;
       }
@@ -251,8 +261,10 @@
     }
   }
 
+  // Every column is shown (the hub's column checkboxes were removed 2026-12-08; any saved
+  // colTracks… settings are ignored).
   function columns() {
-    return COLUMNS.filter((c) => c.always || state.settings[SETTING(c.id)] !== false);
+    return COLUMNS;
   }
 
   function updateRow(row) {
@@ -323,7 +335,7 @@
       if (single == null || (f.type === "single") !== single) return false;
     }
     if (f.owned && state.library && (f.owned === "owned") !== state.library.owned.has(row.key)) return false;
-    if (f.listened && (f.listened === "listened") !== Boolean(state.marks[row.key]?.l)) return false;
+    if (f.listened && (f.listened === "listened") !== isListened(row)) return false;
     if (f.favorites && !state.marks[row.key]?.f) return false;
     if (f.wishlisted && !state.library?.wishlist.has(row.key)) return false;
     if (f.cheap) {
@@ -335,6 +347,19 @@
   }
 
   // Sorts and filters the rows in place; equal values keep the artist's order, unknown ones last.
+  // The release's featured track, with the rows shown (in their order) as the list to go through.
+  function playFeatured(row) {
+    const shown = state.rows.filter((r) => r.tr && !r.tr.hidden && r.url)
+      .sort((a, b) => [...ui.tbody.children].indexOf(a.tr) - [...ui.tbody.children].indexOf(b.tr));
+    const at = shown.indexOf(row);
+    if (at < 0) return;
+    const list = shown.map((r) => ({
+      url: new URL(r.url, location.href).href, key: r.key, title: r.title || r.entry?.title || "",
+      artist: r.artist || state.bandName, art: r.cover || null, pick: "featured",
+    }));
+    document.dispatchEvent(new CustomEvent("bct-player-list", { detail: { list, at } }));
+  }
+
   function applyView() {
     if (!ui?.tbody) return;
     let rows = [...state.rows];
@@ -369,7 +394,10 @@
 
   function needsScan(row) {
     const e = row.entry;
-    return !e || e.v !== 2 || Date.now() - e.fetched > PRICE_MAX_AGE || e.physical === null;
+    // Kept until cleared in the hub or Rescan all: no age limit.
+    // The version is shared with the background (it was checked as 2 here after the background
+    // moved to 3, so every release showed as not scanned).
+    return !e || e.v !== F.DETAILS_VERSION || e.physical === null;
   }
   function scanSummary() {
     if (state.scanning) return "";
@@ -473,8 +501,8 @@
     const switcher = el("div", "bct-dt-switch");
     switcher.setAttribute("role", "group");
     switcher.setAttribute("aria-label", "Layout");
-    const toBandcamp = button("Bandcamp layout", () => setView("bandcamp"));
-    const toTable = button("Table", () => setView("table"));
+    const toBandcamp = button("Default layout", () => setView("bandcamp"));
+    const toTable = button("Table layout", () => setView("table"));
     switcher.append(toBandcamp, toTable);
 
     const scanBar = el("div", "bct-dt-scan");
@@ -522,6 +550,17 @@
     // A table left by an earlier version of the extension (after an update): replace it.
     for (const old of document.querySelectorAll(".bct-dt")) old.remove();
     grid.before(box);
+    // On a label's page the layout switch goes above Bandcamp's "Show: all | artists |
+    // compilations" line (and the featured releases), in a box of its own; the rest stays here.
+    const selector = document.querySelector(".label-band-selector-container");
+    if (selector) {
+      const bar = el("div", "bct-dt bct-dt-layoutbar");
+      const barTop = el("div", "bct-dt-top");
+      barTop.append(switcher);
+      bar.append(barTop);
+      selector.before(bar);
+      box.classList.add("bct-dt-split");
+    }
     ui = { root: box, toBandcamp, toTable, progress, progressText, scanInfo, count, message, library, tableWrap, tbody: null, thead: null };
   }
 
@@ -537,6 +576,16 @@
     ui.library.hidden = !ui.library.textContent;
   }
 
+  // ---- Listened -------------------------------------------------------------------------------------
+
+  // Owned and played at least once in the extension's player (on the collection page or anywhere).
+  const playedOwned = (row) => Boolean(state.library?.owned.has(row.key) && state.plays[row.key]?.n);
+  // Your own mark when you set one, otherwise ticked for releases you own and have played.
+  function isListened(row) {
+    const mark = state.marks[row.key]?.l;
+    return mark === undefined ? playedOwned(row) : mark;
+  }
+
   // ---- Data that changes elsewhere --------------------------------------------------------------------
 
   function useLibrary(library) {
@@ -546,12 +595,18 @@
     showLibraryState();
     updateColumn("owned");
     updateColumn("wishlist");
+    updateColumn("listened");
     applyView();
   }
 
   browser.storage.onChanged.addListener((changes, area) => {
     if (area !== "local" || !ui) return;
     if (changes.library) useLibrary(changes.library.newValue);
+    if (changes.plays) {
+      state.plays = changes.plays.newValue ?? {};
+      updateColumn("listened");
+      if (!state.scanning) applyView();
+    }
     let changed = false;
     for (const [name, change] of Object.entries(changes)) {
       if (!name.startsWith("release:")) continue;
@@ -583,7 +638,8 @@
     buildUi(grid);
 
     const keys = state.rows.map((r) => `release:${r.key}`);
-    const stored = await browser.storage.local.get([...keys, "library", STATE_KEY]);
+    const stored = await browser.storage.local.get([...keys, "library", "plays", STATE_KEY]);
+    state.plays = stored.plays ?? {};
     for (const row of state.rows) row.entry = stored[`release:${row.key}`] ?? null;
     if (stored[STATE_KEY]?.sort) state.sort = stored[STATE_KEY].sort;
     state.marks = await Marks.load();

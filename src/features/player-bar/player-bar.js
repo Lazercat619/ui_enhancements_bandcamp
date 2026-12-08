@@ -407,7 +407,8 @@
   // ---- Play buttons on covers: artists' discography grids, and the discography table ----
   // A round play button on each cover (on hover): plays the release in the bar; the rest of the cover still
   // opens its page. The table adds its own buttons (class bct-pb-cover, data-url) in its cover
-  // cells; Bandcamp's grid gets them here. Shown only while the player is on (CSS).
+  // cells, which play the featured track (data-own-list: the table handles the click); Bandcamp's
+  // grid gets them here. Shown only while the player is on (CSS).
 
   function coverButton(url, title) {
     const b = button("bct-pb-cover", `Play “${title}” in the player`, null, () => {});
@@ -455,7 +456,7 @@
 
   document.addEventListener("click", (event) => {
     const b = event.target.closest?.(".bct-pb-cover");
-    if (!b) return;
+    if (!b || b.hasAttribute("data-own-list")) return; // the discography table plays its own way
     event.preventDefault();
     event.stopImmediatePropagation();
     if (enabled && b.dataset.url) playUrl(b.dataset.url);

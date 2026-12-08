@@ -62,12 +62,12 @@
 
     <form class="card" data-feature="darkMode">
       <h3><label><input type="checkbox" name="enabled"> Dark mode</label></h3>
-      <p class="muted">Every page of bandcamp.com (the feed, profiles and collections, playlists, Discover, gift cards, radio…) and Bandcamp Daily turns dark. Artists' own pages keep their colors. Pictures and emoji keep their colors.</p>
+      <p class="muted">Every page of bandcamp.com (the feed, profiles and collections, playlists, Discover, gift cards, radio…) and Bandcamp Daily turns dark, and so do Code Sifter and this page. Artists' own pages keep their colors, except a music page shown in the discography table's Table layout. Pictures and emoji keep their colors.</p>
     </form>
 
     <form class="card" data-feature="supporterCards">
       <h3><label><input type="checkbox" name="enabled"> Custom album page layout</label></h3>
-      <p class="muted">Turns on the extension's changes to album and track pages: the tags right under the title and artist; the track list right under the player, above the buy section, with the total length under it; on releases you own, a Download button to the format choice; and resting the pointer on a fan's icon in "supported by" adds their numbers to Bandcamp's hover box: collection size, items in common with you, artists they follow, followers, and whether you follow them. Each fan's profile is loaded once and kept for 24 hours.</p>
+      <p class="muted">Turns on the extension's changes to album and track pages: the tags right under the title and artist; the track list right under the player, above the buy section, with the total length under it; on releases you own, a Download button to the format choice; and resting the pointer on a fan's icon in "supported by" adds their numbers to Bandcamp's hover box: collection size, items in common with you, artists they follow, followers, and whether you follow them. Each fan's profile is loaded once and kept until you clear it under Cached data.</p>
       <fieldset hidden></fieldset>
     </form>
 
@@ -80,19 +80,7 @@
           <label><input type="radio" name="view" value="table"> Table</label>
           <label><input type="radio" name="view" value="bandcamp"> Bandcamp's</label>
         </p>
-        <p class="size"><label>Wait between releases while scanning <input type="range" name="delay" min="500" max="10000" step="500" data-unit="ms"></label> <output></output></p>
-        <p class="row">Columns:
-          <label><input type="checkbox" name="colType"> Type</label>
-          <label><input type="checkbox" name="colTracks"> Tracks</label>
-          <label><input type="checkbox" name="colDuration"> Duration</label>
-          <label><input type="checkbox" name="colPrice"> Price</label>
-          <label><input type="checkbox" name="colReleased"> Released</label>
-          <label><input type="checkbox" name="colPhysical"> Physical</label>
-          <label><input type="checkbox" name="colOwned"> Owned</label>
-          <label><input type="checkbox" name="colWishlist"> Wishlist</label>
-          <label><input type="checkbox" name="colListened"> Listened</label>
-          <label><input type="checkbox" name="colFavorite"> Favorite</label>
-        </p>
+        <p class="size"><label>Wait between releases while scanning <input type="range" name="delay" min="250" max="3000" step="250" data-unit="ms"></label> <output></output></p>
       </fieldset>
     </form>
 
@@ -111,7 +99,7 @@
 
     <form class="card" data-feature="feedFilters">
       <h3><label><input type="checkbox" name="enabled"> Custom music feed layout</label></h3>
-      <p class="muted">On your feed, a bar above the stories to show only the kinds you want (new releases, fans' purchases, listening suggestions…), name your price only, and no preorders. Each album's track list is shown beside its cover (loaded as you scroll, one album at a time, kept for 30 days). The choices are made on the feed itself. The stories use the full width, and the sidebar (New Releases, Recommended Fans) is hidden; your new releases are in your profile's new releases tab.</p>
+      <p class="muted">On your feed, a bar above the stories to show only the kinds you want (new releases, fans' purchases, listening suggestions…), name your price only, and no preorders. Each album's track list is shown beside its cover (loaded as you scroll, one album at a time, kept until you clear it under Cached data). The choices are made on the feed itself. The stories use the full width, and the sidebar (New Releases, Recommended Fans) is hidden; your new releases are in your profile's new releases tab.</p>
       <fieldset>
         <legend class="visually-hidden">Music feed filter settings</legend>
         <p><label><input type="checkbox" name="prices"> A price label on each release ("Name your price", "$1 or more")</label></p>

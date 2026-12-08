@@ -10,6 +10,10 @@ el("open-sifter").addEventListener("click", () => browser.runtime.sendMessage({ 
 
 const settings = await Toolkit.load();
 
+// The Dark mode setting makes this page dark too (as on Code Sifter's); off, it follows the
+// system's theme. The rules are in ../app/app.css.
+Toolkit.follow("darkMode", (s) => document.documentElement.toggleAttribute("data-bct-dark", s.enabled));
+
 // An input may belong to another feature than its card's (data-feature on the input).
 const featureOf = (input, form) => input.dataset.feature ?? form.dataset.feature;
 
@@ -38,9 +42,12 @@ for (const form of document.querySelectorAll("form[data-feature]")) {
     if (!input.name) return;
     const value = input.type === "checkbox" ? input.checked : input.type === "range" ? Number(input.value) : input.value;
     const id = featureOf(input, form);
-    settings[id][input.name] = value;
+    const changes = { [input.name]: value };
+    // Turning the discography layout on starts it in the Table layout.
+    if (id === "discographyTable" && input.name === "enabled" && value) changes.view = "table";
+    Object.assign(settings[id], changes);
     show(form);
-    Toolkit.update(id, { [input.name]: value });
+    Toolkit.update(id, changes);
   });
 }
 

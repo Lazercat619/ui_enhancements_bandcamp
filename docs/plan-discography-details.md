@@ -84,8 +84,9 @@ ld+json (`USD`, `GBP`). Submarine Dragon also checks the durations: 18 tracks, 4
     scan starts with what's left.
   - A **Rescan all** choice (next to Scan) fetches everything again, ignoring the cache.
 - **How long it's kept:** type, tracks and duration don't change after release, so keep them.
-  Prices can: a scan refetches a record older than 30 days. Preorders: refetch
-  after the release date.
+  Prices can, but since 2026-12-08 records are kept until the cache is cleared in the hub
+  (Cached data → Release details) or **Rescan all** fetches them again: no age limit (it was 30
+  days).
 
 ### Listened
 
@@ -100,8 +101,9 @@ ld+json (`USD`, `GBP`). Submarine Dragon also checks the durations: 18 tracks, 4
 
 Wanted (2026-12-07): play an album or track from the music page. Covered by the persistent
 player (`plan-player.md`): a play button on each cover, and playback that carries on while
-you browse other Bandcamp pages. Desktop only. Listened stays a checkbox you tick yourself;
-playing doesn't tick it.
+you browse other Bandcamp pages. Desktop only. Listened is ticked for you on a release you own
+that the extension's player has played (any page; a play is 30 s of a track), shown that way
+without being saved; unticking it then saves `l: false`, so it stays unticked (2026-12-08).
 
 ### On the page
 
@@ -245,6 +247,22 @@ What Bandcamp does (`tralbum-*.js`, `fan_2017-*.js`; pages read logged in, 2026-
     (one request) for a fresh `uncollect_item_cb` crumb. If any answer is `invalid_crumb`
     with a new crumb, retry with it (at most twice), as `Crumb.ajax` does; if a crumb is
     refused as old, fetch the release page for fresh ones and try once more.
+- **Label pages (2026-12-08):** on batovrecords.bandcamp.com/music, adding a release hosted on
+  another artist's site (jirijiri.bandcamp.com) through the label's own address answered
+  `{"ok": true}` but the release wasn't added (Bandcamp's `wishlist_items` didn't have it).
+  Sending it to the release's own site from the label page: refused ("request must use the
+  base domain"); it also needs `X-Requested-With` (without it the answer is just "oops", 400),
+  so a plain form can't do it. `bandcamp.com/collect_item_cb` accepts the label's origin
+  but has no CORS for a page, and from the extension's background (Origin `moz-extension://…`)
+  it refuses: "custom domain host does not match any existing bands". So for a release on
+  another address the page loads the release's embedded player (`bandcamp.com/EmbeddedPlayer/…`,
+  made to be framed) in a hidden frame, and the background runs the request in that frame's
+  page context (`scripting.executeScript`, `world: "MAIN"`), same-origin with bandcamp.com, the
+  crumb learned from an `invalid_crumb` answer to a placeholder shaped like a crumb
+  (`|collect_item_cb|0|placeholder`; a bare `x` is refused as "old or no crumb") (`wishlistSet` in
+  `background/releases.js`). Every
+  heart click is then checked by reading the wishlist back (`wishlist_items`, newest 500); a
+  "Wishlist:" line in the console says what was found.
 - Form fields, as sent: `fan_id`, `item_id`, `item_type` (`album` or `track`), `band_id`,
   `crumb`, form-encoded.
 - Your id: `fan_id` from the page's identities. A release's ids: `data-item-id`

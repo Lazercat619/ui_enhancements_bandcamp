@@ -24,22 +24,21 @@ const ui = {
   results: el("results"), resultRows: el("results").tBodies[0],
 };
 
+// The hub's Dark mode setting makes this page dark too; off, it follows the system's theme.
+Toolkit.follow("darkMode", (s) => document.documentElement.toggleAttribute("data-bct-dark", s.enabled));
+
 // ---- Saved settings and list ------------------------------------------------------------
 
-const saved = await browser.storage.local.get({ codesText: "", unsure: [], retry: false });
-let unsure = new Set(saved.unsure); // codes OCR was unsure of
-ui.codes.value = saved.codesText;
+// The list starts empty each time the page opens; only the retry setting is kept.
+const saved = await browser.storage.local.get({ retry: false });
+browser.storage.local.remove(["codesText", "unsure"]); // left by versions that kept the list
+let unsure = new Set(); // codes OCR was unsure of
+ui.codes.value = "";
 
 let saveTimer;
 function save() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    browser.storage.local.set({
-      codesText: ui.codes.value,
-      unsure: [...unsure],
-      retry: ui.retry.checked,
-    });
-  }, 300);
+  saveTimer = setTimeout(() => browser.storage.local.set({ retry: ui.retry.checked }), 300);
 }
 
 // Wait between requests to Bandcamp, to go easy on it.
@@ -327,7 +326,7 @@ function showAlbum(info) {
   listenUrl = !info?.ok ? null : info.page ?? `https://bandcamp.com/search?${new URLSearchParams({
     q: [info.title, info.artist].filter(Boolean).join(" "), item_type: "a",
   })}`;
-  ui.listen.textContent = info?.page ? "Open the album page" : "Find the album on Bandcamp";
+  ui.listen.textContent = info?.page ? "Open its album page" : "Find the album on Bandcamp";
   ui.listen.title = info?.page
     ? "Opens the album's page on Bandcamp in a new tab, so you can listen to it and read about it before claiming the code. The code isn't redeemed."
     : "Searches Bandcamp for the album in a new tab, since its page couldn't be found. The code isn't redeemed.";
@@ -419,11 +418,9 @@ async function run(mode) {
     validCodes = valid;
     // Only after Check all has gone through the whole list.
     ui.copy.hidden = !(mode === "all" && stopped === null && valid.length > 0);
-    if (valid.length && mode === "all") {
-      // The code box shows the last code checked; put the first valid one back in it.
-      await check(valid[0]);
-    }
-    if (valid.length) {
+    // Check all only finds out which codes are available (the table, and Copy); the valid code's
+    // box, with Redeem code and the album's player, is for Find an available code.
+    if (valid.length && mode === "first") {
       ui.foundCode.textContent = valid[0];
       ui.redeem.disabled = false;
       ui.found.hidden = false;
@@ -438,7 +435,7 @@ async function run(mode) {
       runStatus(`Checked ${results.length} codes: ${valid.length} valid` +
         (problems ? `, ${problems} couldn't be checked (left in the list to try again).` : "."), problems > 0);
     }
-    else if (!valid.length) runStatus(`None of the ${results.length} codes is valid.`);
+    else if (!valid.length) runStatus(`None of the ${results.length} codes were available.`);
     else runStatus(`Found a valid code after checking ${results.length} of ${codes.length}.`);
   } catch (err) {
     console.error(err);

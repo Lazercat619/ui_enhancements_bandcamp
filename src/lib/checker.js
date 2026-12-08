@@ -16,7 +16,9 @@ function sleep(ms, signal) {
   });
 }
 
-const NOT_FOUND = "invalid.promo_not_found";
+// Bandcamp's answers for a code it doesn't have: "invalid.promo_not_found", or a bare "invalid"
+// (seen for a real code with one character misread).
+const NOT_FOUND = new Set(["invalid.promo_not_found", "invalid"]);
 
 async function ask(check, code) {
   try {
@@ -27,7 +29,7 @@ async function ask(check, code) {
   }
 }
 
-const notFound = (answer) => answer.status === "invalid" && answer.reason === NOT_FOUND;
+const notFound = (answer) => answer.status === "invalid" && NOT_FOUND.has(answer.reason);
 
 // In mode "all", a problem with one code (a timeout, Bandcamp's "unknown error") is noted and
 // the run goes on; these still end it: the Bandcamp tab can't check anything, or this many
@@ -117,10 +119,11 @@ export function remainingCodes(codes, results) {
 
 const REASONS = {
   "invalid.already_redeemed": "Already redeemed",
-  "invalid.promo_not_found": "No such code",
-  "invalid.bad_format": "Not in code format",
+  "invalid.promo_not_found": "Invalid code",
+  "invalid": "Invalid code",
+  "invalid.bad_format": "Invalid code",
   "invalid.item_deleted": "The download was deleted",
-  "invalid.demo_code": "Demo code",
+  "invalid.demo_code": "Invalid code",
 };
 
 /** A short sentence for a result. */

@@ -44,7 +44,9 @@
     }
     if (reason === "invalid.already_redeemed") return { status: "redeemed", reason };
     if (reason === "invalid.unknown_error") return { status: "unexpected", reason };
-    if (reason.startsWith("invalid.")) return { status: "invalid", reason };
+    // A bare "invalid" is what Bandcamp answered for a misread real code (2026-12-08), where a
+    // made-up one got "invalid.promo_not_found".
+    if (reason === "invalid" || reason.startsWith("invalid.")) return { status: "invalid", reason };
     return { status: "unexpected", reason };
   }
 

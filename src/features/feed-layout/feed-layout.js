@@ -4,7 +4,7 @@
 //
 // The feed's own data has only each story's featured track, so the list comes from the
 // album-details request Bandcamp's mobile app uses (about 10 KB, background/releases.js),
-// fetched when a story comes near the screen, one at a time, and kept for 30 days.
+// fetched when a story comes near the screen, one at a time, and kept until cleared in the hub.
 (() => {
   if (!/^\/[^/]+\/feed\/?$/.test(location.pathname)) return;
 
@@ -12,7 +12,7 @@
   const SHOWN = 15; // albums with more tracks show this many, then "Show all"
   const root = document.documentElement;
 
-  // ---- Release details, from background/releases.js (kept 30 days in storage.local) ---------
+  // ---- Release details, from background/releases.js (kept in storage.local until cleared in the hub) ---------
   // One request at a time, GAP_MS apart; releases already stored don't wait.
   const queue = [];
   let running = false;

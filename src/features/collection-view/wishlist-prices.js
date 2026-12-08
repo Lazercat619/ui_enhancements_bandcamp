@@ -1,7 +1,7 @@
 // Prices on the wishlist tab of your profile page, while the collection toolkit view is on: a
 // line under each item in Bandcamp's own wishlist grid, worded as in the new releases tab
 // ("£7 or more", "Name your price", "Free"…). From the release details the extension keeps
-// (background/releases.js, 30 days, shared with the other features), asked for as items come
+// (background/releases.js, kept until cleared in the hub, shared with the other features), asked for as items come
 // into view, one at a time; a network request is followed by a pause.
 (() => {
   const root = document.documentElement;

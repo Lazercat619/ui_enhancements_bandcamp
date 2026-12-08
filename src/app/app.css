@@ -11,6 +11,8 @@
 @media (prefers-color-scheme: dark) {
   :root { --accent: #748ffc; --accent-text: #000; --good: #69db7c; --bad: #ff8787; }
 }
+/* The Dark mode setting (set by app.js and hub.js on Code Sifter's page and the hub): dark whatever the system's theme. */
+:root[data-bct-dark] { color-scheme: dark; --accent: #748ffc; --accent-text: #000; --good: #69db7c; --bad: #ff8787; }
 * { box-sizing: border-box; }
 body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: Canvas; color: CanvasText; }
 main { max-width: 40rem; margin: 0 auto; padding: 1rem 1rem 3rem; }

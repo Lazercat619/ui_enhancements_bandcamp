@@ -72,6 +72,7 @@ await test("prices: free, name your price, minimum, fixed, not for sale, preorde
     L(price({ purchasable: false })),
     L(price({ min: 13, currency: "EUR", preorder: true })).endsWith("or more · Preorder"),
   ], ["Free", "Name your price", "£0.50 or more", "£9", "Not for sale", true]);
+  eq(L(price({ min: 0.5 }), { short: true }).replace(/\s/g, " "), "£0.50"); // the discography table's Price column
   // A real fixed-price album (sandboaxtrials2electricboogaloo, "2nd one", checked 2026-12-08):
   // Bandcamp's details answer { price: 9, is_set_price: true, currency: "USD" }; its page shows "$9".
   eq(L(price({ min: 9, set: true, currency: "USD" })), "$9");
@@ -495,6 +496,15 @@ await test("tries look-alikes when Bandcamp has no such code", async () => {
   eq(asked.slice(0, 3), ["ws47-ugmx", "zzzz-zzzz", lookalikeVariants("ws47-ugmx")[0]]); // look-alikes come last
   eq(describe(results[0]), "Valid, not redeemed yet, as ws47-uqmx (a look-alike of the code read)");
 });
+await test("tries look-alikes after a bare 'invalid' answer", async () => {
+  // Bandcamp's answer for a real code with one character misread (2026-12-08).
+  const { results, stopped } = await runChecks({
+    codes: ["ehif-6yad"], mode: "first", delayMs: 0, wait: noWait,
+    variants: (c) => lookalikeVariants(c),
+    check: async (c) => (c === "ehlf-6yad" ? { status: "valid" } : { status: "invalid", reason: "invalid" }),
+  });
+  eq([results[0].status, results[0].actual, stopped], ["valid", "ehlf-6yad", null]);
+});
 await test("'first' finishes the list before trying look-alikes", async () => {
   const asked = [];
   const updates = [];
@@ -530,7 +540,7 @@ await test("keeps valid and unchecked codes", () => {
   ]), ["b", "d"]);
 });
 await test("describes results", () => {
-  eq(describe({ status: "invalid", reason: "invalid.promo_not_found" }), "No such code");
+  eq(describe({ status: "invalid", reason: "invalid.promo_not_found" }), "Invalid code");
   eq(describe({ status: "redeemed" }), "Already redeemed");
 });
 
@@ -554,11 +564,14 @@ fakeYum.answers = {
   "fail-0001": "@network",
   "slow-0001": "@silent",
   "oops-0001": "invalid.unknown_error",
+  "bare-0001": "invalid",
 };
 await test("page: a valid code", async () => eq(await pageCheck("good-0001"), { status: "valid" }));
 await test("page: a redeemed code", async () => eq((await pageCheck("used-0001")).status, "redeemed"));
 await test("page: an unknown code", async () =>
   eq(await pageCheck("nope-0001"), { status: "invalid", reason: "invalid.promo_not_found" }));
+await test("page: a bare 'invalid' answer is an unknown code", async () =>
+  eq(await pageCheck("bare-0001"), { status: "invalid", reason: "invalid" }));
 await test("page: a failed request is not taken as valid", async () =>
   eq((await pageCheck("fail-0001")).status, "unexpected"));
 await test("page: unknown_error is unexpected", async () => eq((await pageCheck("oops-0001")).status, "unexpected"));

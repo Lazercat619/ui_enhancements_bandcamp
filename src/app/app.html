@@ -20,11 +20,11 @@
   </p>
 
   <section aria-labelledby="h-codes">
-    <h2 id="h-codes">1. Codes</h2>
+    <h2 id="h-codes">1. Use OCR to read the Yum codes from an image</h2>
     <div id="drop" class="drop">
-      <label class="button" for="file">Read codes from a picture…</label>
+      <label class="button" for="file">Upload image </label>
       <input id="file" type="file" accept="image/*" multiple>
-      <span class="hint" id="drop-hint">or paste or drop a picture here</span>
+      <span class="hint" id="drop-hint">or enter CTRL+V or click and drag an image here</span>
     </div>
     <form id="url-form" class="row">
       <label class="visually-hidden" for="url">Picture address</label>
@@ -36,7 +36,7 @@
       <span id="ocr-text"></span>
     </div>
 
-    <label for="codes">One code per line, or any text with codes in it</label>
+    <label for="codes">2. If you have the codes in text form paste them below </label>
     <textarea id="codes" rows="10" spellcheck="false" autocapitalize="none" autocomplete="off"
               placeholder="abcd-ef12"></textarea>
     <p id="summary" class="muted"></p>
@@ -47,26 +47,26 @@
   </section>
 
   <section aria-labelledby="h-check">
-    <h2 id="h-check">2. Check</h2>
-    <p><label title="Text recognition often mixes up characters that look alike, such as 5 and s, 4 and d, q and g, or l and i, so a code read from a picture can be one character off. With this on, once every code has been checked, each code Bandcamp doesn't know is tried again with one of these characters swapped, up to 10 versions per code, until Bandcamp recognizes one."><input id="retry" type="checkbox"> Retry invalid codes using common variations</label></p>
+    <h2 id="h-check">3. Check the code list to find which are still available </h2>
+    <p><label title="Text recognition often mixes up characters that look alike, such as 5 and s, 4 and d, q and g, or l and i, so a code read from a picture can be one character off. With this on each code invalid code is tried again with one of these characters swapped, up to 10 versions per code until a valid one is found."><input id="retry" type="checkbox"> Retry invalid codes using common OCR error variations</label></p>
     <div class="buttons">
-      <button id="find" type="button" class="primary" title="Checks the codes one at a time, in list order, and stops at the first one that hasn't been redeemed yet. Nothing is redeemed: the valid code waits for you to press Redeem code.">Find a valid code</button>
-      <button id="all" type="button" title="Checks every code on the list and shows which are still valid, already redeemed or unknown to Bandcamp. Nothing is redeemed. Afterwards, used and unknown codes are removed from the list (with Undo), and the valid ones can be copied.">Check all</button>
+      <button id="find" type="button" class="primary" title="Checks the codes one at a time and stops at the first one that hasn't been redeemed yet. Nothing is redeemed until you click the Redeem code button.">Find an available code</button>
+      <button id="all" type="button" title="Checks every code on the list and shows which are still valid, already redeemed or Invalid. Nothing is redeemed.">Check all codes</button>
       <button id="copy" type="button" hidden>Copy valid codes to clipboard</button>
       <button id="stop" type="button" hidden>Stop</button>
       <span id="copy-status" class="muted copy-status" role="status" aria-live="polite"></span>
     </div>
     <p id="run" class="status" role="status" aria-live="polite"></p>
+    <p id="removed" class="muted" hidden><span id="removed-text"></span> <button id="undo" type="button" class="link">Undo</button></p>
     <div id="found" class="found" hidden>
       <p><strong id="found-code"></strong> is valid. Press <b>Redeem code</b> to claim it.</p>
       <p id="album-note" class="muted" hidden></p>
       <div class="buttons">
         <button id="listen" type="button" hidden>Listen to the album</button>
-        <button id="redeem" type="button" class="primary" title="Claims this code on Bandcamp. Code Sifter checks it once more, presses Redeem on the Bandcamp redeem page and switches to that tab, where the download page opens. This uses up the code.">Redeem code</button>
+        <button id="redeem" type="button" class="primary" title="Redeem this code to add it to your Bandcamp collection.">Redeem code</button>
       </div>
       <iframe id="player" class="player" title="Bandcamp player" hidden></iframe>
     </div>
-    <p id="removed" class="muted" hidden><span id="removed-text"></span> <button id="undo" type="button" class="link">Undo</button></p>
     <table id="results" hidden>
       <thead><tr><th scope="col">Code</th><th scope="col">Result</th></tr></thead>
       <tbody></tbody>
@@ -74,6 +74,7 @@
   </section>
 </main>
 <script src="../shared/platform.js"></script>
+<script src="../features/settings.js"></script>
 <script src="../vendor/tesseract/tesseract.min.js"></script>
 <script type="module" src="app.js"></script>
 </body>

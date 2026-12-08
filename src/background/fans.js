@@ -1,10 +1,9 @@
 // Supporter cards (docs/plan-supporter-cards.md): a fan's numbers from their profile page
-// (bandcamp.com/<username>), read with your Bandcamp login, one profile at a time, kept 24 hours
-// per fan. Album pages are on the artist's address and can't read bandcamp.com themselves.
+// (bandcamp.com/<username>), read with your Bandcamp login, one profile at a time, kept per fan
+// until cleared in the hub (Cached data → Other fans). Album pages are on the artist's address and can't read bandcamp.com themselves.
 // Message "fan:get" { username } -> { name, items, wishlist, inCommon, following, followers,
 // artists, fans, genre } (null where the page doesn't say), or { error }.
 (() => {
-  const DAY = 24 * 60 * 60 * 1000;
   const key = (username) => `fan:${username.toLowerCase()}`;
   let queue = Promise.resolve();
 
@@ -45,7 +44,7 @@
     if (!/^[\w.-]+$/.test(username ?? "")) return { error: "not a fan's address" };
     const id = key(username);
     const { [id]: stored } = await browser.storage.local.get(id);
-    if (stored && Date.now() - stored.at < DAY) return stored.fan;
+    if (stored) return stored.fan;
     // One profile at a time.
     const run = queue.then(async () => {
       const fan = await fetchProfile(username);
