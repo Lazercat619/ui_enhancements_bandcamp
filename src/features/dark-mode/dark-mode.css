@@ -25,5 +25,7 @@ html[data-bct-dark] [style*="background:url"] {
 html[data-bct-dark] :is(picture, [style*="background-image"]) img { filter: none; }
 /* Emoji (wrapped by dark-mode.js) are turned back like pictures, so they keep their colours;
    not twice, inside something already turned back. */
-html[data-bct-dark] .bct-emoji { filter: contrast(1.14) invert(1) hue-rotate(180deg); }
+/* An inline-block: a filter on a plain inline box isn't always drawn (an emoji first on its
+   line, in a centred heading, showed inverted). */
+html[data-bct-dark] .bct-emoji { display: inline-block; filter: contrast(1.14) invert(1) hue-rotate(180deg); }
 html[data-bct-dark] :is(picture, [style*="background-image"], #fan-banner) .bct-emoji { filter: none; }

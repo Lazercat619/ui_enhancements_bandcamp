@@ -36,11 +36,7 @@
       continueQueue: true, // go on to the next release in the queue
     },
     darkMode: {
-      enabled: false, // dark pages on bandcamp.com; which ones:
-      feed: true, // the music feed
-      profile: true, // fan profiles and your collection
-      discover: true, // bandcamp.com/discover
-      home: true, // bandcamp.com
+      enabled: false, // every page of bandcamp.com and Bandcamp Daily dark (not artists' pages)
     },
     supporterCards: {
       enabled: false, // fans' numbers on their icons in "supported by" (album and track pages)

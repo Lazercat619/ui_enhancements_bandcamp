@@ -103,12 +103,41 @@
     }
   }
 
+  // Bandcamp's "Your wishlist is: [public]" menu (your own page) sits at the right of a box of
+  // its own width; with the toolkit view on, its right side is lined up with the right side of
+  // the items below (the last one on the first row), as the window and the list change.
+  function alignVisibility(list) {
+    const menu = document.querySelector(".wishlist-visibility-container");
+    if (!menu) return;
+    if (!on()) {
+      menu.style.right = "";
+      return;
+    }
+    const items = [...list.querySelectorAll("li.collection-item-container")];
+    const first = items[0]?.getBoundingClientRect();
+    const box = menu.offsetParent?.getBoundingClientRect();
+    if (!first?.width || !box?.width) return; // the tab isn't showing
+    const rowEnd = Math.max(...items.map((li) => li.getBoundingClientRect())
+      .filter((r) => Math.abs(r.top - first.top) < 2).map((r) => r.right));
+    menu.style.right = `${Math.round(box.right - rowEnd)}px`;
+  }
+
   function start() {
     const list = document.getElementById("wishlist-items");
     if (!list) return;
+    let aligning = false; // once a frame at most
+    const align = () => {
+      if (aligning) return;
+      aligning = true;
+      requestAnimationFrame(() => { aligning = false; alignVisibility(list); });
+    };
+    new ResizeObserver(align).observe(list);
+    document.querySelector('li[data-tab="wishlist"]')?.addEventListener("click", align);
+    new MutationObserver(align).observe(root, { attributes: true, attributeFilter: ["data-bct-cview"] });
+    align();
     watchItems(list);
     // Bandcamp adds more items as you scroll.
-    new MutationObserver(() => watchItems(list)).observe(list, { childList: true, subtree: true });
+    new MutationObserver(() => { watchItems(list); align(); }).observe(list, { childList: true, subtree: true });
     // The view turned on: look again at the items not priced yet.
     new MutationObserver(() => {
       if (!on()) return;

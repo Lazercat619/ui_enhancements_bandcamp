@@ -40,7 +40,9 @@
       js: ["features/discography-table/discography-table.js"],
       css: ["features/discography-table/discography-table.css"],
     },
-    darkMode: { sites: [BANDCAMP], js: ["features/dark-mode/dark-mode.js"], css: ["features/dark-mode/dark-mode.css"] },
+    // On artists' subdomains only for daily.bandcamp.com (dark-mode.js checks; its rules all
+    // need the attribute it sets, so elsewhere they do nothing).
+    darkMode: { sites: [BANDCAMP, ARTISTS], js: ["features/dark-mode/dark-mode.js"], css: ["features/dark-mode/dark-mode.css"] },
     supporterCards: { sites: [ARTISTS], js: ["features/supporter-cards/supporter-cards.js"], css: ["features/supporter-cards/supporter-cards.css"] },
     player: { sites: [BANDCAMP, ARTISTS], lib: ["shared/player-data.js"], js: ["features/player-bar/player-bar.js"], css: ["features/player-bar/player-bar.css"] },
   };

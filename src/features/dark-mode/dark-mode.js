@@ -1,22 +1,14 @@
-// Dark mode (on bandcamp.com): the music feed, fan profile and collection pages, Discover and
-// the home page, each a setting. The whole page is turned dark by one see-through layer over
-// the window and pictures are turned back (dark-mode.css), which works on any of Bandcamp's
-// layouts with no rules of its own per page.
+// Dark mode: every page of bandcamp.com (the feed, profiles and collections, playlists,
+// Discover, the home page, gift cards, radio…) and Bandcamp Daily, one setting. Artists' own
+// pages (their subdomains and custom domains) keep their own colours. The whole page is turned
+// dark by one see-through layer over the window and pictures are turned back (dark-mode.css),
+// which works on any of Bandcamp's layouts with no rules of its own per page.
 (() => {
   if (window !== window.top) return;
-  const path = location.pathname;
-  const page = path === "/" ? "home"
-    : /^\/discover(\/|$)/.test(path) ? "discover"
-    : /^\/[^/]+\/feed\/?$/.test(path) ? "feed"
-    // A fan's page, checked once the page is in; also its tabs' own addresses (Bandcamp moves
-    // to them as you click the tabs, so a reload or a link can open one directly).
-    : /^\/[^/]+(\/(wishlist|followers|following|playlists|hidden)(\/[^/]+)?)?\/?$/.test(path) ? "profile"
-    : null;
-  if (!page) return;
+  if (location.hostname !== "bandcamp.com" && location.hostname !== "daily.bandcamp.com") return;
 
   const root = document.documentElement;
   let settings = null;
-  let notFan = false;
 
   // Bandcamp's top bar, footer and a profile's playlists tab are components with their own
   // (shadow) DOM, which the page's stylesheets don't reach: their pictures (your avatar, the
@@ -45,7 +37,7 @@
   // The layer, outside <body> so nothing in the page can cover or restyle it.
   let layer = null;
   const apply = () => {
-    const on = Boolean(settings?.enabled && settings[page] && !notFan);
+    const on = Boolean(settings?.enabled);
     root.toggleAttribute("data-bct-dark", on);
     if (on && !layer?.isConnected) {
       layer = document.createElement("div");
@@ -74,6 +66,8 @@
     const text = node.nodeValue;
     const parts = document.createDocumentFragment();
     let at = 0;
+    // matchAll starts where the pattern's last test stopped: from the start.
+    EMOJI.lastIndex = 0;
     for (const match of text.matchAll(EMOJI)) {
       if (match.index > at) parts.append(text.slice(at, match.index));
       const span = document.createElement("span");
@@ -118,6 +112,14 @@
     });
   }).observe(root, { childList: true, subtree: true, characterData: true });
   document.addEventListener("DOMContentLoaded", () => wrapEmoji(document.body));
+  // Pages drawn by Bandcamp's newer script (the playlist page) are sent drawn, then taken over
+  // by the script, which may put back text of its own without it showing as a change: looked
+  // through again once it has run.
+  window.addEventListener("load", () => {
+    wrapEmoji(document.body);
+    setTimeout(() => wrapEmoji(document.body), 1000);
+    setTimeout(() => wrapEmoji(document.body), 4000);
+  });
 
   // The components fill their shadow DOM once Bandcamp's script has run; the playlists tab is
   // only drawn when it's opened, so new ones are looked for as the page changes (once a frame).
@@ -131,11 +133,4 @@
   window.addEventListener("load", () => { fixShadows(); setTimeout(fixShadows, 1000); setTimeout(fixShadows, 4000); });
 
   Toolkit.follow("darkMode", (s) => { settings = s; apply(); });
-  if (page === "profile") {
-    // Other one-word addresses (help, settings, artists…) aren't fan pages.
-    document.addEventListener("DOMContentLoaded", () => {
-      notFan = !document.querySelector("#fan-container, .fan-container, #fan-banner, .fan-bio");
-      apply();
-    });
-  }
 })();

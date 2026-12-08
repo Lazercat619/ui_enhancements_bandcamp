@@ -28,7 +28,7 @@
     star.textContent = on ? "★" : "☆";
     star.setAttribute("aria-pressed", String(on));
     star.setAttribute("aria-label", `Favorite artist: ${name}`);
-    star.title = on ? "Favorite artist (click to unmark)" : "Mark as a favorite artist (for the new releases tab)";
+    star.title = on ? "Unmark as favorite" : "Mark as a favorite";
   }
 
   function paintAll() {

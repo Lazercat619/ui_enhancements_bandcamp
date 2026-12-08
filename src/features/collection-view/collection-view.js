@@ -184,13 +184,15 @@
   const position = new Map(); // key → index in state.order
   const playsOf = (key) => state.plays[key]?.n ?? 0;
   const playedAt = (key) => state.plays[key]?.at ?? 0;
-  const PLAY_SORTS = new Set(["played", "playedLeast"]);
+  const PLAY_SORTS = new Set(["played", "playedLeast", "recent"]);
   const SORTS = {
     custom: (a, b) => (position.get(a.item.k) ?? 1e9) - (position.get(b.item.k) ?? 1e9),
     bought: (a, b) => (b.item.b ?? 0) - (a.item.b ?? 0) || a.order - b.order,
     boughtOld: (a, b) => (a.item.b ?? 0) - (b.item.b ?? 0) || a.order - b.order,
     // Play counts from the extension's player (PlayerData.addPlay); ties: last played first.
     played: (a, b) => playsOf(b.item.k) - playsOf(a.item.k) || playedAt(b.item.k) - playedAt(a.item.k) || a.order - b.order,
+    // Last played in the extension's player first; never played after, newest bought first.
+    recent: (a, b) => playedAt(b.item.k) - playedAt(a.item.k) || a.order - b.order,
     playedLeast: (a, b) => playsOf(a.item.k) - playsOf(b.item.k) || playedAt(a.item.k) - playedAt(b.item.k) || a.order - b.order,
     artist: (a, b) => cmp(a.artistKey, b.artistKey) || cmp(a.titleKey, b.titleKey) || a.order - b.order,
     title: (a, b) => cmp(a.titleKey, b.titleKey) || a.order - b.order,
@@ -253,9 +255,12 @@
     // Sorted by plays: how many, on each item.
     const plays = e.li.querySelector(".bct-cv-playsmark");
     const n = playsOf(e.item.k);
-    plays.hidden = !PLAY_SORTS.has(state.filters.sort);
-    plays.textContent = n ? `${n.toLocaleString()} play${n === 1 ? "" : "s"}` : "not played";
-    plays.title = n ? `In this browser's player; last on ${new Date(playedAt(e.item.k)).toLocaleDateString()}` : "Not played in this browser's player yet";
+    // Only on items played at least once: unplayed ones show nothing.
+    plays.hidden = !PLAY_SORTS.has(state.filters.sort) || !n;
+    plays.textContent = !n ? ""
+      : state.filters.sort === "recent" ? `played ${new Date(playedAt(e.item.k)).toLocaleDateString()}`
+      : `${n.toLocaleString()} play${n === 1 ? "" : "s"}`;
+    plays.title = n ? `In this browser's player: ${n.toLocaleString()} play${n === 1 ? "" : "s"}, last on ${new Date(playedAt(e.item.k)).toLocaleDateString()}` : "Not played in this browser's player yet";
   }
 
   function drawMore() {
@@ -486,7 +491,8 @@
     box.setAttribute("aria-label", "Collection, toolkit view");
 
     const bar = el("div", "bct-cv-bar");
-    const title = el("strong", null, state.own ? "Toolkit view" : "Toolkit view (read-only)");
+    // No title on your own collection; on another fan's, a note that it can't be changed.
+    const title = state.own ? null : el("strong", null, "Read-only");
     const status = el("span", "bct-cv-status");
     status.setAttribute("aria-live", "polite");
     const refresh = el("button", "bct-cv-button", "Refresh now");
@@ -496,7 +502,7 @@
     const progress = el("progress", "bct-cv-progress");
     progress.hidden = true;
     const hubNote = el("span", "bct-cv-muted", "Switch views in the extension's hub (toolbar button).");
-    bar.append(title, status, progress, refresh, hubNote);
+    bar.append(...(title ? [title] : []), status, progress, refresh, hubNote);
 
     const controls = el("div", "bct-cv-controls");
     const search = el("input", "bct-cv-search");
@@ -509,7 +515,7 @@
     const sortLabel = el("label", null, "Sort ");
     const sort = el("select");
     sort.name = "sort";
-    for (const [value, text] of [["custom", "Custom order"], ["bought", "Date bought, newest"], ["boughtOld", "Date bought, oldest"], ["played", "Most played"], ["playedLeast", "Least played"], ["artist", "Artist"], ["title", "Title"]]) {
+    for (const [value, text] of [["custom", "Custom order"], ["bought", "Recently purchased"], ["played", "Most played"], ["recent", "Recently played"], ["title", "Title: A-Z"], ["artist", "Artist: A-Z"]]) {
       if (value === "custom" && !state.own) continue; // your own arrangement only
       const o = el("option", null, text);
       o.value = value;
@@ -549,7 +555,7 @@
     const hiddenFilter = el("label", null, "Show ");
     const hidden = el("select");
     hidden.name = "hidden";
-    for (const [value, text] of [["all", "All items"], ["visible", "Visible only"], ["hidden", "Hidden only"]]) {
+    for (const [value, text] of [["all", "Visible & hidden"], ["visible", "Visible only"], ["hidden", "Hidden only"]]) {
       const o = el("option", null, text);
       o.value = value;
       hidden.append(o);
@@ -565,16 +571,16 @@
     fav.checked = state.filters.favorites;
     fav.addEventListener("change", () => { state.filters.favorites = fav.checked; saveFilters(); applyView(); });
     const favCount = el("span", "bct-cv-folder-count");
-    favWrap.append(fav, " ★ Favorites", favCount);
+    favWrap.append(fav, " Favorites", favCount);
 
-    const arrange = el("button", "bct-cv-button bct-cv-arrange", "Arrange");
+    const arrange = el("button", "bct-cv-button bct-cv-arrange", "Arrange items");
     arrange.type = "button";
     arrange.setAttribute("aria-pressed", "false");
     arrange.addEventListener("click", () => setArranging(!state.arranging));
 
     const count = el("span", "bct-cv-count");
     count.setAttribute("aria-live", "polite");
-    const download = el("button", "bct-cv-button bct-cv-download", "Bulk Download");
+    const download = el("button", "bct-cv-button bct-cv-download", "Bulk download");
     download.type = "button";
     download.setAttribute("aria-pressed", "false");
     download.addEventListener("click", () => setDownloading(!state.downloading));
@@ -586,8 +592,9 @@
     genre.addEventListener("change", () => { state.filters.genre = genre.value; saveFilters(); applyView(); });
     genreLabel.append(genre);
 
-    controls.append(search, sortLabel, kinds, hiddenFilter, genreLabel);
-    if (state.own) controls.append(favWrap, arrange, download);
+    // Genre right after Sort; Favorites (your own collection only) right after Albums / Tracks.
+    controls.append(search, sortLabel, genreLabel, kinds, ...(state.own ? [favWrap] : []), hiddenFilter);
+    if (state.own) controls.append(arrange, download);
     controls.append(count);
 
     // Shown in Download mode: format, quick selections, start, progress and results.
@@ -625,7 +632,7 @@
     dlCancel.addEventListener("click", () => job?.stop());
     dlRun.append(dlProgress, dlLine, dlCancel);
     const dlResults = el("ul", "bct-cv-dlresults");
-    dlBar.append(formatLabel, dlPicks, dlStart, el("span", "bct-cv-muted", "One at a time, into a Bandcamp folder in your browser's download folder."), dlRun, dlResults);
+    dlBar.append(formatLabel, dlPicks, dlStart, el("span", "bct-cv-muted", "Selected items will be downloaded one at a time into a folder named 'Bandcamp' in your browser's download folder."), dlRun, dlResults);
 
     // Shown while arranging: what's selected, moves for the selection, file export and import.
     const arrangeBar = el("div", "bct-cv-arrangebar");
@@ -713,7 +720,7 @@
     state.arranging = on;
     ui.root.classList.toggle("bct-cv-arranging", on);
     ui.arrange.setAttribute("aria-pressed", String(on));
-    ui.arrange.textContent = on ? "Done arranging" : "Arrange";
+    ui.arrange.textContent = on ? "Done arranging" : "Arrange items";
     if (on && state.filters.sort !== "custom") {
       state.filters.sort = ui.sort.value = "custom";
       saveFilters();
@@ -974,7 +981,7 @@
     state.downloading = on;
     ui.root.classList.toggle("bct-cv-downloading", on);
     ui.download.setAttribute("aria-pressed", String(on));
-    ui.download.textContent = on ? "Done downloading" : "Bulk Download";
+    ui.download.textContent = on ? "Done downloading" : "Bulk download";
     if (!on) clearSelection();
     applyView({ keep: true });
   }
@@ -1447,7 +1454,8 @@
     .card-item .header { position: relative !important; }
     .card-item .header > a { flex: 1 1 100% !important; width: 100% !important; }
     .card-item .header > .header-action { position: absolute !important; top: 0; right: 0; z-index: 1; margin: 0 !important; }
-    .card-item .header:has(> .header-action) .date { padding-right: 36px; }`;
+    .card-item .header:has(> .header-action) .date { padding-right: 36px; }
+    .card-grid-section .load-more-button { display: none !important; }`;
   function widenPlaylists() {
     const on = root.hasAttribute("data-bct-cview");
     for (const host of document.querySelectorAll("collection-playlists-tab")) {
@@ -1460,7 +1468,39 @@
         style.textContent = PLAYLISTS_WIDE;
         shadow.append(style);
       } else if (!on && style) style.remove();
+      loadAllPlaylists(host, shadow);
     }
+  }
+
+  // Every playlist at once, without Bandcamp's "View more results" button (hidden, above): while
+  // the tab is in view, the button is clicked for Bandcamp, a page of 20 at a time, until it's
+  // gone. Not before the tab is opened, so a profile visit doesn't fetch them all.
+  const loadingAll = new WeakSet();
+  function loadAllPlaylists(host, shadow) {
+    if (loadingAll.has(host)) return;
+    loadingAll.add(host);
+    let visible = false;
+    let last = 0;
+    let timer = null;
+    const step = () => {
+      if (!visible || !root.hasAttribute("data-bct-cview")) return;
+      const more = shadow.querySelector(".load-more-button");
+      const button = more?.matches("button, a") ? more : more?.querySelector("button, a");
+      if (!button || button.disabled || button.getAttribute("aria-disabled") === "true") return;
+      const wait = 600 - (Date.now() - last); // one page at a time
+      if (wait > 0) {
+        clearTimeout(timer);
+        timer = setTimeout(step, wait);
+        return;
+      }
+      last = Date.now();
+      button.click();
+    };
+    new IntersectionObserver((entries) => {
+      visible = entries.some((e) => e.isIntersecting);
+      step();
+    }).observe(host);
+    new MutationObserver(step).observe(shadow, { childList: true, subtree: true });
   }
   let widenQueued = false;
   new MutationObserver(() => {

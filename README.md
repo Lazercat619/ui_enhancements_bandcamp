@@ -14,14 +14,14 @@ small fixes to Bandcamp's own behavior are on.
   uses the full window width): your whole collection,
   hidden items included, cached in the browser and shown at once in place of Bandcamp's grid,
   with search (titles, artists and genre tags), a Genre menu (Refresh now also reads each release's tags, once),
-  sorting (including Most played and Least played, by plays in the extension's player), Albums/Tracks checkboxes and a hidden-items filter (Bandcamp's "hidden
+  sorting (including Recently played, Most played and Least played, by plays in the extension's player), Albums/Tracks checkboxes and a hidden-items filter (Bandcamp's "hidden
   items" and "not seeing a purchase?" links are removed). The wishlist tab shows each item's current price, as in the new releases tab
   (read as items come into view, kept 30 days). Searches ignore
   spaces before and after the text, in the toolkit view and in Bandcamp's own collection search. Uses the grid or
   list setting above. The first caching takes about a minute and a half for 4,600 items; after
   that the page reads the cache, and fetches again only when your collection's counts change
   (or on **Refresh now**).
-  **Custom order:** the "Custom order" sort, and **Arrange** to change it: drag items (the
+  **Custom order:** the "Custom order" sort, and **Arrange items** to change it: drag items (the
   mouse wheel, Page Up/Down and holding near the window's top or bottom edge scroll meanwhile;
   Esc cancels), or use
   ⤒ (top), # (position) and ⤓ (bottom) on an item; tick several to move them together. New
@@ -88,8 +88,9 @@ small fixes to Bandcamp's own behavior are on.
   volume, a queue panel and close (which stops the music). The audio plays in a pinned
   "Player" tab: the first Play shows it for a moment, then switches back. Plays Bandcamp's
   128 kbps streams; off until turned on in the hub.
-- **Dark mode** (bandcamp.com): dark music feed, fan profile and collection pages, Discover and
-  home page, each a checkbox. A see-through layer over the window inverts the page
+- **Dark mode** (bandcamp.com and Bandcamp Daily): every page of bandcamp.com (feed, profiles
+  and collections, playlists, Discover, home page, gift cards, radio…) and daily.bandcamp.com,
+  one checkbox; artists' own pages keep their colors. Emoji are turned back too. A see-through layer over the window inverts the page
   (`backdrop-filter`, so fixed parts like the player bar stay in place) and pictures (covers,
   banners, video, your avatar) are turned back, so they keep their colors. Off until turned
   on in the hub. Headless Firefox doesn't draw this layer, so screenshots in tests can't show it.
