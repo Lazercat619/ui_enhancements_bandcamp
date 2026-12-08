@@ -27,9 +27,14 @@
     collectionSearch: {
       enabled: true, // ignore spaces before and after the collection search text
     },
-    feedLayout: {
-      enabled: false,
-      showAbout: true, // the release's description under the track list
+    feedFilters: {
+      enabled: false, // the filter bar on your feed
+      kindsOff: [], // kinds of story hidden: nr, fp, df, np, nf, other
+      topicsOff: [], // listening suggestion topics hidden ("ambient jungle", …)
+      nyp: false, // name your price only
+      hidePreorders: false,
+      prices: true, // a price label on each release
+      showAbout: true, // the release's description under the track list (feed-layout.js)
     },
     discographyTable: {
       enabled: false,

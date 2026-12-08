@@ -159,7 +159,8 @@
     watching = null;
   }
 
-  Toolkit.follow("feedLayout", (settings) => {
+  // Part of the feed filters feature: on whenever "New Music Feed Layout" is.
+  Toolkit.follow("feedFilters", (settings) => {
     root.toggleAttribute("data-bct-feed", Boolean(settings.enabled));
     root.toggleAttribute("data-bct-feed-about", Boolean(settings.enabled && settings.showAbout));
     if (!settings.enabled) return stop();

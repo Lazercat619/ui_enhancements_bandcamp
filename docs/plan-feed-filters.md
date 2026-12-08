@@ -1,6 +1,6 @@
 # Plan: filters for the music feed
 
-Started 2026-12-07. Status: planning, nothing built yet.
+Started 2026-12-07. Status: filters and price labels built 2026-12-08 (see Built); hide what I own waits.
 
 ## Goal
 
@@ -153,6 +153,40 @@ Layout (CSS on Bandcamp's own elements plus one inserted block):
 - Stories that aren't about a release (follows, messages) are left alone.
 - While loading: "Loading tracks…"; if it fails, only supported by shows.
 - A setting in the hub's **Music feed** card: **Track list beside the cover** (on/off).
+
+## Built (2026-12-08)
+
+`src/features/feed-filters/` (`feed-filters.js`, `.css`, and `feed-filters-main.js` in the page
+at document_start, which passes on the story data of Bandcamp's own load-more answers);
+setting `feedFilters`, hub card **New Music Feed Layout** (prices on/off; the
+filters themselves are on the feed).
+- Bar above the stories, sticky: kinds with counts (Other only when something is in it),
+  Albums/Tracks (the last can't be unticked), Name your price only, Hide preorders, a count,
+  **Show all**, and a list of listening-suggestion topics seen so far, each on or off.
+- Price label under the artist on each release, from `#stories-vm` (first 10) and the
+  load-more answers; no extra requests.
+- **Wishlists** and **Subscriptions and messages** kinds removed (2026-12-08, the user: not
+  used); such a story, if one ever appears, counts under **Other**.
+- **Albums/Tracks** removed (2026-12-08, the user: the feed is albums); track stories are
+  rare and always shown.
+- The topic fold-out became a **Genres:** row (the genres seen so far, each on or off) with
+  an **Edit followed genres** link to `bandcamp.com/<you>/following/genres` in a new tab
+  (2026-12-08, the user). Live: the new tab opens Following › Genres.
+  The link sits under "Genres:", the list is a box up to about 5 lines high, and the whole
+  section shows only while **Listening suggestions** is ticked.
+- The bar spans the stories and the sidebar (first in `#dash-container`, which is made a
+  `flow-root` so it holds its two floats and the bar stays in view while scrolling): two rows
+  at 975 px (2026-12-08, the user).
+- Fan Activity as wide as the bar (2026-12-08, the user): while the filters are on, the
+  sidebar (New Releases, Recommended Fans) is hidden and the stories take its room (975 px);
+  the separate hide-sidebar-box settings were dropped. Live: stories 975 px, bar still sticky.
+- The track list layout (step 3) has no switch of its own any more (2026-12-08, the user): it's
+  on whenever the feed filters are; its description option moved to the filters' hub card
+  (`feedFilters.showAbout`). With the full width the track list is 571 px wide.
+- Live logged in: 10 stories, all priced (¥1,000 or more, Name your price, £2, £3 or more ·
+  Preorder…); 70 after scrolling, 68 of 68 releases priced, 10 topics; Fans' purchases off
+  → 30 of 70; a topic off → 27; Name your price only → 6, all labelled Name your price;
+  Show all → 70; choices kept after a reload; off removes the bar, hiding and labels.
 
 ## Steps
 

@@ -44,8 +44,15 @@
     {
       "matches": ["https://bandcamp.com/*"],
       "exclude_matches": ["https://bandcamp.com/yum*"],
-      "js": ["shared/platform.js", "features/settings.js", "features/collection-layout/collection-layout.js", "features/collection-search/collection-search.js", "features/feed-layout/feed-layout.js", "shared/marks.js", "features/collection-view/order.js", "features/collection-view/bulk-download.js", "features/collection-view/collection-view.js", "shared/release-format.js", "shared/wishlist.js", "features/new-releases/new-releases-data.js", "features/new-releases/new-releases.js"],
-      "css": ["features/collection-layout/collection-layout.css", "features/feed-layout/feed-layout.css", "features/collection-view/collection-view.css", "features/new-releases/new-releases.css"],
+      "js": ["shared/platform.js", "features/settings.js", "features/collection-layout/collection-layout.js", "features/collection-search/collection-search.js", "features/feed-layout/feed-layout.js", "shared/marks.js", "features/collection-view/order.js", "features/collection-view/bulk-download.js", "features/collection-view/collection-view.js", "shared/release-format.js", "shared/wishlist.js", "features/new-releases/new-releases-data.js", "features/new-releases/new-releases.js", "features/feed-filters/feed-filters.js"],
+      "css": ["features/collection-layout/collection-layout.css", "features/feed-layout/feed-layout.css", "features/collection-view/collection-view.css", "features/new-releases/new-releases.css", "features/feed-filters/feed-filters.css"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://bandcamp.com/*"],
+      "exclude_matches": ["https://bandcamp.com/yum*"],
+      "js": ["features/feed-filters/feed-filters-main.js"],
+      "world": "MAIN",
       "run_at": "document_start"
     },
     {

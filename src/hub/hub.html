@@ -97,14 +97,16 @@
       </fieldset>
     </form>
 
-    <form class="card" data-feature="feedLayout">
-      <h3><label><input type="checkbox" name="enabled"> Music feed: track list beside the cover</label></h3>
-      <p class="muted">Your feed, bandcamp.com/<i>yourname</i>/feed. Each album's tracks are loaded as you scroll, one album at a time, and kept for 30 days.</p>
+    <form class="card" data-feature="feedFilters">
+      <h3><label><input type="checkbox" name="enabled"> New Music Feed Layout</label></h3>
+      <p class="muted">On your feed, a bar above the stories to show only the kinds you want (new releases, fans' purchases, listening suggestions by topic…), name your price only, and no preorders. Each album's track list is shown beside its cover (loaded as you scroll, one album at a time, kept for 30 days). The choices are made on the feed itself. The stories use the full width, and the sidebar (New Releases, Recommended Fans) is hidden; your new releases are in your profile's new releases tab.</p>
       <fieldset>
-        <legend class="visually-hidden">Music feed layout settings</legend>
-        <p><label><input type="checkbox" name="showAbout"> Show the album's description</label></p>
+        <legend class="visually-hidden">Music feed filter settings</legend>
+        <p><label><input type="checkbox" name="prices"> A price label on each release ("Name your price", "$1 or more")</label></p>
+        <p><label><input type="checkbox" name="showAbout"> Show the album's description under its track list</label></p>
       </fieldset>
     </form>
+
   </section>
 
   <section aria-labelledby="h-fixes">

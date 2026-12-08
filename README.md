@@ -55,8 +55,14 @@ small fixes to Bandcamp's own behavior are on.
   too. Kept for 60 days (a hub setting), so the list grows past the 40 Bandcamp shows.
   Scrolling to the bottom (or **Look further back**) loads older releases from your feed's
   older stories, up to that limit.
-- **Music feed layout** (`bandcamp.com/<fan>/feed`): each album's track list to the right of
-  its cover, "supported by" under it, then the album's description. Track lists come from
+- **Music feed filters** (`bandcamp.com/<fan>/feed`): a bar above the stories to show only the
+  kinds you want (new releases, fans' purchases, listening suggestions and their
+  genres (with an **Edit followed genres** link to your profile), also bought, follows), name your price only, and no
+  preorders; a price label on each release ("Name your price", "$1 or more"). The stories use the
+  full width and the sidebar is hidden (your new releases are in the new releases tab). Off
+  until turned on in the hub.
+- **Music feed layout** (part of the feed filters, on with them): each album's track list to
+  the right of its cover, "supported by" under it, then the album's description (a setting). Track lists come from
   Bandcamp's album-details request (about 10 KB each), loaded as you scroll and kept 30 days.
 - **Artist discography table** (`<artist>.bandcamp.com/music`): a switch above the releases
   chooses Bandcamp's layout or a table you can sort and filter. **Scan releases** fills in
