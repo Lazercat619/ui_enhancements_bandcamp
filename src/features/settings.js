@@ -14,13 +14,16 @@
       hideCollectedBy: false,
       hideFavoriteTrack: false,
     },
+    // "Custom user profile layout" in the hub: every change to profile pages (the toolkit view,
+    // and the new releases tab below, whose switch follows this one). Its id is still
+    // collectionView, so the stored settings carry over.
     collectionView: {
-      enabled: false, // the toolkit view in place of Bandcamp's collection grid
+      enabled: false, // the toolkit view in place of Bandcamp's collection grid, and the rest
       showHidden: true, // include your hidden items
       useFolders: false, // folders to organize the collection (toolkit view only)
     },
     newReleasesTab: {
-      enabled: false, // a "new releases" tab on your profile page
+      enabled: false, // a "new releases" tab on your profile page: always as collectionView
       keepDays: 60, // how long releases stay in the list
     },
     feedFilters: {
@@ -38,9 +41,13 @@
     darkMode: {
       enabled: false, // every page of bandcamp.com and Bandcamp Daily dark (not artists' pages)
     },
+    // "Custom album page layout" in the hub: every change to album and track pages. Its id is
+    // still supporterCards, the first of them, so the stored on/off setting carries over.
     supporterCards: {
-      enabled: false, // fans' numbers on their icons in "supported by" (album and track pages)
+      enabled: false, // so far: fans' numbers on their icons in "supported by"
     },
+    // "Custom artist discography layout" in the hub: every change to artists' discography pages.
+    // Its id is still discographyTable, the first of them, so the stored settings carry over.
     discographyTable: {
       enabled: false,
       view: "table", // "table" or "bandcamp", switched on the artist's page
@@ -63,7 +70,11 @@
 
   // Saved values over the defaults, so a feature added later gets its defaults.
   function withDefaults(saved) {
-    return Object.fromEntries(Object.entries(FEATURES).map(([id, defaults]) => [id, { ...defaults, ...saved?.[id] }]));
+    const all = Object.fromEntries(Object.entries(FEATURES).map(([id, defaults]) => [id, { ...defaults, ...saved?.[id] }]));
+    // One switch for profile pages: the new releases tab (and the following tab's stars and
+    // search, which go with it) is on when the custom profile layout is.
+    all.newReleasesTab.enabled = all.collectionView.enabled;
+    return all;
   }
 
   async function load() {

@@ -205,6 +205,8 @@ html.bct-cv-dragging-now, html.bct-cv-dragging-now * { cursor: grabbing !importa
 .bct-cv-folder.bct-cv-folder-drop { background: #1da0c3; border-color: #1da0c3; color: #fff; transform: scale(1.06); }
 .bct-cv-foldermark { background: #e7f4f8; color: #1a7d98; }
 .bct-cv-foldermark[hidden] { display: none; }
+/* The folder's name under an item only while arranging (Arrange items). */
+.bct-cv:not(.bct-cv-arranging) .bct-cv-foldermark { display: none; }
 
 .bct-cv-foldermenu {
   position: fixed;

@@ -10,11 +10,14 @@ el("open-sifter").addEventListener("click", () => browser.runtime.sendMessage({ 
 
 const settings = await Toolkit.load();
 
+// An input may belong to another feature than its card's (data-feature on the input).
+const featureOf = (input, form) => input.dataset.feature ?? form.dataset.feature;
+
 function show(form) {
   const values = settings[form.dataset.feature];
   for (const input of form.elements) {
     if (!input.name) continue;
-    const value = values[input.name];
+    const value = settings[featureOf(input, form)][input.name];
     if (input.type === "checkbox") input.checked = Boolean(value);
     else if (input.type === "radio") input.checked = input.value === value;
     else input.value = value;
@@ -34,7 +37,7 @@ for (const form of document.querySelectorAll("form[data-feature]")) {
     const input = event.target;
     if (!input.name) return;
     const value = input.type === "checkbox" ? input.checked : input.type === "range" ? Number(input.value) : input.value;
-    const id = form.dataset.feature;
+    const id = featureOf(input, form);
     settings[id][input.name] = value;
     show(form);
     Toolkit.update(id, { [input.name]: value });
@@ -47,52 +50,60 @@ Toolkit.watch((all) => {
   document.querySelectorAll("form[data-feature]").forEach(show);
 });
 
-// ---- Collection cache --------------------------------------------------------------------------
+// ---- Cached data -------------------------------------------------------------------------------
 
-async function showCollectionCache() {
-  const all = await browser.storage.local.get(null);
-  const caches = Object.entries(all).filter(([key]) => key.startsWith("collection:")).map(([, value]) => value);
-  const items = caches.reduce((sum, c) => sum + (c.items?.length ?? 0), 0);
-  const latest = Math.max(0, ...caches.map((c) => c.fetched ?? 0));
-  el("collection-cache").textContent = caches.length
-    ? `Cached: ${items.toLocaleString()} items, updated ${new Date(latest).toLocaleString()}.`
-    : "No collection cached.";
-  el("clear-collection").disabled = !caches.length;
-}
-el("clear-collection").addEventListener("click", async () => {
-  const keys = Object.keys(await browser.storage.local.get(null)).filter((key) => key.startsWith("collection:"));
-  await browser.storage.local.remove(keys);
-});
-browser.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && Object.keys(changes).some((key) => key.startsWith("collection:"))) showCollectionCache();
-});
-showCollectionCache();
-
-// Other caches, each cleared on its own (your collection's cache above is kept), and read again
-// when next needed. Each button (data-clear-cache) clears the keys starting with its prefixes.
+// Each kind of cache in the "Cached data" section, cleared on its own and read again when next
+// needed: its keys (by prefix) in storage.local, what's in it, and how much room it takes (the
+// stored JSON's size, near enough). Genres read (key "genres"), folders, order, favorites and
+// plays aren't caches: never cleared here.
 const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 const CACHES = {
-  // Release details: discography table, prices, the player. Genres read stay (key "genres").
+  // Your own collection (the toolkit view).
+  "collection:": {
+    prefixes: ["collection:"],
+    text: (_counts, values) => {
+      const items = values.reduce((sum, c) => sum + (c.items?.length ?? 0), 0);
+      const latest = Math.max(0, ...values.map((c) => c.fetched ?? 0));
+      return values.length ? `${plural(items, "item")}, updated ${new Date(latest).toLocaleString()}` : "Nothing cached";
+    },
+  },
+  // Release details: discography table, prices, the player.
   "release:": {
     prefixes: ["release:"],
-    text: ([n]) => (n ? `Cached: details of ${plural(n, "release")} (also used for prices and the player).` : "No release details cached."),
+    text: ([n]) => (n ? `${plural(n, "release")}` : "Nothing cached"),
   },
   // Other fans: their profiles (supporter cards), their collections (toolkit view, read-only)
   // and the artists and genres they follow (the following tab).
   "fan:": {
     prefixes: ["fan:", "othercollection:", "otherfollowing:", "otherfollowedgenres:"],
-    text: ([profiles, collections, following, genres]) => (profiles || collections || following || genres
-      ? `Cached: ${plural(profiles, "fan profile")}, ${collections === 1 ? "1 other fan's collection" : `${collections.toLocaleString()} other fans' collections`}, ${following === 1 ? "1 other fan's followed artists" : `${following.toLocaleString()} other fans' followed artists`}, ${genres === 1 ? "1 other fan's followed genres" : `${genres.toLocaleString()} other fans' followed genres`}.`
-      : "No other fans' data cached."),
+    text: ([profiles, collections, following, genres]) => {
+      const parts = [
+        profiles && plural(profiles, "profile"),
+        collections && plural(collections, "collection"),
+        following && `${plural(following, "list")} of followed artists`,
+        genres && `${plural(genres, "list")} of followed genres`,
+      ].filter(Boolean);
+      return parts.length ? parts.join(", ") : "Nothing cached";
+    },
   },
 };
 const allPrefixes = Object.values(CACHES).flatMap((c) => c.prefixes);
-async function showOtherCaches() {
-  const keys = Object.keys(await browser.storage.local.get(null));
+const encoder = new TextEncoder();
+function size(bytes) {
+  if (bytes < 1024) return `${bytes} bytes`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+async function showCaches() {
+  const all = await browser.storage.local.get(null);
+  const entries = Object.entries(all);
   for (const [id, cache] of Object.entries(CACHES)) {
-    const counts = cache.prefixes.map((p) => keys.filter((key) => key.startsWith(p)).length);
-    document.querySelector(`[data-cache-status="${id}"]`).textContent = cache.text(counts);
-    document.querySelector(`[data-clear-cache="${id}"]`).disabled = !counts.some(Boolean);
+    const mine = entries.filter(([key]) => cache.prefixes.some((p) => key.startsWith(p)));
+    const counts = cache.prefixes.map((p) => mine.filter(([key]) => key.startsWith(p)).length);
+    const bytes = mine.reduce((sum, [key, value]) => sum + encoder.encode(key + JSON.stringify(value)).length, 0);
+    const text = cache.text(counts, mine.map(([, value]) => value));
+    document.querySelector(`[data-cache-status="${id}"]`).textContent = mine.length ? `${text} · ${size(bytes)}` : text;
+    document.querySelector(`[data-clear-cache="${id}"]`).disabled = !mine.length;
   }
 }
 for (const button of document.querySelectorAll("[data-clear-cache]")) {
@@ -102,13 +113,13 @@ for (const button of document.querySelectorAll("[data-clear-cache]")) {
     await browser.storage.local.remove(keys);
   });
 }
-let otherCachesTimer = null;
+let cachesTimer = null;
 browser.storage.onChanged.addListener((changes, area) => {
   if (area !== "local" || !Object.keys(changes).some((key) => allPrefixes.some((p) => key.startsWith(p)))) return;
-  clearTimeout(otherCachesTimer); // a scan saves many releases in a row: count once they settle
-  otherCachesTimer = setTimeout(showOtherCaches, 300);
+  clearTimeout(cachesTimer); // a scan saves many releases in a row: count once they settle
+  cachesTimer = setTimeout(showCaches, 300);
 });
-showOtherCaches();
+showCaches();
 
 // ---- Access to Bandcamp ----------------------------------------------------------------------
 

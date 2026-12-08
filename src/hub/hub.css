@@ -10,3 +10,9 @@ fieldset p { margin: 0.4rem 0; }
 .size label { display: flex; gap: 0.5rem; align-items: center; }
 .size output { min-width: 3.5rem; color: var(--muted); }
 form[data-view="grid"] .list-only, form[data-view="list"] .grid-only { display: none; }
+
+/* Cached data: one row per cache, its description and size on the left, its button on the right. */
+.caches .cache-row { display: flex; gap: 1rem; align-items: center; justify-content: space-between; padding: 0.5rem 0; border-top: 1px solid var(--line); }
+.caches .cache-row > div { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+.caches .cache-row button { flex: none; }
+.caches .cache-status { font-variant-numeric: tabular-nums; }

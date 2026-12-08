@@ -10,6 +10,8 @@ small fixes to Bandcamp's own behavior are on.
   you press **Redeem code**.
 - **Collection and wishlist layout** (`bandcamp.com/<fan>`): grid or list view, cover size,
   full window width, and hiding "appears in N other collections" and favorite tracks.
+- **Custom user profile layout** (setting id `collectionView`, one switch for all the
+  extension's changes to profile pages, the new releases tab included).
 - **Collection toolkit view** (your own `bandcamp.com/<you>`, logged in, and other fans' collections read-only; the profile page then
   uses the full window width): your whole collection,
   hidden items included, cached in the browser and shown at once in place of Bandcamp's grid,
@@ -94,12 +96,14 @@ small fixes to Bandcamp's own behavior are on.
   (`backdrop-filter`, so fixed parts like the player bar stay in place) and pictures (covers,
   banners, video, your avatar) are turned back, so they keep their colors. Off until turned
   on in the hub. Headless Firefox doesn't draw this layer, so screenshots in tests can't show it.
-- **Supporter cards** (album and track pages): resting the pointer on a fan's icon in
+- **Custom album page layout** (album and track pages; the setting for all the extension's
+  changes there, id `supporterCards`). So far, supporter cards: resting the pointer on a fan's icon in
   "supported by" adds their numbers to Bandcamp's hover box: collection size, items in common
   with you, artists they follow, followers, and whether you follow them. Each profile is read
   once and kept 24 hours. Clicking an icon opens the fan's profile in a new tab. Off until
   turned on in the hub.
-- **Artist discography table** (`<artist>.bandcamp.com/music`): a switch above the releases
+- **Custom artist discography layout** (`<artist>.bandcamp.com/music`; the setting for all the
+  extension's changes there, id `discographyTable`). So far, the discography table: a switch above the releases
   chooses Bandcamp's layout or a table you can sort and filter. **Scan releases** fills in
   each release's type (single or album), tracks, duration, price, release date and physical
   editions (cassette, vinyl, CD, other; sold out greyed). Owned and wishlisted come from your
