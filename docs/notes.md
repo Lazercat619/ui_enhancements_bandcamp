@@ -75,7 +75,8 @@ a likely cause if that's the browser used. That's one more reason to build an ex
 - **Getting codes in:**
   - Paste codes into the extension's page.
   - Pick an image file, or paste an image address.
-  - On desktop only, add a right-click menu item on images: "Read Bandcamp codes".
+  - On desktop only, add a right-click menu item on images: "Read Bandcamp codes". (Removed 2026-12-07 at the
+    user's request, with the `menus` permission.)
     Firefox for Android doesn't support extension menu items, so on the phone the image is
     saved or screenshotted, then picked.
 - **OCR:** Tesseract.js (WebAssembly), bundled in the extension: worker, core `.wasm`

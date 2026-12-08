@@ -12,8 +12,6 @@ and testing, not a rewrite.
     so `browser.tabs.query(...)` and the like work unchanged.
   - `Platform.onMessage(listener)` replaces `browser.runtime.onMessage.addListener`. Firefox
     lets a listener return a promise; Chrome needs `sendResponse`, which both support.
-  - `Platform.menus` is `menus` in Firefox, `contextMenus` in Chrome, and null on Firefox for
-    Android.
 - Everything else already works in both: page-context scripts use `world: "MAIN"` (not
   Firefox's `wrappedJSObject`), OCR runs in an extension page with `'wasm-unsafe-eval'`,
   and the layouts are standard CSS (`:has()` included).
@@ -24,7 +22,7 @@ and testing, not a rewrite.
   extension page or content script.
 - Listen for messages with `Platform.onMessage`, not `browser.runtime.onMessage`.
 - Anything Firefox has and Chrome doesn't goes in `platform.js`, or is checked for and
-  skipped there (as `Platform.menus` is).
+  skipped there.
 - The background script keeps no state of its own, and uses no DOM: in Chrome it will run as
   a service worker, which is stopped when idle and has no `document`.
 - Nothing Firefox-only in the manifest beyond what the build step below changes.
@@ -36,7 +34,6 @@ and testing, not a rewrite.
    - Chrome: `"background": { "service_worker": ... }` in place of `"scripts"`. A service
      worker loads one file, so a small `background/worker.js` would `importScripts` the
      platform file and `background.js`.
-   - Chrome: `contextMenus` in place of `menus` in `permissions`.
    - Chrome: drop `browser_specific_settings` (Firefox's add-on ID, minimum versions and
      data collection declaration).
    - `npm start` and the tests would then run from `dist/firefox/`.

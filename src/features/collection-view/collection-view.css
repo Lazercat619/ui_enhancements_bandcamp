@@ -331,3 +331,11 @@ html[data-bct-cview] .fan-container .grid-header {
   margin-left: 24px !important;
   margin-right: 24px !important;
 }
+
+/* Bandcamp's "hidden items" and "not seeing a purchase?" links, removed at the user's request
+   (hidden items are in the toolkit view: Show: Hidden). */
+html[data-bct-cview] .hidden-links,
+html[data-bct-cview] .missing-purchases-wrapper { display: none !important; }
+/* Bandcamp's collection controls row (its search box and those links) while the toolkit view,
+   which has its own search, shows the collection: no empty gap under the tabs. */
+html[data-bct-cview]:has(#collection-grid.active .bct-cv) #owner-controls.collection-controls { display: none !important; }

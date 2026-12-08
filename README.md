@@ -13,7 +13,8 @@ small fixes to Bandcamp's own behavior are on.
 - **Collection toolkit view** (your own `bandcamp.com/<you>`, logged in; the profile page then
   uses the full window width): your whole collection,
   hidden items included, cached in the browser and shown at once in place of Bandcamp's grid,
-  with search, sorting, Albums/Tracks checkboxes and a hidden-items filter. Searches ignore
+  with search, sorting, Albums/Tracks checkboxes and a hidden-items filter (Bandcamp's "hidden
+  items" and "not seeing a purchase?" links are removed). Searches ignore
   spaces before and after the text, in the toolkit view and in Bandcamp's own collection search. Uses the grid or
   list setting above. The first caching takes about a minute and a half for 4,600 items; after
   that the page reads the cache, and fetches again only when your collection's counts change
@@ -105,7 +106,7 @@ Artists' own domains (not `*.bandcamp.com`) aren't covered yet.
 
 1. Click the toolbar button, then **Open Code Sifter**.
 2. Add codes: paste them, or read them from a picture (choose a file, paste or drop an image,
-   give a picture address, or on desktop right-click an image → **Read Bandcamp codes**).
+   or give a picture address).
    A new picture's codes replace what the list held (several pictures chosen at once are combined).
    OCR runs inside the extension with [tesseract.js](https://github.com/naptha/tesseract.js).
    Codes OCR was unsure of, or that contain easily confused characters, are listed for you to compare with the picture.

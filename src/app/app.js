@@ -145,12 +145,12 @@ ui.drop.addEventListener("drop", (event) => {
 if (/Android/i.test(navigator.userAgent)) ui.dropHint.hidden = true;
 
 /** Downloads a picture. Asks for access to its site first, if it is on the web. */
-async function fetchPicture(address, alreadyAsked = false) {
+async function fetchPicture(address) {
   const url = new URL(address);
   if (url.protocol === "http:" || url.protocol === "https:") {
     const origins = [`${url.origin}/*`];
     // permissions.request must come straight from the click, so no await before it.
-    const allowed = alreadyAsked ? await browser.permissions.contains({ origins }) : await browser.permissions.request({ origins });
+    const allowed = await browser.permissions.request({ origins });
     if (!allowed) throw new Error(`Code Sifter needs your permission to download pictures from ${url.host}.`);
   } else if (url.protocol !== "data:") {
     throw new Error("Save the picture, then choose it with “Read codes from a picture…”.");
@@ -178,23 +178,6 @@ ui.urlForm.addEventListener("submit", (event) => {
     (err) => ocrStatus(`Couldn't get the picture: ${err.message}`, { error: true }),
   );
 });
-
-// Pictures sent from the "Read Bandcamp codes" menu on desktop.
-async function takePendingPicture() {
-  const { pendingImage } = await browser.storage.session.get("pendingImage");
-  if (!pendingImage) return;
-  await browser.storage.session.remove("pendingImage");
-  try {
-    const blob = await fetchPicture(pendingImage.url, true);
-    await readPictures([{ blob, name: "the picture" }]);
-  } catch (err) {
-    ocrStatus(`Couldn't get the picture: ${err.message}`, { error: true });
-  }
-}
-browser.storage.session.onChanged.addListener((changes) => {
-  if (changes.pendingImage?.newValue) takePendingPicture();
-});
-takePendingPicture();
 
 // ---- Access to bandcamp.com ---------------------------------------------------------------
 

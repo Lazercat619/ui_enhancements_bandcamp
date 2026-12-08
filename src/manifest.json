@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "UI Enhancements for Bandcamp",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Unofficial tools for Bandcamp: a player that keeps playing as you browse, a cached collection with custom order, folders and bulk download, sortable artist discographies, a new releases tab, feed filters, and Code Sifter for download codes.",
   "browser_specific_settings": {
     "gecko": {
@@ -26,7 +26,7 @@
     "default_title": "UI Enhancements for Bandcamp",
     "default_icon": "icons/icon.svg"
   },
-  "permissions": ["storage", "scripting", "menus", "downloads"],
+  "permissions": ["storage", "scripting", "downloads"],
   "host_permissions": ["https://bandcamp.com/*", "https://*.bandcamp.com/*"],
   "optional_host_permissions": ["https://*/*", "http://*/*"],
   "content_scripts": [

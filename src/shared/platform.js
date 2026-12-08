@@ -24,8 +24,6 @@
 
   globalThis.Platform = {
     onMessage,
-    // Right-click menu items: `menus` in Firefox, `contextMenus` in Chrome, missing on Android.
-    menus: browser.menus ?? browser.contextMenus ?? null,
     // In a content script, a fetch made as the page itself (its origin, cookies and referrer),
     // which some Bandcamp requests require. Firefox gives content scripts `content.fetch` for
     // this; in Chrome a content script's fetch already is.

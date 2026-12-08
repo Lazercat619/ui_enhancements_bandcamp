@@ -5,7 +5,7 @@ Last updated 2026-12-07. Read this first when resuming.
 ## Built (committed on branch `toolkit-hub`)
 
 - Named **UI Enhancements for Bandcamp** (chosen 2026-12-07; "Bandcamp Enhancement Suite" is taken by a
-  Chrome extension), add-on ID `ui-enhancements-bandcamp@lazercat619`, version 0.3.0. Not published yet.
+  Chrome extension), add-on ID `ui-enhancements-bandcamp@lazercat619`, version 0.3.1. Not published yet.
 - **Hub** (`src/hub/`): the toolbar button's page. Opens Code Sifter, turns features on and off.
 - **Collection layout** (`src/features/collection-layout/`): grid or list, cover size, full
   width, hide "appears in N other collections" and favorite tracks.
