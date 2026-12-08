@@ -13,8 +13,9 @@ small fixes to Bandcamp's own behavior are on.
 - **Collection toolkit view** (your own `bandcamp.com/<you>`, logged in; the profile page then
   uses the full window width): your whole collection,
   hidden items included, cached in the browser and shown at once in place of Bandcamp's grid,
-  with search, sorting, Albums/Tracks checkboxes and a hidden-items filter (Bandcamp's "hidden
-  items" and "not seeing a purchase?" links are removed). Searches ignore
+  with search, sorting (including Most played and Least played, by plays in the extension's player), Albums/Tracks checkboxes and a hidden-items filter (Bandcamp's "hidden
+  items" and "not seeing a purchase?" links are removed). The wishlist tab shows each item's current price, as in the new releases tab
+  (read as items come into view, kept 30 days). Searches ignore
   spaces before and after the text, in the toolkit view and in Bandcamp's own collection search. Uses the grid or
   list setting above. The first caching takes about a minute and a half for 4,600 items; after
   that the page reads the cache, and fetches again only when your collection's counts change

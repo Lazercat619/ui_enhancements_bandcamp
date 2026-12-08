@@ -34,6 +34,19 @@
     return b;
   }
 
+  // The play/pause icon is drawn, not a text glyph: a font's ▶ sits off centre in a round button.
+  const ICONS = { play: "M8 5v14l11-7z", pause: "M6 5h4v14H6zM14 5h4v14h-4z" };
+  function setIcon(b, name) {
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(NS, "path");
+    path.setAttribute("d", ICONS[name]);
+    svg.append(path);
+    b.replaceChildren(svg);
+  }
+
   // ---- The bar ----
 
   const CSS = `
@@ -58,6 +71,7 @@
     button:hover { background: rgba(127, 127, 127, 0.18); }
     button:focus-visible { outline: 2px solid #1da0c3; }
     .play { width: 36px; height: 36px; font-size: 18px; background: rgba(127, 127, 127, 0.15); }
+    .play svg { width: 20px; height: 20px; fill: currentColor; display: block; }
     .seek { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 120px; }
     .seek input { flex: 1; }
     .time { font-variant-numeric: tabular-nums; color: #666; font-size: 12px; flex: none; }
@@ -95,7 +109,8 @@
     const sub = el("a", "sub");
     info.append(title, sub);
     const prev = button("", "Previous", "⏮", () => send("prev"));
-    const play = button("play", "Play", "▶", () => send("toggle"));
+    const play = button("play", "Play", null, () => send("toggle"));
+    setIcon(play, "play");
     const next = button("", "Next", "⏭", () => send("next"));
     const seek = el("div", "seek");
     const elapsed = el("span", "time", "0:00");
@@ -160,7 +175,7 @@
     ui.title.href = t?.link ?? r?.url ?? "#";
     ui.sub.textContent = [r?.artist, r && r.tracks.length > 1 ? r.title : null].filter(Boolean).join(" · ");
     ui.sub.href = r?.url ?? "#";
-    ui.play.textContent = state.playing ? "⏸" : "▶";
+    setIcon(ui.play, state.playing ? "pause" : "play");
     ui.play.title = state.playing ? "Pause" : "Play";
     ui.play.setAttribute("aria-label", ui.play.title);
     ui.vol.value = String(state.volume ?? 1);
@@ -344,12 +359,12 @@
   for (const type of ["mousedown", "pointerdown", "click"]) document.addEventListener(type, routeCollectionCover, true);
 
   // ---- Play buttons on covers: artists' discography grids, and the discography table ----
-  // A round ▶ on each cover (on hover): plays the release in the bar; the rest of the cover still
+  // A round play button on each cover (on hover): plays the release in the bar; the rest of the cover still
   // opens its page. The table adds its own buttons (class bct-pb-cover, data-url) in its cover
   // cells; Bandcamp's grid gets them here. Shown only while the player is on (CSS).
 
   function coverButton(url, title) {
-    const b = button("bct-pb-cover", `Play “${title}” in the player`, "▶", () => {});
+    const b = button("bct-pb-cover", `Play “${title}” in the player`, null, () => {});
     b.dataset.url = url;
     return b;
   }
@@ -376,7 +391,7 @@
     }
   }
 
-  // The cover of the release playing in the bar shows ⏸, and in the feed's track lists the
+  // The cover of the release playing in the bar shows a pause icon, and in the feed's track lists the
   // track in the bar is marked (bold, by feed-layout.css).
   function showCoversPlaying() {
     const r = state?.queue?.[state.at?.r];
@@ -388,9 +403,7 @@
     }
     for (const b of document.querySelectorAll(".bct-pb-cover")) {
       const mine = Boolean(r && state.playing && samePage(r.url, b.dataset.url));
-      b.classList.toggle("bct-pb-playing", mine);
-      const text = mine ? "⏸" : "▶";
-      if (b.textContent !== text) b.textContent = text; // only real changes: the grid is watched
+      if (b.classList.contains("bct-pb-playing") !== mine) b.classList.toggle("bct-pb-playing", mine); // only real changes: the grid is watched
     }
   }
 

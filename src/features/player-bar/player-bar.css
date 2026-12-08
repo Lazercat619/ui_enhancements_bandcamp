@@ -14,12 +14,21 @@ html[data-bct-player] body { padding-bottom: 50px !important; }
 .bct-pb-cover { display: none; }
 html[data-bct-player-on] .bct-pb-cover {
   display: flex; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2;
-  width: 44px; height: 44px; border-radius: 50%; border: 0; padding: 0 0 0 3px; box-sizing: border-box;
+  width: 44px; height: 44px; border-radius: 50%; border: 0; padding: 0; box-sizing: border-box;
   align-items: center; justify-content: center; cursor: pointer;
-  background: rgba(0, 0, 0, 0.65); color: #fff; font: 18px/1 system-ui, sans-serif;
+  background: rgba(0, 0, 0, 0.65); color: #fff;
   opacity: 0; transition: opacity 0.15s;
 }
-html[data-bct-player-on] .bct-pb-cover.bct-pb-playing { padding-left: 0; }
+/* The icon is drawn (an SVG mask), not a text glyph: a font's ▶ sits off centre in a round button. */
+html[data-bct-player-on] .bct-pb-cover::before {
+  content: ""; width: 50%; height: 50%; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 5v14l11-7z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 5v14l11-7z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+html[data-bct-player-on] .bct-pb-cover.bct-pb-playing::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 5h4v14H6zM14 5h4v14h-4z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 5h4v14H6zM14 5h4v14h-4z'/%3E%3C/svg%3E");
+}
 html[data-bct-player-on] .music-grid-item .art { position: relative; }
 html[data-bct-player-on] .music-grid-item:hover .bct-pb-cover,
 html[data-bct-player-on] tr:hover .bct-pb-cover,
@@ -28,4 +37,4 @@ html[data-bct-player-on] .bct-pb-cover.bct-pb-playing { opacity: 1; }
 html[data-bct-player-on] .bct-pb-cover:hover { background: rgba(0, 0, 0, 0.85); }
 @media (hover: none) { html[data-bct-player-on] .bct-pb-cover { opacity: 0.85; } }
 html[data-bct-player-on] td.bct-col-cover { position: relative; }
-html[data-bct-player-on] td.bct-col-cover .bct-pb-cover { width: 28px; height: 28px; font-size: 12px; padding-left: 2px; }
+html[data-bct-player-on] td.bct-col-cover .bct-pb-cover { width: 28px; height: 28px; }

@@ -102,5 +102,14 @@
     return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
   }
 
-  globalThis.PlayerData = { releaseFromHtml, releaseFromTralbum, next, previous, firstPlayable, positionNow, time };
+  // Play counts, storage.local "plays": { "a123": { n: plays, at: last played (ms) } }, a play
+  // being one track of the release listened to long enough (the Player tab counts them; the
+  // collection toolkit view sorts by them). Long enough: 30 seconds, or half of a shorter track.
+  const PLAYS_KEY = "plays";
+  const playedEnough = (seconds, duration) => seconds >= Math.min(30, duration > 0 ? duration / 2 : 30);
+  function addPlay(plays, key, now = Date.now()) {
+    return { ...plays, [key]: { n: (plays?.[key]?.n ?? 0) + 1, at: now } };
+  }
+
+  globalThis.PlayerData = { releaseFromHtml, releaseFromTralbum, next, previous, firstPlayable, positionNow, time, PLAYS_KEY, playedEnough, addPlay };
 })();

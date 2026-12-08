@@ -16,8 +16,8 @@
     collectionLayout: { sites: [BANDCAMP], js: ["features/collection-layout/collection-layout.js"], css: ["features/collection-layout/collection-layout.css"] },
     collectionView: {
       sites: [BANDCAMP],
-      lib: ["shared/marks.js", "features/collection-view/order.js", "features/collection-view/bulk-download.js"],
-      js: ["features/collection-search/collection-search.js", "features/collection-view/collection-view.js"],
+      lib: ["shared/marks.js", "shared/release-format.js", "features/collection-view/order.js", "features/collection-view/bulk-download.js"],
+      js: ["features/collection-search/collection-search.js", "features/collection-view/collection-view.js", "features/collection-view/wishlist-prices.js"],
       css: ["features/collection-view/collection-view.css"],
       mainIdle: ["features/collection-search/search-trim-main.js"],
     },

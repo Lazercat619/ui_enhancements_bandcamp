@@ -11,6 +11,16 @@
   let fileTimes = new Map(); // release key -> when its stream addresses were read
   let continueQueue = true;
   let saving = Promise.resolve();
+  // Play counts (PlayerData.addPlay): time listened to the current track, not counting seeks.
+  const listen = { seconds: 0, last: 0, counted: false };
+  let counting = Promise.resolve();
+
+  function countPlay(key) {
+    counting = counting.then(async () => {
+      const { [PlayerData.PLAYS_KEY]: plays = {} } = await browser.storage.local.get(PlayerData.PLAYS_KEY);
+      await browser.storage.local.set({ [PlayerData.PLAYS_KEY]: PlayerData.addPlay(plays, key) });
+    }).catch(() => {});
+  }
 
   const save = () => {
     const copy = state ? { ...state, updated: Date.now() } : null;
@@ -74,6 +84,7 @@
     state.at = { r: at.r, t };
     audio.src = r.tracks[t].file;
     audio.currentTime = pos;
+    Object.assign(listen, { seconds: 0, last: pos, counted: false });
     showMetadata();
     try {
       await audio.play();
@@ -187,6 +198,16 @@
       save();
     });
   }
+  audio.addEventListener("timeupdate", () => {
+    const step = audio.currentTime - listen.last;
+    listen.last = audio.currentTime;
+    if (step > 0 && step < 2) listen.seconds += step; // a jump (seek) isn't listening
+    const key = release()?.key;
+    if (!listen.counted && key && PlayerData.playedEnough(listen.seconds, audio.duration)) {
+      listen.counted = true;
+      countPlay(key);
+    }
+  });
   audio.addEventListener("ended", async () => {
     const at = PlayerData.next(state.queue, state.at, continueQueue);
     if (at) await playAt(at);

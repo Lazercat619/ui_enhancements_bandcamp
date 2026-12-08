@@ -211,6 +211,18 @@ await test("player: reads a release page's tracks", () => {
   eq(PlayerData.releaseFromHtml("<p>no data</p>", "https://x"), null);
 });
 
+await test("player: counts a play after 30 s, or half of a short track", () => {
+  eq(PlayerData.playedEnough(29, 300), false);
+  eq(PlayerData.playedEnough(30, 300), true);
+  eq(PlayerData.playedEnough(20, 40), true); // half of a 40 s track
+  eq(PlayerData.playedEnough(19, 40), false);
+  eq(PlayerData.playedEnough(30, NaN), true); // length not known yet: 30 s
+  const once = PlayerData.addPlay({}, "a1", 1000);
+  eq(once, { a1: { n: 1, at: 1000 } });
+  eq(PlayerData.addPlay(once, "a1", 2000), { a1: { n: 2, at: 2000 } });
+  eq(PlayerData.addPlay(once, "t2", 3000), { a1: { n: 1, at: 1000 }, t2: { n: 1, at: 3000 } });
+});
+
 await test("player: moves through the queue, skipping tracks that can't stream", () => {
   const rel = (files) => ({ tracks: files.map((f) => ({ file: f })) });
   const queue = [rel(["a", null, "c"]), rel([null, "e"]), { tracks: [{ title: "not read yet" }] }];

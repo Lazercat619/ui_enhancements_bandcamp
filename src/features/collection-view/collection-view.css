@@ -257,7 +257,9 @@ html.bct-cv-dragging-now, html.bct-cv-dragging-now * { cursor: grabbing !importa
 .bct-cv-star:focus-visible,
 .bct-cv-star[aria-pressed="true"] { opacity: 1; }
 .bct-cv-star[aria-pressed="true"] { color: #e0a800; }
-.bct-cv-star:hover { color: #e0a800; }
+/* Bandcamp underlines every button on hover (button:hover); not these icon buttons. */
+.bct-cv-star:hover { color: #e0a800; text-decoration: none; }
+.bct-cv-move:hover { text-decoration: none; }
 @media (hover: none) { .bct-cv-star { opacity: 1; } }
 .bct-cv-favfilter { cursor: pointer; white-space: nowrap; }
 /* List view: smaller star on the small cover. */
@@ -313,8 +315,14 @@ html.bct-cv-dragging-now, html.bct-cv-dragging-now * { cursor: grabbing !importa
 .bct-cv-play {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
   width: 46px; height: 46px; border-radius: 50%; display: none; align-items: center; justify-content: center;
-  background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 20px; padding-left: 3px; box-sizing: border-box;
+  background: rgba(0, 0, 0, 0.6); color: #fff; box-sizing: border-box;
   pointer-events: none;
+}
+/* The icon is drawn (an SVG mask), not a text glyph: a font's ▶ sits off centre in a round button. */
+.bct-cv-play::before {
+  content: ""; width: 50%; height: 50%; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 5v14l11-7z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 5v14l11-7z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 html[data-bct-player-on] .bct-cv:not(.bct-cv-arranging):not(.bct-cv-downloading) .bct-cv-cover:hover .bct-cv-play { display: flex; }
 html[data-bct-player-on] .bct-cv:not(.bct-cv-arranging):not(.bct-cv-downloading) .bct-cv-cover { cursor: pointer; }
@@ -331,6 +339,16 @@ html[data-bct-cview] .fan-container .grid-header {
   margin-left: 24px !important;
   margin-right: 24px !important;
 }
+/* Bandcamp's own item lists in those tabs (the wishlist, and the new releases tab drawn in it)
+   are fixed at 1,256 px on wide windows: let them fill the widened tab too. */
+html[data-bct-cview] .fan-container ol.collection-grid {
+  width: auto !important;
+  max-width: none !important;
+}
+
+/* Prices on the wishlist tab (wishlist-prices.js), worded and coloured as in the new releases tab. */
+html:not([data-bct-cview]) .bct-wl-price { display: none; }
+.bct-wl-price { color: #777; font-size: 12px; margin: 2px 0 4px; }
 
 /* Bandcamp's "hidden items" and "not seeing a purchase?" links, removed at the user's request
    (hidden items are in the toolkit view: Show: Hidden). */

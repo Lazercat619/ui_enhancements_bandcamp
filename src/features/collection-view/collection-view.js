@@ -28,6 +28,7 @@
 (() => {
   const root = document.documentElement;
   const STATE_KEY = "collectionViewState"; // remembered sort and filters
+  const PLAYS_KEY = "plays"; // play counts, written by the Player tab (PlayerData.addPlay)
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   function el(tag, className, text) {
@@ -106,6 +107,7 @@
     order: [], // the order shown: CollectionOrder.merge(savedOrder, cache)
     arranging: false,
     selected: new Set(),
+    plays: {}, // play counts from the extension's player: { key: { n, at } }
   };
   let ui = null;
 
@@ -138,7 +140,7 @@
     star.title = "Favorite";
     cover.append(star);
     // Shown on hover while the player is on: a click on the cover plays the release in the bar.
-    const play = el("span", "bct-cv-play", "▶");
+    const play = el("span", "bct-cv-play");
     play.setAttribute("aria-hidden", "true");
     cover.append(play);
     const text = el("div", "bct-cv-text");
@@ -147,6 +149,7 @@
     if (item.type === "t") text.append(el("span", "bct-cv-mark", "track"));
     text.append(el("span", "bct-cv-mark bct-cv-foldermark"));
     text.append(el("span", "bct-cv-mark bct-cv-dlmark", "downloaded"));
+    text.append(el("span", "bct-cv-mark bct-cv-playsmark"));
     link.append(cover, text);
     li.append(link);
     li.dataset.key = item.k;
@@ -174,10 +177,16 @@
   const sortKey = (text) => text.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
   const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
   const position = new Map(); // key → index in state.order
+  const playsOf = (key) => state.plays[key]?.n ?? 0;
+  const playedAt = (key) => state.plays[key]?.at ?? 0;
+  const PLAY_SORTS = new Set(["played", "playedLeast"]);
   const SORTS = {
     custom: (a, b) => (position.get(a.item.k) ?? 1e9) - (position.get(b.item.k) ?? 1e9),
     bought: (a, b) => (b.item.b ?? 0) - (a.item.b ?? 0) || a.order - b.order,
     boughtOld: (a, b) => (a.item.b ?? 0) - (b.item.b ?? 0) || a.order - b.order,
+    // Play counts from the extension's player (PlayerData.addPlay); ties: last played first.
+    played: (a, b) => playsOf(b.item.k) - playsOf(a.item.k) || playedAt(b.item.k) - playedAt(a.item.k) || a.order - b.order,
+    playedLeast: (a, b) => playsOf(a.item.k) - playsOf(b.item.k) || playedAt(a.item.k) - playedAt(b.item.k) || a.order - b.order,
     artist: (a, b) => cmp(a.artistKey, b.artistKey) || cmp(a.titleKey, b.titleKey) || a.order - b.order,
     title: (a, b) => cmp(a.titleKey, b.titleKey) || a.order - b.order,
   };
@@ -236,6 +245,12 @@
     const mark = e.li.querySelector(".bct-cv-foldermark");
     mark.textContent = id ? state.folders.list.find((f) => f.id === id)?.name ?? "" : "";
     mark.hidden = !mark.textContent || state.filters.folder === id;
+    // Sorted by plays: how many, on each item.
+    const plays = e.li.querySelector(".bct-cv-playsmark");
+    const n = playsOf(e.item.k);
+    plays.hidden = !PLAY_SORTS.has(state.filters.sort);
+    plays.textContent = n ? `${n.toLocaleString()} play${n === 1 ? "" : "s"}` : "not played";
+    plays.title = n ? `In this browser's player; last on ${new Date(playedAt(e.item.k)).toLocaleDateString()}` : "Not played in this browser's player yet";
   }
 
   function drawMore() {
@@ -355,7 +370,7 @@
     const sortLabel = el("label", null, "Sort ");
     const sort = el("select");
     sort.name = "sort";
-    for (const [value, text] of [["custom", "Custom order"], ["bought", "Date bought, newest"], ["boughtOld", "Date bought, oldest"], ["artist", "Artist"], ["title", "Title"]]) {
+    for (const [value, text] of [["custom", "Custom order"], ["bought", "Date bought, newest"], ["boughtOld", "Date bought, oldest"], ["played", "Most played"], ["playedLeast", "Least played"], ["artist", "Artist"], ["title", "Title"]]) {
       const o = el("option", null, text);
       o.value = value;
       sort.append(o);
@@ -1202,7 +1217,8 @@
     started = true;
     state.fanId = blob.fan_data.fan_id;
     state.pageCounts = { visible: blob.collection_data?.item_count ?? null, hidden: blob.hidden_data?.item_count ?? null };
-    const stored = await browser.storage.local.get([cacheKey(), STATE_KEY, orderKey(), foldersKey(), downloadedKey()]);
+    const stored = await browser.storage.local.get([cacheKey(), STATE_KEY, orderKey(), foldersKey(), downloadedKey(), PLAYS_KEY]);
+    state.plays = stored[PLAYS_KEY] ?? {};
     state.downloaded = stored[downloadedKey()] ?? {};
     if (stored[STATE_KEY]?.format) state.format = stored[STATE_KEY].format;
     state.cache = stored[cacheKey()] ?? null;
@@ -1220,6 +1236,13 @@
       if (JSON.stringify(next) === JSON.stringify(state.folders)) return;
       state.folders = next;
       applyView({ keep: true });
+    });
+    // A play counted in the player: kept for the next sort; the list on screen stays put, so
+    // it doesn't jump while you look at it (marks update on the next redraw).
+    browser.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local" || !changes[PLAYS_KEY]) return;
+      state.plays = changes[PLAYS_KEY].newValue ?? {};
+      sorted.sort = null;
     });
     // The order changed in another tab (or by an import there): follow it.
     browser.storage.onChanged.addListener((changes, area) => {

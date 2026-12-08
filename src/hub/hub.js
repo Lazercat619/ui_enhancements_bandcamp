@@ -67,6 +67,36 @@ browser.storage.onChanged.addListener((changes, area) => {
 });
 showCollectionCache();
 
+// Other caches, each cleared on its own (your collection's cache above is kept):
+// "release:" release details (discography table, prices, player), "fan:" other fans' profiles
+// (supporter cards). Both are read again when next needed.
+const CACHES = {
+  "release:": (n) => (n ? `Cached: details of ${n.toLocaleString()} release${n === 1 ? "" : "s"} (also used for prices and the player).` : "No release details cached."),
+  "fan:": (n) => (n ? `Cached: ${n.toLocaleString()} fan profile${n === 1 ? "" : "s"}.` : "No fan profiles cached."),
+};
+async function showOtherCaches() {
+  const keys = Object.keys(await browser.storage.local.get(null));
+  for (const [prefix, text] of Object.entries(CACHES)) {
+    const n = keys.filter((key) => key.startsWith(prefix)).length;
+    document.querySelector(`[data-cache-status="${prefix}"]`).textContent = text(n);
+    document.querySelector(`[data-clear-cache="${prefix}"]`).disabled = !n;
+  }
+}
+for (const button of document.querySelectorAll("[data-clear-cache]")) {
+  button.addEventListener("click", async () => {
+    const prefix = button.dataset.clearCache;
+    const keys = Object.keys(await browser.storage.local.get(null)).filter((key) => key.startsWith(prefix));
+    await browser.storage.local.remove(keys);
+  });
+}
+let otherCachesTimer = null;
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local" || !Object.keys(changes).some((key) => Object.keys(CACHES).some((p) => key.startsWith(p)))) return;
+  clearTimeout(otherCachesTimer); // a scan saves many releases in a row: count once they settle
+  otherCachesTimer = setTimeout(showOtherCaches, 300);
+});
+showOtherCaches();
+
 // ---- Access to Bandcamp ----------------------------------------------------------------------
 
 async function checkPermission() {

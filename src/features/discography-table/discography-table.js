@@ -184,7 +184,7 @@
         }
         // Plays the release in the player (player-bar.js handles the click; shown while it's on).
         if (row.url) {
-          const play = el("button", "bct-pb-cover", "▶");
+          const play = el("button", "bct-pb-cover");
           play.type = "button";
           play.dataset.url = new URL(row.url, location.href).href;
           play.title = `Play “${row.title || entry?.title || "this release"}” in the player`;
