@@ -133,7 +133,27 @@ Also decided (2026-12-07):
   first (`release:bandId`). The details also mark free downloads **Free**. Live: 16
   durations after 10 s, 28 after scrolling halfway; after a reload the ones seen come from
   storage at once.
-- Not done: Dismiss (needs the one-release test).
+- **Dismiss tested** (2026-12-08, with the user's go-ahead), on the oldest of the 40 sidebar
+  releases (DJ Duch, "Y2K EP", 6 Nov). `POST /fan_dismiss_tralbum` with `for_fan_id`,
+  `tralbum_id`, `tralbum_type` and `crumb`, from bandcamp.com (Origin and Referer of the feed):
+  - The feed page has no crumb for it; without one Bandcamp rejects the request ("requires
+    nucrumb").
+  - With any placeholder crumb it answers 403 `invalid_crumb` with a fresh crumb; retrying with
+    that one: `{ok: true}` (Bandcamp's own `Crumb.ajax` does the same).
+  - The release was gone from the sidebar after a reload; the sidebar still had 40 (the next
+    one moves up).
+- **Dismiss built** (2026-12-08): a × on each cover's top-right corner (shown on hover, always
+  on touch screens). It sends the request above from your profile page (`Platform.pageFetch`),
+  then removes the release from the list; dismissed keys are kept in `store.dismissed` (for
+  the "Keep releases for" days, at least 60) and `merge` never adds them again, even if the
+  feed shows them. If Bandcamp refuses, the release stays and a message says why. Live: 44 ×
+  buttons, hidden until hover, top-right of each cover; not clicked by me (changes your
+  account). Unit test: dismissed releases aren't added again. A real dismiss checked by the
+  user (works, 2026-12-08).
+- **Dismiss all** (wanted 2026-12-08) next to Refresh: dismisses every release the list shows
+  (so the checkboxes and the artist filter choose which), asking first with the count; one at
+  a time, 0.5 s apart; the button shows "Stop (3 of 44 dismissed)" and stops it; it stops at
+  the first refusal, with the message. Live: the question appears, No changes nothing.
 
 ## Steps
 

@@ -37,10 +37,11 @@
 
   // Adds the fetched releases to the stored ones, keeping when each was first seen (seenAt for
   // new ones, now by default), and drops those published more than keepDays ago.
-  function merge(stored, fetched, now, keepDays, seenAt = now) {
+  // dismissed: keys you dismissed ({ key: time }), never added again.
+  function merge(stored, fetched, now, keepDays, seenAt = now, dismissed = {}) {
     const items = { ...(stored ?? {}) };
     for (const item of fetched) {
-      if (!item) continue;
+      if (!item || dismissed?.[item.k]) continue;
       items[item.k] = { ...item, seen: items[item.k]?.seen ?? seenAt };
     }
     const oldest = now - keepDays * 24 * 60 * 60 * 1000;

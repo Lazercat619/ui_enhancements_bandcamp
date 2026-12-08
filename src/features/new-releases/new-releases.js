@@ -77,7 +77,7 @@
   // visit.
   async function addReleases(fetched, first = !Object.keys(state.store.items ?? {}).length) {
     const now = Date.now();
-    state.store.items = NewReleasesData.merge(state.store.items, fetched, now, state.settings.keepDays, first ? 0 : now);
+    state.store.items = NewReleasesData.merge(state.store.items, fetched, now, state.settings.keepDays, first ? 0 : now, state.store.dismissed);
     state.store.fetched = now;
     await save();
   }
@@ -204,7 +204,7 @@
           break;
         }
         const found = newReleaseStories(entries);
-        state.store.items = NewReleasesData.merge(state.store.items, found, Date.now(), state.settings.keepDays);
+        state.store.items = NewReleasesData.merge(state.store.items, found, Date.now(), state.settings.keepDays, Date.now(), state.store.dismissed);
         state.store.back = { at: oldest || backFrom() - dayMs, end: false };
         added += Object.keys(state.store.items).length - before;
         await save();
@@ -283,6 +283,90 @@
       showMessage(`Couldn't ${on ? "add" : "remove"} “${item.t}” ${on ? "to" : "from"} your wishlist: ${err.message}`);
     } finally {
       heart.disabled = false;
+    }
+  }
+
+  // ---- Dismiss ----
+
+  // Removes a release from the list and from your feed's "New Releases" sidebar, as Bandcamp's
+  // own × there does (tested 2026-12-08): POST /fan_dismiss_tralbum from bandcamp.com. Pages
+  // carry no crumb for it; Bandcamp answers a placeholder with 403 invalid_crumb and a fresh
+  // crumb, and accepts the retry (its own Crumb.ajax does the same). Can't be undone.
+  async function dismissOnBandcamp(item) {
+    let crumb = Wishlist.crumbsIn()["fan_dismiss_tralbum"] || "|fan_dismiss_tralbum|0|placeholder";
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const body = new URLSearchParams({
+        for_fan_id: state.fanId, tralbum_id: item.k.slice(1), tralbum_type: item.k[0], crumb,
+      });
+      const response = await Platform.pageFetch(`${location.origin}/fan_dismiss_tralbum`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" },
+        body: body.toString(),
+      });
+      const answer = await response.json().catch(() => ({}));
+      if (answer.ok === true) return;
+      if (answer.error === "invalid_crumb" && answer.crumb) {
+        crumb = answer.crumb;
+        continue;
+      }
+      throw new Error(answer.error_message || (response.ok ? "Bandcamp didn't accept it" : `HTTP ${response.status}`));
+    }
+    throw new Error("Bandcamp didn't accept it");
+  }
+
+  // Dismiss all: every release the list shows now (so the checkboxes and artist filter choose
+  // which), one at a time, half a second apart. Asks first; the button stops it.
+  let dismissingAll = null;
+  async function dismissAll() {
+    if (dismissingAll) {
+      dismissingAll.stop = true;
+      return;
+    }
+    const list = shown();
+    if (!list.length) return;
+    const which = list.length === Object.keys(state.store.items).length ? "all" : "the";
+    if (!confirm(`Dismiss ${which} ${list.length.toLocaleString()} release${list.length === 1 ? "" : "s"} shown? They're removed from this list and from your feed's New Releases. This can't be undone.`)) return;
+    dismissingAll = { stop: false };
+    const button = ui.dismissAll;
+    let done = 0;
+    try {
+      for (const item of list) {
+        if (dismissingAll.stop) break;
+        button.textContent = `Stop (${done.toLocaleString()} of ${list.length.toLocaleString()} dismissed)`;
+        const close = ui.grid.querySelector(`.bct-nr-item[data-key="${item.k}"] .bct-nr-dismiss`);
+        if (!(await dismiss(item, close))) break;
+        done++;
+        await sleep(PAUSE);
+      }
+      showMessage(done === list.length ? "" : `Dismissed ${done.toLocaleString()} of ${list.length.toLocaleString()}.`);
+    } finally {
+      dismissingAll = null;
+      button.textContent = "Dismiss all";
+    }
+  }
+
+  // Returns whether it worked.
+  async function dismiss(item, button) {
+    if (button) button.disabled = true;
+    const li = button?.closest(".bct-nr-item");
+    li?.classList.add("bct-nr-leaving");
+    try {
+      await dismissOnBandcamp(item);
+      // Kept out of the list from now on (even if the feed shows it again), for as long as
+      // releases are kept.
+      state.store.dismissed = { ...(state.store.dismissed ?? {}), [item.k]: Date.now() };
+      const oldest = Date.now() - Math.max(state.settings.keepDays, 60) * 24 * 60 * 60 * 1000;
+      for (const [key, at] of Object.entries(state.store.dismissed)) if (at < oldest) delete state.store.dismissed[key];
+      delete state.store.items[item.k];
+      await save();
+      draw();
+      return true;
+    } catch (err) {
+      li?.classList.remove("bct-nr-leaving");
+      if (button) button.disabled = false;
+      showMessage(`Couldn't dismiss “${item.t}”: ${err.message}`);
+      return false;
     }
   }
 
@@ -511,6 +595,17 @@
       });
       cover.append(heart);
     }
+    // × on the cover's top-right corner: dismiss it, here and in your feed's sidebar.
+    const close = el("button", "bct-nr-dismiss", "×");
+    close.type = "button";
+    close.title = "Dismiss: removes it from this list and from your feed's New Releases. Can't be undone.";
+    close.setAttribute("aria-label", `Dismiss ${item.t}`);
+    close.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      dismiss(item, close);
+    });
+    cover.append(close);
     li.append(link, artist, meta, duration, price, marks);
     return li;
   }
@@ -559,6 +654,7 @@
     }
     ui.count.textContent = `${list.length.toLocaleString()} of ${Object.keys(state.store.items).length.toLocaleString()}`;
     ui.empty.hidden = list.length > 0 || state.fetching;
+    ui.dismissAll.hidden = !list.length && !dismissingAll;
     showStatus();
     showMore();
   }
@@ -642,7 +738,11 @@
     const refreshButton = el("button", "bct-nr-button", "Refresh");
     refreshButton.type = "button";
     refreshButton.addEventListener("click", () => refresh(0));
-    bar.append(el("strong", null, "New releases from artists you follow"), status, refreshButton);
+    const dismissAllButton = el("button", "bct-nr-button bct-nr-dismissall", "Dismiss all");
+    dismissAllButton.type = "button";
+    dismissAllButton.title = "Dismisses every release shown (with the filters below), here and in your feed's New Releases. Asks first; can't be undone.";
+    dismissAllButton.addEventListener("click", () => dismissAll());
+    bar.append(el("strong", null, "New releases from artists you follow"), status, refreshButton, dismissAllButton);
 
     const controls = el("div", "bct-nr-controls");
     const boxes = {};
@@ -695,7 +795,7 @@
     }, { rootMargin: "400px 0px" }).observe(moreRow);
     box.append(bar, controls, message, empty, grid, moreRow);
     grids.append(box);
-    ui = { tabs, tab, tabCount, tabNew, status, refresh: refreshButton, count, message, empty, grid, artist, more, moreButton, ...ui0 };
+    ui = { tabs, tab, tabCount, tabNew, status, refresh: refreshButton, dismissAll: dismissAllButton, count, message, empty, grid, artist, more, moreButton, ...ui0 };
     return true;
   }
 

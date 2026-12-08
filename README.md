@@ -53,7 +53,8 @@ small fixes to Bandcamp's own behavior are on.
   feed page and its newest stories, since Bandcamp's own list can be days behind (as soon as
   your profile page loads, again when you click the tab, or **Refresh**); visiting the feed adds its releases
   too. Kept for 60 days (a hub setting), so the list grows past the 40 Bandcamp shows.
-  Scrolling to the bottom (or **Look further back**) loads older releases from your feed's
+  A × on each cover dismisses a release, here and in your feed's "New Releases", and
+  **Dismiss all** dismisses every release shown (it asks first; can't be undone). Scrolling to the bottom (or **Look further back**) loads older releases from your feed's
   older stories, up to that limit.
 - **Music feed filters** (`bandcamp.com/<fan>/feed`): a bar above the stories to show only the
   kinds you want (new releases, fans' purchases, listening suggestions and their

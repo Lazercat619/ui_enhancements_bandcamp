@@ -86,7 +86,7 @@ What the story data means, checked 2026-12-07 against four album pages:
   | `price` 1.0, `is_set_price` false | "$1 or more" | **$1 or more** |
   | `is_set_price` true (not seen yet) | fixed price | **$9** |
   | `is_preorder` true | preorder | adds **· Preorder** |
-  | `discount` set (not seen yet) | a sale | to check when seen |
+  | `discount` set (never seen; Bandcamp has no sale prices) | — | ignored |
 
 - **Limit:** the story data has no `download_pref`, so a **free download** and name your
   price with no minimum look the same (`price` 0, not fixed). Shown as "Name your price"

@@ -46,8 +46,9 @@ and `current.download_pref` is one of them. Checked against three releases:
 | strawberrystation / Future Funk 2024 | `download_pref` 2, `minimum_price` 0.5, `is_set_price` null | "£0.50 or more" | £0.50 or more |
 | (user's preorder, 2026-12-07) | `download_pref` 2, `minimum_price` 5, `is_preorder` true | "€5 or more", preorder | €5 or more · Preorder |
 | (two of the user's items, 2026-12-07) | `download_pref` 1, `minimum_price` 3 or 5 | "Free Download" | Free (`minimum_price` is ignored when FREE) |
-| not seen yet (none in 6 albums checked) | `download_pref` 2, `is_set_price` true | fixed price | £9 |
-| not seen yet | no digital price (merch only, streaming only) | no buy button | Not for sale |
+| sandboaxtrials2electricboogaloo "2nd one" (checked 2026-12-08; the user: almost no one uses fixed prices) | `download_pref` 2, `is_set_price` 1, `minimum_price` 9, USD; the details request: `price` 9, `is_set_price` true | fixed price, the page shows "$9" | $9 |
+| citiesaviv "Immortal Flame" (checked 2026-12-08; the user: Bandcamp stopped offering not-for-sale releases in 2013, so only old releases have it) | `download_pref` null, a stale `minimum_price` 100; the details request: `is_purchasable` false | no buy button, tracks stream only | Not for sale |
+| vaporscaperecords "WAVRIDERZ" (checked 2026-12-08): discount codes, entered at checkout | `has_discounts` true (album and band, page only; not in the details request), the price unchanged: `minimum_price` 5, not fixed | "$5 USD or more", a code field in the buy dialog | $5 or more (a code lowers the price only at checkout, so the label stays) |
 
 So `freeDownloadPage` alone doesn't mean free: a name-your-price release with no minimum has
 one too. Use `download_pref`. The currency is the Offer's `priceCurrency` in the page's
@@ -277,7 +278,7 @@ Design:
    the adjustable delay.
 5. Owned: from the collection cache once it exists (`plan-collection-cache.md`); until then
    from `is_purchased` when logged in.
-6. Check the price rules against the cases not seen yet (fixed price, not for sale) and fix
+6. Check the price rules against the cases not seen yet: done 2026-12-08 (fixed price, not for sale, discount codes; Bandcamp has no sale prices, per the user) and fix
    the table above. Preorder and free were checked 2026-12-07.
 
 ## Risks

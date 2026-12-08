@@ -72,6 +72,17 @@ await test("prices: free, name your price, minimum, fixed, not for sale, preorde
     L(price({ purchasable: false })),
     L(price({ min: 13, currency: "EUR", preorder: true })).endsWith("or more · Preorder"),
   ], ["Free", "Name your price", "£0.50 or more", "£9", "Not for sale", true]);
+  // A real fixed-price album (sandboaxtrials2electricboogaloo, "2nd one", checked 2026-12-08):
+  // Bandcamp's details answer { price: 9, is_set_price: true, currency: "USD" }; its page shows "$9".
+  eq(L(price({ min: 9, set: true, currency: "USD" })), "$9");
+  // Both real answers, read the way the extension reads them (Releases.fromApi): the fixed-price
+  // album, and a not-for-sale one (citiesaviv, "Immortal Flame", checked 2026-12-08: Bandcamp
+  // stopped offering not-for-sale releases in 2013; the answer keeps a stale price of 100).
+  const real = (o) => L(Releases.fromApi({ type: "a", tracks: [], ...o }).price);
+  eq([
+    real({ price: 9, is_set_price: true, currency: "USD", free_download: false, is_purchasable: true }),
+    real({ price: 100, is_set_price: false, currency: "USD", free_download: false, is_purchasable: false }),
+  ], ["$9", "Not for sale"]);
 });
 await test("prices: sort order is free, name your price, by amount, not for sale", () => {
   const R = ReleaseFormat.priceRank;
@@ -147,6 +158,16 @@ await test("bulk download: Bandcamp's preparing answer, script-wrapped or plain"
 });
 
 // --- New releases tab (src/features/new-releases/new-releases-data.js) ----------------------------
+await test("new releases: dismissed releases are never added again", () => {
+  const N = NewReleasesData;
+  const item = (k, pub) => ({ k, type: k[0], t: k, pub });
+  const now = Date.UTC(2026, 11, 8);
+  const merged = N.merge({}, [item("a1", now), item("a2", now)], now, 60, now, { a2: now });
+  eq(Object.keys(merged), ["a1"]);
+  eq(Object.keys(N.merge(merged, [item("a2", now)], now, 60, now, { a2: now })), ["a1"]);
+  eq(Object.keys(N.merge(merged, [item("a2", now)], now, 60)).sort(), ["a1", "a2"]);
+});
+
 await test("new releases: read Bandcamp's item, name your price, merge and keep for N days", () => {
   const N = NewReleasesData;
   const item = (id, date, price = 0, set = false) => N.fromJson({ tralbum_type: "a", tralbum_id: id, item_title: `T${id}`, band_name: "B",
