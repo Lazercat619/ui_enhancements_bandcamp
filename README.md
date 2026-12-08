@@ -50,7 +50,10 @@ small fixes to Bandcamp's own behavior are on.
   had when you last opened it, an **owned** mark, and a **♡ heart** on each cover (bottom right) that adds the
   release to your Bandcamp wishlist, or removes it when the heart is filled; the page's
   wishlist tab (count and items) follows without a reload. **Name your price
-  only** and an artist filter box. Clicking a title or an artist opens the release's page in a
+  only**, **Favorite artists only** (mark artists and labels with the ☆ on their picture in your
+  profile's "following" tab) and an artist filter box. The "following" tab's artists & labels and genres get a
+  search box that finds them by name among all those followed (not only those Bandcamp has shown);
+  once their list is kept (a day, or until the count changes), all are shown without "view all". Clicking a title or an artist opens the release's page in a
   new tab; with the player on, clicking a cover plays its featured track in the bar (previous/next:
   the releases before and after it in the tab). Read from your
   feed page and its newest stories, since Bandcamp's own list can be days behind (as soon as

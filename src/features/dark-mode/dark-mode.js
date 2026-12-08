@@ -8,7 +8,9 @@
   const page = path === "/" ? "home"
     : /^\/discover(\/|$)/.test(path) ? "discover"
     : /^\/[^/]+\/feed\/?$/.test(path) ? "feed"
-    : /^\/[^/]+\/?$/.test(path) ? "profile" // a fan's page, checked once the page is in
+    // A fan's page, checked once the page is in; also its tabs' own addresses (Bandcamp moves
+    // to them as you click the tabs, so a reload or a link can open one directly).
+    : /^\/[^/]+(\/(wishlist|followers|following|playlists|hidden)(\/[^/]+)?)?\/?$/.test(path) ? "profile"
     : null;
   if (!page) return;
 

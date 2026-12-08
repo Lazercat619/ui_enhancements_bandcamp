@@ -76,11 +76,12 @@ const CACHES = {
     prefixes: ["release:"],
     text: ([n]) => (n ? `Cached: details of ${plural(n, "release")} (also used for prices and the player).` : "No release details cached."),
   },
-  // Other fans: their profiles (supporter cards) and their collections (toolkit view, read-only).
+  // Other fans: their profiles (supporter cards), their collections (toolkit view, read-only)
+  // and the artists and genres they follow (the following tab).
   "fan:": {
-    prefixes: ["fan:", "othercollection:"],
-    text: ([profiles, collections]) => (profiles || collections
-      ? `Cached: ${plural(profiles, "fan profile")}, ${collections === 1 ? "1 other fan's collection" : `${collections.toLocaleString()} other fans' collections`}.`
+    prefixes: ["fan:", "othercollection:", "otherfollowing:", "otherfollowedgenres:"],
+    text: ([profiles, collections, following, genres]) => (profiles || collections || following || genres
+      ? `Cached: ${plural(profiles, "fan profile")}, ${collections === 1 ? "1 other fan's collection" : `${collections.toLocaleString()} other fans' collections`}, ${following === 1 ? "1 other fan's followed artists" : `${following.toLocaleString()} other fans' followed artists`}, ${genres === 1 ? "1 other fan's followed genres" : `${genres.toLocaleString()} other fans' followed genres`}.`
       : "No other fans' data cached."),
   },
 };

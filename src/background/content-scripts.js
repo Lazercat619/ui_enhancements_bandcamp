@@ -31,7 +31,7 @@
     newReleasesTab: {
       sites: [BANDCAMP],
       lib: ["shared/release-format.js", "shared/wishlist.js", "features/new-releases/new-releases-data.js"],
-      js: ["features/new-releases/new-releases.js"],
+      js: ["features/new-releases/new-releases.js", "features/new-releases/favorite-artists.js", "features/new-releases/following-search.js", "features/new-releases/following-genres.js"],
       css: ["features/new-releases/new-releases.css"],
     },
     discographyTable: {

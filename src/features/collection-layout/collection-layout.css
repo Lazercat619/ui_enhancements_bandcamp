@@ -84,6 +84,21 @@ html[data-bct-collection][data-bct-collection-wide] .fan-container .grid-header 
   margin-right: 24px !important;
 }
 
+/* The "following" tab's sub-tabs (artists & labels, fans, genres): Bandcamp centres them in a
+   fixed-width box; on the left instead, lined up with the tabs above. */
+html[data-bct-collection][data-bct-collection-wide] .fan-container .follow-grid .following-tabs-wrapper {
+  width: auto !important;
+  margin: 0 !important;
+}
+html[data-bct-collection][data-bct-collection-wide] .fan-container .follow-grid .following-tabs-wrapper .tabs {
+  width: auto !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  /* Lined up with the tabs above: each of those has 20 px of padding before its text
+     (.grids ol.tabs li), the first sub-tab none (.grids ol.tabs.small li:first-child). */
+  padding-left: 20px !important;
+}
+
 /* ---- Hidden extras ---- */
 
 html[data-bct-collection][data-bct-collection-no-collected-by] .collection-grid .collected-by,

@@ -12,6 +12,7 @@
 // release; store.back remembers how far back it has looked.
 (() => {
   const root = document.documentElement;
+  const FAVORITES_KEY = "favoriteArtists"; // written by favorite-artists.js
   const STATE_KEY = "newReleasesState"; // remembered Name your price only checkbox
   // Refreshing reads your feed back to where the last refresh read it, so it's usually one or
   // two requests: it starts when your profile page loads (if the last one is over 10 minutes
@@ -64,7 +65,8 @@
     fanId: null,
     store: null, // { fetched, opened, items }
     newSince: null, // releases first seen after this are marked New
-    filters: { nyp: false, artist: "" },
+    filters: { nyp: false, favs: false, artist: "" },
+    favorites: {}, // favorite artists (favorite-artists.js): { "<band id>": { name, at } }
     owned: new Set(),
     wishlist: new Set(),
     open: false,
@@ -454,11 +456,19 @@
 
   const artUrl = (id) => (id ? `https://f4.bcbits.com/img/a${String(id).padStart(10, "0")}_2.jpg` : "");
 
+  // From a favorite artist: by band ID, or by name for releases stored without one.
+  function isFavoriteArtist(item) {
+    if (item.bid) return Boolean(state.favorites[item.bid]);
+    const name = item.a.trim().toLowerCase();
+    return Object.values(state.favorites).some((f) => f.name?.trim().toLowerCase() === name);
+  }
+
   function shown() {
     const f = state.filters;
     const needle = f.artist.trim().toLowerCase();
     return NewReleasesData.sorted(state.store.items).filter((item) =>
       (!f.nyp || NewReleasesData.isNameYourPrice(item)) &&
+      (!f.favs || isFavoriteArtist(item)) &&
       (!needle || item.a.toLowerCase().includes(needle)));
   }
 
@@ -664,8 +674,18 @@
     ui.message.hidden = !text;
   }
 
+  // How many favorite artists there are, on the checkbox; how to mark them when there are none.
+  function showFavsHint() {
+    if (!ui) return;
+    const n = Object.keys(state.favorites).length;
+    ui.favsLabel.title = n
+      ? `${n.toLocaleString()} favorite artist${n === 1 ? "" : "s"}. Mark more with ☆ in the "following" tab of your profile.`
+      : `No favorite artists yet: mark them with ☆ in the "following" tab of your profile (artists & labels).`;
+  }
+
   function draw() {
     tabLabel();
+    showFavsHint();
     if (!ui || !state.open) return;
     const list = shown();
     ui.grid.replaceChildren(...list.map(releaseElement));
@@ -684,8 +704,8 @@
   // ---- The tab ----
 
   function saveFilters() {
-    const { nyp } = state.filters;
-    browser.storage.local.set({ [STATE_KEY]: { nyp } });
+    const { nyp, favs } = state.filters;
+    browser.storage.local.set({ [STATE_KEY]: { nyp, favs } });
   }
 
   let previousTab = null; // Bandcamp's tab that was active before ours
@@ -781,6 +801,20 @@
       wrap.append(input, " Name your price only");
       controls.append(wrap);
     }
+    // Favorite artists only: marked with ☆ in the "following" tab (favorite-artists.js).
+    const favWrap = el("label");
+    const favs = el("input");
+    favs.type = "checkbox";
+    favs.name = "favs";
+    favs.checked = state.filters.favs;
+    favs.addEventListener("change", () => {
+      state.filters.favs = favs.checked;
+      saveFilters();
+      draw();
+    });
+    favWrap.append(favs, " Favorite artists only");
+    controls.append(favWrap);
+
     const artist = el("input", "bct-nr-artistfilter");
     artist.type = "search";
     artist.placeholder = "Filter by artist…";
@@ -810,7 +844,7 @@
     }, { rootMargin: "400px 0px" }).observe(moreRow);
     box.append(bar, controls, message, empty, grid, moreRow);
     grids.append(box);
-    ui = { tabs, tab, tabCount, tabNew, status, refresh: refreshButton, dismissAll: dismissAllButton, count, message, empty, grid, artist, more, moreButton, ...ui0 };
+    ui = { tabs, tab, tabCount, tabNew, status, refresh: refreshButton, dismissAll: dismissAllButton, count, message, empty, grid, artist, more, moreButton, favsLabel: favWrap, ...ui0 };
     return true;
   }
 
@@ -832,13 +866,21 @@
     const profile = parts.length === 1 || ["wishlist", "followers", "following", "playlists"].includes(parts[1]);
     if (!profile || !blob.fan_data?.is_own_page) return;
     state.fanId = fanId;
-    const stored = await browser.storage.local.get([storeKey(), STATE_KEY]);
+    const stored = await browser.storage.local.get([storeKey(), STATE_KEY, FAVORITES_KEY]);
+    state.favorites = stored[FAVORITES_KEY] ?? {};
+    state.filters.favs = Boolean(stored[STATE_KEY]?.favs);
     state.store = stored[storeKey()] ?? { fetched: 0, opened: null, items: {} };
     state.filters.nyp = Boolean(stored[STATE_KEY]?.nyp); // older saves also had albums and tracks
     if (!buildUi()) return;
     started = true;
     state.newSince = state.store.opened ?? null;
     tabLabel();
+    browser.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local" || !changes[FAVORITES_KEY]) return;
+      state.favorites = changes[FAVORITES_KEY].newValue ?? {};
+      if (state.filters.favs) draw();
+      else showFavsHint();
+    });
     browser.storage.onChanged.addListener((changes, area) => {
       // From another tab; not while this one is loading (it would lose what it's adding).
       if (area === "local" && changes[storeKey()] && !state.open && !state.fetching && !state.lookingBack) {

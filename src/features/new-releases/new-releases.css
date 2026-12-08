@@ -128,3 +128,45 @@ html[data-bct-player-on] .bct-nr-cover { cursor: pointer; }
   .bct-nr-artistfilter { width: 100%; }
   .bct-nr-count { margin-left: 0; }
 }
+
+/* Favorite artists (favorite-artists.js): a star on the bottom-right corner of each artist's
+   picture in the "following" tab; shown on hover, always once marked. */
+html[data-bct-fav-artists] #following-bands-container .followeer .fan-image { position: relative; }
+.bct-fa-star { display: none; }
+html[data-bct-fav-artists] .bct-fa-star {
+  display: block; position: absolute; right: 2px; bottom: 2px; width: 22px; height: 22px; padding: 0;
+  border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.9); color: #555; cursor: pointer;
+  font: 14px/22px system-ui, sans-serif; text-align: center; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  opacity: 0; transition: opacity 0.15s;
+}
+html[data-bct-fav-artists] .followeer:hover .bct-fa-star,
+html[data-bct-fav-artists] .bct-fa-star:focus-visible,
+html[data-bct-fav-artists] .bct-fa-star[aria-pressed="true"] { opacity: 1; }
+html[data-bct-fav-artists] .bct-fa-star[aria-pressed="true"] { color: #e0a800; }
+/* Bandcamp underlines every button on hover (button:hover); not this icon. */
+html[data-bct-fav-artists] .bct-fa-star:hover { color: #e0a800; text-decoration: none; }
+@media (hover: none) { html[data-bct-fav-artists] .bct-fa-star { opacity: 1; } }
+
+/* Search in the following tab's artists & labels (following-search.js): while searching, its
+   matches replace Bandcamp's list and "view all" button. */
+.bct-fs-bar { display: none; }
+html[data-bct-following-search] .bct-fs-bar { display: flex; align-items: center; gap: 12px; margin: 0 0 16px; }
+.bct-fs-search { width: 280px; max-width: 100%; padding: 5px 8px; border: 1px solid #ccc; border-radius: 4px; font: inherit; font-size: 14px; }
+.bct-fs-status { color: #777; font-size: 13px; }
+.bct-fs-results { display: none; }
+html[data-bct-following-search] .bct-fs-searching .bct-fs-results { display: block; list-style: none; margin: 0; padding: 0; }
+/* As Bandcamp lays out its own list (.followeer-grid .followeer). */
+.bct-fs-results .followeer { display: inline-block; vertical-align: top; width: 239px; margin-bottom: 42px; }
+html[data-bct-following-search] .bct-fs-searching .inner > ol.followeer-grid,
+html[data-bct-following-search] .bct-fs-searching .expand-container { display: none !important; }
+/* Unfollow under each genre's name (following-genres.js). Bandcamp's .genre-info is a column
+   (flex) that stretches its items to its full 154 px: this one keeps the width of its text, and
+   starts where the name does. */
+.followeer .genre-info .bct-fg-unfollow {
+  align-self: flex-start; width: auto; box-sizing: border-box;
+  margin: 4px 0 0; padding: 2px 10px; border: 1px solid #ccc; border-radius: 3px;
+  background: none; color: #555; font: 12px/1.4 system-ui, sans-serif; cursor: pointer;
+}
+/* Bandcamp underlines every button on hover (button:hover); not this one. */
+.followeer .genre-info .bct-fg-unfollow:hover { border-color: #c0392b; color: #c0392b; text-decoration: none; }
+.followeer .genre-info .bct-fg-unfollow:disabled { opacity: 0.6; cursor: progress; }
