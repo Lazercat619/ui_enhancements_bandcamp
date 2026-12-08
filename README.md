@@ -1,6 +1,6 @@
 # UI Enhancements for Bandcamp
 
-A Firefox extension (desktop and Android, Firefox 161+) with small tools that make Bandcamp
+A Firefox extension (desktop and Android, Firefox 128+) with small tools that make Bandcamp
 easier to use. Not made by or affiliated with Bandcamp. The toolbar button opens the hub,
 where each feature is turned on and set up. Page layouts are off until you turn them on;
 small fixes to Bandcamp's own behavior are on.
@@ -130,7 +130,7 @@ for messages with `Platform.onMessage`.
 
 ## Develop
 
-Needs Firefox 161+ and, for the npm scripts, Node.js.
+Needs Firefox 128+ (tested on 161) and, for the npm scripts, Node.js.
 
 ```sh
 npm install

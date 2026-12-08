@@ -6,13 +6,13 @@
   "browser_specific_settings": {
     "gecko": {
       "id": "ui-enhancements-bandcamp@lazercat619",
-      "strict_min_version": "161.0",
+      "strict_min_version": "128.0",
       "data_collection_permissions": {
         "required": ["none"]
       }
     },
     "gecko_android": {
-      "strict_min_version": "161.0"
+      "strict_min_version": "128.0"
     }
   },
   "icons": {
