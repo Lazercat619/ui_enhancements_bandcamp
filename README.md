@@ -73,7 +73,8 @@ small fixes to Bandcamp's own behavior are on.
   adds the release to the end of the queue; it shows only when something is queued and this
   release isn't in the queue yet. On your collection page (Bandcamp's grid or the toolkit view)
   a click on a cover plays that release in the bar (a ▶ shows on hover); the title opens
-  its page in a new tab. The bar has previous, play/pause, next, a seek bar,
+  its page in a new tab. On artists' music pages, each cover (Bandcamp's grid or the table) gets
+  a ▶ on hover that plays the release in the bar; the rest of the cover still opens its page. The bar has previous, play/pause, next, a seek bar,
   volume, a queue panel and close (which stops the music). The audio plays in a pinned
   "Player" tab: the first Play shows it for a moment, then switches back. Plays Bandcamp's
   128 kbps streams; off until turned on in the hub.

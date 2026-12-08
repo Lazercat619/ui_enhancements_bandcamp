@@ -126,6 +126,8 @@ None for now.
   Collection page (2026-12-07, the user): a click on a cover plays it in the bar, in the toolkit
   view (▶ on hover; not while arranging or downloading) and in Bandcamp's own grid (instead of
   Bandcamp's collection player); clicking the playing one pauses/resumes. Live-checked on both.
-  Discography covers: not yet.
+  Discography covers (2026-12-07): a round ▶ on each cover on hover, in Bandcamp's grid and the
+  table's cover column, plays the release in the bar (⏸ on the one playing; again to pause). The
+  rest of the cover opens the page as before. Live-checked on both.
 - Live (headless, logged in): Player tab in front 0.3 s; kept playing across artists' pages;
   Next, seek, pause, queue, + Queue, next release after the album ends, close all work.

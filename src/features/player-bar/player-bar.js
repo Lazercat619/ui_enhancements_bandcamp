@@ -343,10 +343,75 @@
   }
   for (const type of ["mousedown", "pointerdown", "click"]) document.addEventListener(type, routeCollectionCover, true);
 
+  // ---- Play buttons on covers: artists' discography grids, and the discography table ----
+  // A round ▶ on each cover (on hover): plays the release in the bar; the rest of the cover still
+  // opens its page. The table adds its own buttons (class bct-pb-cover, data-url) in its cover
+  // cells; Bandcamp's grid gets them here. Shown only while the player is on (CSS).
+
+  function coverButton(url, title) {
+    const b = button("bct-pb-cover", `Play “${title}” in the player`, "▶", () => {});
+    b.dataset.url = url;
+    return b;
+  }
+
+  function addGridButtons() {
+    for (const li of document.querySelectorAll("#music-grid li.music-grid-item, .music-grid li.music-grid-item")) {
+      const art = li.querySelector(".art");
+      const link = li.querySelector("a[href]");
+      if (!art || !link || art.querySelector(".bct-pb-cover")) continue;
+      const url = new URL(link.getAttribute("href"), location.href).href;
+      if (!/\/(album|track)\//.test(url)) continue;
+      art.append(coverButton(url, li.querySelector(".title")?.textContent.trim() || "this release"));
+    }
+    showCoversPlaying();
+  }
+
+  function samePage(a, b) {
+    try {
+      const x = new URL(a);
+      const y = new URL(b);
+      return x.host === y.host && x.pathname.replace(/\/$/, "") === y.pathname.replace(/\/$/, "");
+    } catch {
+      return false;
+    }
+  }
+
+  // The cover of the release playing in the bar shows ⏸.
+  function showCoversPlaying() {
+    const r = state?.queue?.[state.at?.r];
+    for (const b of document.querySelectorAll(".bct-pb-cover")) {
+      const mine = Boolean(r && state.playing && samePage(r.url, b.dataset.url));
+      b.classList.toggle("bct-pb-playing", mine);
+      const text = mine ? "⏸" : "▶";
+      if (b.textContent !== text) b.textContent = text; // only real changes: the grid is watched
+    }
+  }
+
+  document.addEventListener("click", (event) => {
+    const b = event.target.closest?.(".bct-pb-cover");
+    if (!b) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (enabled && b.dataset.url) playUrl(b.dataset.url);
+  }, true);
+
+  document.addEventListener("bct-player-covers", () => showCoversPlaying());
+
+  function watchGrid() {
+    const grid = document.getElementById("music-grid") ?? document.querySelector(".music-grid");
+    if (!grid || grid.bctWatched) return;
+    grid.bctWatched = true;
+    // New items only (Bandcamp adds more as you scroll); not our own buttons' changes.
+    new MutationObserver((records) => {
+      if (enabled && records.some((r) => [...r.addedNodes].some((n) => n.nodeType === 1 && !n.classList?.contains("bct-pb-cover")))) addGridButtons();
+    }).observe(grid, { childList: true, subtree: true });
+    addGridButtons();
+  }
+
   // Play a release by its page address: pause or resume if it's the one already playing.
   function playUrl(url) {
     const r = state?.queue?.[state.at?.r];
-    const same = r && r.url && new URL(r.url).pathname === new URL(url).pathname && new URL(r.url).host === new URL(url).host;
+    const same = r && r.url && samePage(r.url, url);
     if (same) send("toggle");
     else send("play", { url, track: 0 });
   }
@@ -367,6 +432,7 @@
     if (enabled && state?.playing && !was) for (const media of document.querySelectorAll("audio, video")) media.pause();
     draw();
     showPagePlaying();
+    showCoversPlaying();
   });
 
   Toolkit.follow("player", async (settings) => {
@@ -376,7 +442,10 @@
     ({ [KEY]: state = null } = await browser.storage.local.get(KEY));
     const ready = () => {
       draw();
-      if (enabled) addPlayButtons();
+      if (enabled) {
+        addPlayButtons();
+        watchGrid();
+      }
       else {
         for (const b of document.querySelectorAll(".bct-pb")) b.remove();
         showPagePlaying();
