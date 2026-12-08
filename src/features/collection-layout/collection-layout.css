@@ -46,7 +46,7 @@ html[data-bct-collection="grid"] .collection-grid .collection-item-art-container
 /* ---- List view: a small cover with the details beside it ---- */
 
 html[data-bct-collection="list"] ol.collection-grid {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--bct-collection-size) + 360px)), 1fr));
+  grid-template-columns: minmax(0, 1fr); /* one item per row */
 }
 html[data-bct-collection="list"] ol.collection-grid > li.collection-item-container {
   margin: 0 !important;
@@ -71,12 +71,72 @@ html[data-bct-collection="list"] .collection-grid .collection-item-art.empty {
 html[data-bct-collection="list"] .collection-grid .collection-item-art-container .banner-container {
   display: none;
 }
-/* Your items' "download" and "hide album" links (.bottom-owner-controls): in the text column
-   beside the cover, not over it. */
+/* One row per item, laid out across it rather than down it. Bandcamp's item (checked on a fan
+   page, 2026-12-08): li > .collection-item-gallery-container (the cover, then
+   .collection-title-details: title and artist) and .collection-item-details-container
+   (favorite track, "why", wishlist / buy links, "appears in N other collections", your
+   "download" / "hide" links). The first is floated left: cover and title, a column of 40%; the
+   second sits beside it, from the top. (span.item-link-alt, a second title in the details,
+   stays hidden as in Bandcamp's own styles.) */
+html[data-bct-collection="list"] ol.collection-grid > li.collection-item-container {
+  padding: 6px 0 !important;
+}
+html[data-bct-collection="list"] .collection-grid .collection-item-gallery-container {
+  float: left;
+  /* room for a title of about 300 px, no more than 40% of the row */
+  width: min(40%, calc(var(--bct-collection-size) + 12px + 300px));
+  margin: 0 !important;
+}
+html[data-bct-collection="list"] .collection-grid .collection-item-art-container {
+  margin-bottom: 0 !important;
+}
+/* The details beside the title, from its top, as a grid: the favorite track with "why" under it
+   in the first column (as wide as the wider of the two), then "appears in N other collections",
+   then the wishlist / buy and "download" / "hide" links. The boxes Bandcamp wraps the favorite
+   track and "why" in are let go of (display: contents) so they're laid out too. A grid beside
+   the floated column, not under it. */
+html[data-bct-collection="list"] .collection-grid .collection-item-details-container {
+  display: grid;
+  grid-template-columns: max-content max-content max-content;
+  justify-content: start;
+  align-items: start;
+  gap: 2px 24px;
+  margin: 0 !important;
+  padding: 0 0 0 16px !important;
+}
+html[data-bct-collection="list"] .collection-grid .collection-item-details-container :is(
+  [id^="favtrack-why-wrapper"], [id^="favtrack-why-wrapper"] > div:not([class]), .knockout-container) {
+  display: contents;
+}
+html[data-bct-collection="list"] .collection-grid .collection-item-details-container :is(
+  .collection-item-fav-track, .collection-item-fav-track > *, .collected-by, .collected-by-header,
+  .collection-item-actions, .bottom-owner-controls, .collection-item-why) {
+  margin-top: 0 !important;
+  padding-top: 0 !important;
+}
+html[data-bct-collection="list"] .collection-grid .collection-item-details-container .collection-item-fav-track { grid-area: 1 / 1; margin: 0 !important; }
+html[data-bct-collection="list"] .collection-grid .collection-item-details-container .collection-item-why { grid-area: 2 / 1; margin: 0 !important; }
+html[data-bct-collection="list"] .collection-grid .collection-item-details-container .collected-by { grid-area: 1 / 2; margin: 0 !important; }
+html[data-bct-collection="list"] .collection-grid .collection-item-details-container .collection-item-actions { grid-area: 1 / 3; margin: 0 !important; }
 html[data-bct-collection="list"] .collection-grid .bottom-owner-controls {
+  grid-area: 1 / 3;
   position: static !important;
-  margin-left: calc(var(--bct-collection-size) + 12px) !important;
-  left: auto !important;
+  margin: 0 !important;
+}
+/* The links' own spacing (Bandcamp keeps some above them, for their place under the item's
+   text): none, so they start level with the title too. */
+html[data-bct-collection="list"] .collection-grid .bottom-owner-controls,
+html[data-bct-collection="list"] .collection-grid .bottom-owner-controls > *,
+html[data-bct-collection="list"] .collection-grid .bottom-owner-controls > * > a {
+  margin-top: 0 !important;
+  padding-top: 0 !important;
+  top: auto !important;
+  vertical-align: top !important;
+}
+html[data-bct-collection="list"] .collection-grid .bottom-owner-controls { align-self: start; line-height: inherit; }
+/* "why"'s edit box (editing) across the whole width, under the rest. */
+html[data-bct-collection="list"] .collection-grid .collection-item-details-container .why-edit-box {
+  grid-column: 1 / -1;
 }
 
 /* ---- Bandcamp's play overlay on a cover ----
@@ -145,4 +205,9 @@ html[data-bct-collection][data-bct-collection-no-item-menus] .collection-grid .b
 }
 html[data-bct-collection][data-bct-collection-no-item-menus] .collection-grid .collection-item-details-container {
   padding-bottom: 4px !important;
+}
+/* List view, your own collection: the wishlist / buy box is empty there (everything's bought)
+   but would still take a gap in the details line. Kept in the wishlist tab and on other fans'. */
+html[data-bct-collection="list"] #fan-container.mine #collection-items .collection-item-details-container .collection-item-actions {
+  display: none !important;
 }

@@ -71,9 +71,9 @@ html[data-bct-cview-ready] #collection-search { display: none !important; }
 }
 .bct-cv-hidden .bct-cv-cover { opacity: 0.75; }
 
-/* List view: a small cover beside the text, several columns. */
+/* List view: a small cover beside the text, one item per row. */
 .bct-cv[data-view="list"] .bct-cv-grid {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--bct-cv-size) + 260px)), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px 18px;
 }
 .bct-cv[data-view="list"] .bct-cv-item a { display: flex; gap: 12px; align-items: center; }
