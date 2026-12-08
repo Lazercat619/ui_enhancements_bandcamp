@@ -20,7 +20,7 @@
     "96": "icons/icon.svg"
   },
   "background": {
-    "scripts": ["shared/platform.js", "features/settings.js", "background/content-scripts.js", "background/releases.js", "background/fans.js", "background/player-host.js", "background/downloads.js", "background/background.js"]
+    "scripts": ["shared/platform.js", "features/settings.js", "background/content-scripts.js", "background/releases.js", "background/fans.js", "shared/player-data.js", "background/player-host.js", "background/downloads.js", "background/background.js"]
   },
   "action": {
     "default_title": "UI Enhancements for Bandcamp",

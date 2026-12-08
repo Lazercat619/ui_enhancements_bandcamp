@@ -239,7 +239,7 @@
     if (message?.type !== "player:do") return undefined;
     const run = commands[message.command];
     if (!run) return Promise.resolve({ error: "unknown command" });
-    return run(message).then(
+    return loaded.then(() => run(message)).then(
       () => ({ ok: true, playing: !audio.paused }),
       async (err) => {
         if (state) {
@@ -252,7 +252,8 @@
     );
   });
 
-  (async () => {
+  // Settings and the stored state; commands wait for them.
+  const loaded = (async () => {
     const all = await Toolkit.load();
     continueQueue = all.player?.continueQueue !== false;
     Toolkit.watch((next) => { continueQueue = next.player?.continueQueue !== false; });
@@ -262,6 +263,9 @@
       audio.volume = state.volume ?? 1;
       showMetadata();
     }
-    browser.runtime.sendMessage({ type: "player:ready" }).catch(() => {});
   })();
+
+  // Ready once the tab has been drawn in front (frames are only drawn for a tab that is shown):
+  // from then on Firefox lets it play, so the background can switch back to your tab at once.
+  requestAnimationFrame(() => browser.runtime.sendMessage({ type: "player:ready" }).catch(() => {}));
 })();

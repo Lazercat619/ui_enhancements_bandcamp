@@ -59,7 +59,9 @@ Behind `src/shared/platform.js`, so the rest of the code doesn't care which it i
     (100 s, no sound). Shown for 1 s and then left behind another tab, it played the whole
     100 s, with no click needed (autoplay is allowed for extension pages).
   - So the first Play of a session opens the Player tab pinned and in front, and switches
-    straight back to the Bandcamp tab you were on: a brief flash, once. After that it stays
+    back to the Bandcamp tab you were on as soon as the tab has drawn one frame (2026-12-08:
+    about 15 ms in front, headless; the track list is read in the background meanwhile, and
+    the audio loads behind your tab). A brief flash, once. After that it stays
     in the background for every later track. It closes itself when the music is stopped;
     closing it yourself stops the music, and the bars show the last track, paused.
 - The audio host keeps the state (queue, current track, position, volume) and saves it in

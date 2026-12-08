@@ -1,7 +1,7 @@
 // Persistent player (docs/plan-player.md), background side: passes the bars' commands to the
 // Player tab (player/player.html), opening it when needed. Firefox: a pinned tab that must be
-// in front once for its audio to start, so the first Play of a session opens it in front and
-// switches straight back to the tab you were on. (Chrome will use an offscreen document,
+// in front once for its audio to start, so the first Play of a session opens it in front and,
+// as soon as it has been drawn, switches back to the tab you were on. (Chrome will use an offscreen document,
 // behind the same messages; see plan-chrome.md.)
 // Message "player:command" { command, ...args } -> the Player tab's answer.
 (() => {
@@ -16,13 +16,24 @@
     return where?.tabId != null ? where : null;
   }
 
+  // Opens the Player tab in front and switches back to returnTo as soon as the tab has been
+  // drawn once (its "player:ready"): that is all Firefox needs to let it play later, so the
+  // track list and the audio load behind your tab, not in front of it.
   async function openHost(returnTo) {
     let markReady;
     ready = new Promise((resolve) => { markReady = resolve; });
     ready.resolve = markReady;
     const tab = await browser.tabs.create({ url: URL_, pinned: true, active: true, index: 0, windowId: returnTo?.windowId });
     await Promise.race([ready, new Promise((r) => setTimeout(r, 8000))]);
+    if (returnTo?.id != null) await browser.tabs.update(returnTo.id, { active: true }).catch(() => {});
     return { tabId: tab.id, opened: true };
+  }
+
+  // A release's track list from its page (the Player tab does the same when it's already open).
+  async function readRelease(url) {
+    const response = await fetch(url, { credentials: "include" });
+    if (!response.ok) return null;
+    return PlayerData.releaseFromHtml(await response.text(), url);
   }
 
   async function command(message, sender) {
@@ -49,12 +60,15 @@
         }
         return { ok: true };
       }
+      // Read the track list while the Player tab opens, instead of after.
+      const reading = !message.release && message.url && (command === "play" || command === "enqueue")
+        ? readRelease(message.url).catch(() => null)
+        : null;
       where = await openHost(sender?.tab);
+      const release = await reading;
+      if (release) message = { ...message, release };
     }
-    const answer = await browser.runtime.sendMessage({ ...message, type: "player:do" });
-    // Back to the page the command came from, once the audio has started.
-    if (where.opened && sender?.tab?.id != null) await browser.tabs.update(sender.tab.id, { active: true }).catch(() => {});
-    return answer;
+    return browser.runtime.sendMessage({ ...message, type: "player:do" });
   }
 
   Platform.onMessage((message, sender) => {
