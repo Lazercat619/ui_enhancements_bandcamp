@@ -1,0 +1,2 @@
+# Shell scripts keep Unix line endings, so `sh scripts/*.sh` works on any checkout (Windows too).
+*.sh text eol=lf
