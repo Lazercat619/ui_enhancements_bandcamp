@@ -70,7 +70,8 @@
     if (player) {
       fakeYum.playerRequests.push(player[1]);
       const linkback = fakeYum.players[player[1]];
-      const data = JSON.stringify({ album_title: "x", linkback }).replace(/"/g, "&quot;");
+      const tracks = player[1].startsWith("album") ? [1, 2, 3].map((n) => ({ title: `T${n}` })) : [{ title: "T" }];
+      const data = JSON.stringify({ album_title: "x", linkback, tracks }).replace(/"/g, "&quot;");
       return Promise.resolve(new Response(linkback ? `<div id="player" data-player-data="${data}"></div>` : "gone",
         { status: linkback ? 200 : 404, headers: { "Content-Type": "text/html" } }));
     }

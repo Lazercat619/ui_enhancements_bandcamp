@@ -78,17 +78,29 @@
   const slimPlayerPath = ({ type, id }) =>
     `/EmbeddedPlayer/${type}=${id}/size=small/bgcol=ffffff/linkcol=0687f5/transparent=true/`;
 
-  // The embedded player page names the album's own page as "linkback" in its data.
+  // Bandcamp's full-size embedded player (size=large, big artwork), with the track list for an
+  // album. Its height depends on its width, so the page sizes it from the track count.
+  const playerPath = ({ type, id }) =>
+    `/EmbeddedPlayer/${type}=${id}/size=large/bgcol=ffffff/linkcol=0687f5/` +
+    `${type === "album" ? "tracklist=true" : "tracklist=false"}/transparent=true/`;
+
+  // The embedded player page names the album's own page as "linkback" in its data, and lists
+  // its tracks: { page, tracks }.
   async function albumPage(item) {
     try {
       const response = await fetch(slimPlayerPath(item), { credentials: "omit" });
-      if (!response.ok) return null;
+      if (!response.ok) return { page: null, tracks: 0 };
       const doc = new DOMParser().parseFromString(await response.text(), "text/html");
       const data = JSON.parse(doc.querySelector("[data-player-data]")?.dataset.playerData ?? "null");
-      const url = new URL(data?.linkback ?? "");
-      return url.protocol === "https:" ? url.href : null;
+      const tracks = Array.isArray(data?.tracks) ? data.tracks.length : 0;
+      try {
+        const url = new URL(data?.linkback ?? "");
+        return { page: url.protocol === "https:" ? url.href : null, tracks };
+      } catch {
+        return { page: null, tracks };
+      }
     } catch {
-      return null;
+      return { page: null, tracks: 0 };
     }
   }
 
@@ -119,11 +131,13 @@
     const found = readCollectionPage(doc, response.url);
     if (!found) return { ok: false, reason: "not-found" };
     const { item, ...info } = found;
+    const { page, tracks } = item ? await albumPage(item) : { page: null, tracks: 0 };
     return {
       ok: true,
       ...info,
-      page: item ? await albumPage(item) : null,
-      player: item ? `https://bandcamp.com${slimPlayerPath(item)}` : null,
+      page,
+      player: item ? `https://bandcamp.com${playerPath(item)}` : null,
+      playerTracks: item ? (item.type === "album" ? tracks : 1) : null,
     };
   }
 

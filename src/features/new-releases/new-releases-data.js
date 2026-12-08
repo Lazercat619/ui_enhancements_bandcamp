@@ -35,13 +35,13 @@
   // Name your price: no minimum and not a fixed price (free downloads look the same here).
   const isNameYourPrice = (item) => item.price.purchasable && !item.price.set && !item.price.min;
 
-  // Adds the fetched releases to the stored ones, keeping when each was first seen, and drops
-  // those published more than keepDays ago.
-  function merge(stored, fetched, now, keepDays) {
+  // Adds the fetched releases to the stored ones, keeping when each was first seen (seenAt for
+  // new ones, now by default), and drops those published more than keepDays ago.
+  function merge(stored, fetched, now, keepDays, seenAt = now) {
     const items = { ...(stored ?? {}) };
     for (const item of fetched) {
       if (!item) continue;
-      items[item.k] = { ...item, seen: items[item.k]?.seen ?? now };
+      items[item.k] = { ...item, seen: items[item.k]?.seen ?? seenAt };
     }
     const oldest = now - keepDays * 24 * 60 * 60 * 1000;
     for (const [key, item] of Object.entries(items)) {
@@ -58,5 +58,26 @@
       .map(([item]) => item);
   }
 
-  globalThis.NewReleasesData = { fromJson, isNameYourPrice, merge, sorted };
+  // The releases to mark New: first seen after `since` (the previous opening of the tab) and
+  // published no earlier than the newest release known before then. Older ones found later
+  // (by looking further back) aren't new to you, so they're never marked.
+  function newKeys(items, since) {
+    const keys = new Set();
+    if (since == null) return keys;
+    let floor = -Infinity;
+    let knewAny = false;
+    for (const item of Object.values(items)) {
+      if (item.seen <= since) {
+        knewAny = true;
+        floor = Math.max(floor, item.pub ?? -Infinity);
+      }
+    }
+    if (!knewAny) return keys;
+    for (const item of Object.values(items)) {
+      if (item.seen > since && (item.pub ?? Infinity) >= floor) keys.add(item.k);
+    }
+    return keys;
+  }
+
+  globalThis.NewReleasesData = { fromJson, isNameYourPrice, merge, sorted, newKeys };
 })();

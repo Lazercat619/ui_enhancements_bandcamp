@@ -205,7 +205,10 @@ checkPermission();
 function waitForLoad(tabId) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => done(new Error("the Bandcamp redeem page took too long to load")), LOAD_TIMEOUT_MS);
-    const onUpdated = (id, info) => { if (id === tabId && info.status === "complete") done(); };
+    // Loaded means Bandcamp's redeem page: a tab just created reports "complete" while it still
+    // holds an empty page.
+    const loaded = (tab) => tab.status === "complete" && /^https:\/\/bandcamp\.com\/yum/.test(tab.url ?? "");
+    const onUpdated = (id, info, tab) => { if (id === tabId && loaded(tab)) done(); };
     const onRemoved = (id) => { if (id === tabId) done(new Error("the Bandcamp tab was closed")); };
     function done(err) {
       clearTimeout(timer);
@@ -213,9 +216,9 @@ function waitForLoad(tabId) {
       browser.tabs.onRemoved.removeListener(onRemoved);
       err ? reject(err) : resolve();
     }
-    browser.tabs.onUpdated.addListener(onUpdated, { tabId, properties: ["status"] });
+    browser.tabs.onUpdated.addListener(onUpdated, { tabId, properties: ["status", "url"] });
     browser.tabs.onRemoved.addListener(onRemoved);
-    browser.tabs.get(tabId).then((tab) => { if (tab.status === "complete") done(); }, () => {});
+    browser.tabs.get(tabId).then((tab) => { if (loaded(tab)) done(); }, () => {});
   });
 }
 
@@ -228,19 +231,42 @@ async function connect(tabId) {
       throw new Error("the Bandcamp redeem page has no code box. Open the Bandcamp tab to see why: it may ask you to log in or prove you're human.");
     }
     // A tab opened before Code Sifter was installed or updated has no scripts yet.
-    await browser.scripting.executeScript({ target: { tabId }, files: ["content/yum-main.js"], world: "MAIN" });
-    await browser.scripting.executeScript({ target: { tabId }, files: ["shared/platform.js", "content/yum-bridge.js"] });
+    try {
+      await browser.scripting.executeScript({ target: { tabId }, files: ["content/yum-main.js"], world: "MAIN" });
+      await browser.scripting.executeScript({ target: { tabId }, files: ["shared/platform.js", "content/yum-bridge.js"] });
+    } catch (err) {
+      // Not Bandcamp's page inside, though the address is: unloaded to save memory, restored
+      // from a previous session but not loaded yet, or an error page ("Missing host
+      // permission for the tab").
+      throw new TabUnusable(err.message);
+    }
   }
-  throw new Error("couldn't connect to the Bandcamp tab");
+  throw new TabUnusable("couldn't connect to the Bandcamp tab");
 }
+
+class TabUnusable extends Error {}
 
 /** The open redeem page, or a new one opened in the background. */
 async function yumTab() {
-  const [open] = await browser.tabs.query({ url: YUM_TABS });
+  let [open] = await browser.tabs.query({ url: YUM_TABS });
+  if (open?.discarded) {
+    await browser.tabs.remove(open.id).catch(() => {});
+    open = null;
+  }
   const tab = open ?? (await browser.tabs.create({ url: YUM_URL, active: false }));
-  await waitForLoad(tab.id);
-  await connect(tab.id);
-  return tab;
+  try {
+    await waitForLoad(tab.id);
+    await connect(tab.id);
+    return tab;
+  } catch (err) {
+    // An existing tab that can't be used is replaced, once, by a fresh one.
+    if (!open || !(err instanceof TabUnusable)) throw err;
+    await browser.tabs.remove(open.id).catch(() => {});
+    const fresh = await browser.tabs.create({ url: YUM_URL, active: false });
+    await waitForLoad(fresh.id);
+    await connect(fresh.id);
+    return fresh;
+  }
 }
 
 // ---- Checking -------------------------------------------------------------------------------
@@ -290,6 +316,20 @@ function updateResultRow(result) {
 const canLookUpAlbums = !/Android/i.test(navigator.userAgent);
 let listenUrl = null;
 
+// Bandcamp's full-size player: its artwork is a square as wide as the player, then about 122 px
+// for the title and controls and 33 px a track for an album's list (up to 10; the list scrolls
+// past that), or 115 px for a track. Measured against the real player, 2026-12-08. The height
+// follows the player's width, which follows the window.
+let playerTracks = null;
+function sizePlayer() {
+  if (playerTracks == null || ui.player.hidden) return;
+  const width = ui.player.getBoundingClientRect().width;
+  if (!width) return;
+  const below = playerTracks > 1 ? 122 + 33 * Math.min(playerTracks, 10) : 115;
+  ui.player.style.height = `${Math.round(width + below)}px`;
+}
+new ResizeObserver(() => sizePlayer()).observe(ui.player);
+
 function showAlbum(info) {
   ui.albumNote.hidden = true;
   // Without the album page's address, search Bandcamp for it instead.
@@ -302,8 +342,11 @@ function showAlbum(info) {
     : "Searches Bandcamp for the album in a new tab, since its page couldn't be found. The code isn't redeemed.";
   ui.listen.hidden = !listenUrl;
   ui.player.hidden = !info?.player;
-  if (info?.player) ui.player.src = info.player;
-  else ui.player.removeAttribute("src");
+  playerTracks = info?.player ? info.playerTracks ?? 0 : null;
+  if (info?.player) {
+    ui.player.src = info.player;
+    sizePlayer();
+  } else ui.player.removeAttribute("src");
   if (!info) return;
   // The player shows the cover, title and artist, so the box doesn't repeat them.
   if (!info.ok) {

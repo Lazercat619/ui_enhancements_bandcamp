@@ -43,12 +43,15 @@ small fixes to Bandcamp's own behavior are on.
   Needs the `downloads` permission.
 - **New releases tab** (your own profile page, logged in): a "new releases" tab after
   Bandcamp's, with releases from artists you follow, newest first: cover, title, artist, date,
-  price ("Name your price", "$1 or more"…), **New** marks for releases added since you last
-  opened it, an **owned** mark, and a **♡ heart** on each cover (bottom right) that adds the
-  release to your Bandcamp wishlist, or removes it when the heart is filled. **Albums**, **Tracks**, **Name your price
+  total duration and track count (loaded as you scroll, kept 30 days),
+  price ("Name your price", "$1 or more"…), **New** marks for releases newer than any the tab
+  had when you last opened it, an **owned** mark, and a **♡ heart** on each cover (bottom right) that adds the
+  release to your Bandcamp wishlist, or removes it when the heart is filled; the page's
+  wishlist tab (count and items) follows without a reload. **Albums**, **Tracks**, **Name your price
   only** and an artist filter box. Clicking a release opens its page, and clicking an artist
   opens their discography, each in a new tab. Read from your
-  feed page (one request, at most hourly, or **Refresh**); visiting the feed adds its releases
+  feed page and its newest stories, since Bandcamp's own list can be days behind (as soon as
+  your profile page loads, again when you click the tab, or **Refresh**); visiting the feed adds its releases
   too. Kept for 60 days (a hub setting), so the list grows past the 40 Bandcamp shows.
   Scrolling to the bottom (or **Look further back**) loads older releases from your feed's
   older stories, up to that limit.
@@ -85,7 +88,8 @@ variations** ticked (off by default), once the whole list is checked it goes bac
 Bandcamp didn't know and tries each with one easily confused character swapped (5/s, 4/d, q/g,
 l/i…), since OCR often misreads these.
 
-When it finds a valid code it also shows Bandcamp's slim player for the album, and an **Open
+When it finds a valid code it also shows Bandcamp's full-size player for the album (big
+artwork, with its track list), and an **Open
 the album page** button. A list of codes is assumed to be for one album, so it looks this up
 once, for the first valid code. It reads the album from `bandcamp.com/yum?code=…`, which,
 logged in, only asks "add this to your collection?": the code stays valid until you answer.

@@ -11,8 +11,15 @@
 (() => {
   const root = document.documentElement;
   const STATE_KEY = "newReleasesState"; // remembered checkboxes
-  const REFRESH_AFTER = 60 * 60 * 1000;
+  // Refreshing reads your feed back to the newest release already known, so it's usually one or
+  // two requests: it starts when your profile page loads (if the last one is over 10 minutes
+  // old), so the list is ready when you click the tab, and again on clicking the tab (if over a
+  // minute old).
+  const REFRESH_ON_PAGE_LOAD = 10 * 60 * 1000;
+  const REFRESH_ON_OPEN = 60 * 1000;
+  const PAUSE = 500; // between feed requests
   const OLDER_PAGES = 10; // feed pages per look further back
+  const NEWEST_PAGES = 20; // feed pages read on refreshing, back to the newest release known
   const OLDER_ENOUGH = 6; // or stop once this many releases were added
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // Loading the list and looking further back both change state.store.items: one at a time.
@@ -66,9 +73,11 @@
     await browser.storage.local.set({ [storeKey()]: state.store });
   }
 
-  async function addReleases(fetched) {
+  // first: this is the very first list, what you start from: none of it is New on your next
+  // visit.
+  async function addReleases(fetched, first = !Object.keys(state.store.items ?? {}).length) {
     const now = Date.now();
-    state.store.items = NewReleasesData.merge(state.store.items, fetched, now, state.settings.keepDays);
+    state.store.items = NewReleasesData.merge(state.store.items, fetched, now, state.settings.keepDays, first ? 0 : now);
     state.store.fetched = now;
     await save();
   }
@@ -84,24 +93,63 @@
 
   // ---- Fetching from the feed page ----
 
-  function refresh(force) {
+  // maxAge: refresh only if the last refresh is older than this (0: always).
+  function refresh(maxAge = 0) {
     if (state.fetching) return busy;
-    if (!force && Date.now() - (state.store.fetched ?? 0) < REFRESH_AFTER) return busy;
+    if (Date.now() - (state.store.fetched ?? 0) < maxAge) return busy;
     state.fetching = true;
     return inTurn(() => load());
   }
+
+  // One page of your feed's stories (Bandcamp's own load-more request), older than olderThan
+  // (ms): { entries, oldest (ms) }. As text: the page's fetch (content.fetch) drops a
+  // URLSearchParams body from here.
+  async function feedStories(olderThan) {
+    const response = await Platform.pageFetch("https://bandcamp.com/fan_dash_feed_updates", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" },
+      body: new URLSearchParams({ fan_id: state.fanId, older_than: String(Math.floor(olderThan / 1000)) }).toString(),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = await response.json();
+    if (!data?.ok) throw new Error("Bandcamp didn't send your feed");
+    const entries = data.stories?.entries ?? [];
+    return { entries, oldest: (data.stories?.oldest_story_date ?? 0) * 1000 };
+  }
+
+  const newReleaseStories = (entries) => entries.filter((e) => e.story_type === "nr").map(NewReleasesData.fromJson).filter(Boolean);
 
   async function load() {
     showStatus("Loading new releases from your feed…");
     ui.refresh.disabled = true;
     try {
+      const first = !Object.keys(state.store.items ?? {}).length;
+      const newestKnown = Math.max(0, ...Object.values(state.store.items ?? {}).map((i) => i.pub ?? 0));
       const user = location.pathname.split("/")[1];
       const response = await Platform.pageFetch(`https://bandcamp.com/${encodeURIComponent(user)}/feed`, { credentials: "include" });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const doc = new DOMParser().parseFromString(await response.text(), "text/html");
       const found = releasesIn(doc);
       if (!found.length) throw new Error("no new releases on your feed page");
-      await addReleases(found);
+      await addReleases(found, first);
+      draw();
+      // Bandcamp's list of 40 can be days behind; the feed's own "new release" stories aren't.
+      // Read the newest stories back to the newest release known before (or the list's newest).
+      const stopAt = Math.max(newestKnown, Math.max(0, ...found.map((i) => i.pub ?? 0)));
+      let olderThan = Date.now();
+      for (let page = 0; page < NEWEST_PAGES && olderThan > stopAt; page++) {
+        if (page) await sleep(PAUSE);
+        showStatus(`Checking your feed's newest stories… ${ReleaseFormat.date(olderThan)}`);
+        const { entries, oldest } = await feedStories(olderThan);
+        if (!entries.length || !oldest) break;
+        const fresh = newReleaseStories(entries);
+        if (fresh.length) {
+          await addReleases(fresh, first);
+          draw();
+        }
+        olderThan = oldest;
+      }
       showMessage("");
     } catch (err) {
       showMessage(`Couldn't load new releases: ${err.message}.`);
@@ -150,29 +198,19 @@
     try {
       for (let page = 0; page < OLDER_PAGES && added < OLDER_ENOUGH; page++) {
         const before = Object.keys(state.store.items).length;
-        const response = await Platform.pageFetch("https://bandcamp.com/fan_dash_feed_updates", {
-          method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" },
-          // As text: the page's fetch (content.fetch) drops a URLSearchParams body from here.
-          body: new URLSearchParams({ fan_id: state.fanId, older_than: String(Math.floor(backFrom() / 1000)) }).toString(),
-        });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const data = await response.json();
-        const entries = data?.stories?.entries ?? [];
-        if (!data?.ok || !entries.length) {
+        const { entries, oldest } = await feedStories(backFrom());
+        if (!entries.length) {
           state.store.back = { at: backFrom(), end: true };
           break;
         }
-        const found = entries.filter((e) => e.story_type === "nr").map(NewReleasesData.fromJson);
+        const found = newReleaseStories(entries);
         state.store.items = NewReleasesData.merge(state.store.items, found, Date.now(), state.settings.keepDays);
-        const oldest = (data.stories.oldest_story_date ?? 0) * 1000;
         state.store.back = { at: oldest || backFrom() - dayMs, end: false };
         added += Object.keys(state.store.items).length - before;
         await save();
         draw();
         if (backFrom() <= limit()) break;
-        await sleep(1000);
+        await sleep(PAUSE);
       }
     } catch (err) {
       showMessage(`Couldn't look further back: ${err.message}.`);
@@ -238,12 +276,63 @@
         save();
       }
       send({ type: "library:wishlisted", key: item.k, on }).catch(() => {});
+      bumpWishlistTab(on ? 1 : -1);
+      showInWishlistGrid(item, on);
     } catch (err) {
       show(!on);
       showMessage(`Couldn't ${on ? "add" : "remove"} “${item.t}” ${on ? "to" : "from"} your wishlist: ${err.message}`);
     } finally {
       heart.disabled = false;
     }
+  }
+
+  // Bandcamp's "wishlist 15" tab title on this page: one more or one less after a heart click.
+  function bumpWishlistTab(change) {
+    const count = document.querySelector('#grid-tabs li[data-tab="wishlist"] .count');
+    const now = Number.parseInt((count?.textContent ?? "").replace(/[^\d]/g, ""), 10);
+    if (!count || !Number.isFinite(now)) return;
+    count.textContent = Math.max(0, now + change).toLocaleString();
+  }
+
+  // Bandcamp's wishlist grid on this page: the release is added at the top (newest wishlisted
+  // first, as Bandcamp orders it) or taken out, so the wishlist tab shows it without a reload.
+  // Added items are drawn with Bandcamp's classes so they look the same; Bandcamp's own play
+  // button and search don't know them until the page is reloaded.
+  function showInWishlistGrid(item, on) {
+    const grid = document.querySelector("#wishlist-items ol.collection-grid");
+    if (!grid) return;
+    const id = item.k.slice(1);
+    const existing = grid.querySelector(`li.collection-item-container[data-tralbumid="${id}"][data-tralbumtype="${item.type}"]`);
+    if (!on) {
+      existing?.remove();
+      return;
+    }
+    if (existing) return;
+    const li = el("li", "collection-item-container bct-nr-added");
+    Object.assign(li.dataset, { itemid: id, tralbumid: id, tralbumtype: item.type, itemtype: item.type === "t" ? "track" : "album", bandid: item.bid || "", title: item.t });
+    const gallery = el("div", "collection-item-gallery-container");
+    const artBox = el("div", "collection-item-art-container");
+    const artLink = el("a");
+    artLink.href = item.u;
+    artLink.target = "_blank";
+    artLink.rel = "noopener";
+    if (item.art) {
+      const img = el("img", "collection-item-art");
+      img.src = `https://f4.bcbits.com/img/a${String(item.art).padStart(10, "0")}_16.jpg`;
+      img.alt = "";
+      artLink.append(img);
+    }
+    artBox.append(artLink);
+    const details = el("div", "collection-title-details");
+    const link = el("a", "item-link");
+    link.href = item.u;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.append(el("div", "collection-item-title", item.t), el("div", "collection-item-artist", `by ${item.a}`));
+    details.append(link);
+    gallery.append(artBox, details);
+    li.append(gallery);
+    grid.prepend(li);
   }
 
   function paintHeart(heart, item) {
@@ -278,7 +367,14 @@
       (!needle || item.a.toLowerCase().includes(needle)));
   }
 
-  const isNew = (item) => state.newSince != null && item.seen > state.newSince;
+  // Worked out again for each drawing: the list changes as releases are found.
+  let newCache = { items: null, since: undefined, keys: new Set() };
+  function isNew(item) {
+    if (newCache.items !== state.store.items || newCache.since !== state.newSince) {
+      newCache = { items: state.store.items, since: state.newSince, keys: NewReleasesData.newKeys(state.store.items, state.newSince) };
+    }
+    return newCache.keys.has(item.k);
+  }
 
   function tabLabel() {
     if (!ui) return;
@@ -287,6 +383,81 @@
     ui.tabCount.textContent = state.store.fetched ? list.length.toLocaleString() : "…";
     ui.tabNew.textContent = fresh ? `· ${fresh} new` : "";
   }
+
+  // ---- Durations, from the release details the extension keeps (background/releases.js, 30
+  // days, shared with the discography table and the feed layout). Asked for as releases come
+  // into view, one at a time; a network request is followed by a pause.
+
+  const details = new Map(); // key -> { seconds, tracks, price } once known, or null if it failed
+  const detailQueue = [];
+  const queued = new Set();
+  let detailsRunning = false;
+
+  function wantDetails(item) {
+    if (details.has(item.k) || queued.has(item.k)) return;
+    queued.add(item.k);
+    detailQueue.push(item);
+    runDetails();
+  }
+
+  async function runDetails() {
+    if (detailsRunning) return;
+    detailsRunning = true;
+    while (detailQueue.length) {
+      const item = detailQueue.shift();
+      let network = false;
+      try {
+        if (!item.bid) {
+          const answer = await send({ type: "release:bandId", url: item.u });
+          item.bid = answer.bandId;
+          network = true;
+          if (state.store.items[item.k] && item.bid) state.store.items[item.k].bid = item.bid;
+        }
+        const answer = await send({ type: "release:get", key: item.k, bandId: item.bid });
+        network ||= answer.network;
+        const tracks = answer.entry.tracks ?? [];
+        details.set(item.k, { seconds: tracks.reduce((sum, t) => sum + (t.d || 0), 0), tracks: tracks.length, price: answer.entry.price });
+      } catch {
+        details.set(item.k, null);
+      }
+      queued.delete(item.k);
+      showDetails(item);
+      if (network && detailQueue.length) await sleep(PAUSE);
+    }
+    detailsRunning = false;
+  }
+
+  // "48 min · 12 tracks" for albums, "3:45" for a track; also the price from the details,
+  // which knows free downloads (the feed's data can't tell them from name your price).
+  function showDetails(item) {
+    const li = ui?.grid.querySelector(`li[data-key="${item.k}"]`);
+    const known = details.get(item.k);
+    if (!li) return;
+    const cell = li.querySelector(".bct-nr-duration");
+    if (known === undefined) {
+      cell.textContent = "";
+      return;
+    }
+    if (!known || !known.seconds) {
+      cell.textContent = "";
+      cell.hidden = true;
+      return;
+    }
+    cell.hidden = false;
+    cell.textContent = item.type === "t" || known.tracks <= 1
+      ? ReleaseFormat.duration(known.seconds)
+      : `${ReleaseFormat.longDuration(known.seconds)} · ${known.tracks} tracks`;
+    if (known.price?.free) li.querySelector(".bct-nr-price").textContent = "Free";
+  }
+
+  const detailWatcher = new IntersectionObserver((seen) => {
+    for (const entry of seen) {
+      if (!entry.isIntersecting) continue;
+      detailWatcher.unobserve(entry.target);
+      const item = state.store.items[entry.target.dataset.key];
+      if (item) wantDetails(item);
+    }
+  }, { rootMargin: "300px 0px" });
 
   function discographyUrl(bandUrl) {
     try {
@@ -298,6 +469,7 @@
 
   function releaseElement(item) {
     const li = el("li", "bct-nr-item");
+    li.dataset.key = item.k;
     const link = el("a", "bct-nr-link");
     link.href = item.u;
     link.target = "_blank";
@@ -320,6 +492,7 @@
     }
     const meta = el("div", "bct-nr-meta");
     meta.append(item.pub ? ReleaseFormat.date(item.pub) : "");
+    const duration = el("div", "bct-nr-duration");
     const price = el("div", "bct-nr-price", ReleaseFormat.priceLabel(item.price));
     const marks = el("div", "bct-nr-marks");
     if (isNew(item)) marks.append(el("span", "bct-nr-mark bct-nr-new", "New"));
@@ -338,7 +511,7 @@
       });
       cover.append(heart);
     }
-    li.append(link, artist, meta, price, marks);
+    li.append(link, artist, meta, duration, price, marks);
     return li;
   }
 
@@ -350,12 +523,19 @@
     return hours < 48 ? `${hours} h ago` : new Date(ms).toLocaleDateString();
   }
 
+  let loadingText = ""; // kept while loading, so redrawing the list doesn't replace it
   function showStatus(text) {
     if (!ui) return;
     if (text != null) {
+      loadingText = text;
       ui.status.textContent = text;
       return;
     }
+    if (state.fetching && loadingText) {
+      ui.status.textContent = loadingText;
+      return;
+    }
+    loadingText = "";
     const total = Object.keys(state.store.items).length;
     ui.status.textContent = state.store.fetched
       ? `${total.toLocaleString()} releases from the last ${state.settings.keepDays} days · updated ${ago(state.store.fetched)}`
@@ -372,6 +552,11 @@
     if (!ui || !state.open) return;
     const list = shown();
     ui.grid.replaceChildren(...list.map(releaseElement));
+    for (const li of ui.grid.children) {
+      const item = state.store.items[li.dataset.key];
+      if (details.has(li.dataset.key)) showDetails(item);
+      else detailWatcher.observe(li);
+    }
     ui.count.textContent = `${list.length.toLocaleString()} of ${Object.keys(state.store.items).length.toLocaleString()}`;
     ui.empty.hidden = list.length > 0 || state.fetching;
     showStatus();
@@ -402,7 +587,7 @@
     await loadLibrary();
     if (!state.wishlistKnown) loadWishlist().catch(() => {});
     draw();
-    refresh(false);
+    refresh(REFRESH_ON_OPEN);
     requestAnimationFrame(() => { if (!state.fetching && bottomInView()) lookFurtherBack(); });
   }
 
@@ -456,7 +641,7 @@
     const status = el("span", "bct-nr-status");
     const refreshButton = el("button", "bct-nr-button", "Refresh");
     refreshButton.type = "button";
-    refreshButton.addEventListener("click", () => refresh(true));
+    refreshButton.addEventListener("click", () => refresh(0));
     bar.append(el("strong", null, "New releases from artists you follow"), status, refreshButton);
 
     const controls = el("div", "bct-nr-controls");
@@ -540,12 +725,14 @@
     state.newSince = state.store.opened ?? null;
     tabLabel();
     browser.storage.onChanged.addListener((changes, area) => {
-      if (area === "local" && changes[storeKey()] && !state.open) {
+      // From another tab; not while this one is loading (it would lose what it's adding).
+      if (area === "local" && changes[storeKey()] && !state.open && !state.fetching && !state.lookingBack) {
         state.store = changes[storeKey()].newValue ?? state.store;
         tabLabel();
       }
     });
     if (location.hash === "#new-releases") openTab();
+    else refresh(REFRESH_ON_PAGE_LOAD);
   }
 
   Toolkit.follow("newReleasesTab", (settings) => {

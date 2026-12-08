@@ -159,6 +159,15 @@ await test("new releases: read Bandcamp's item, name your price, merge and keep 
   const second = N.merge(first, [a, b], now, 60);
   eq([Object.keys(first), N.sorted(second).map((x) => x.k), second.a2.seen, second.a1.seen], [["a2"], ["a1", "a2"], now - 1000, now]);
   eq(N.fromJson({ story_type: "nr", tralbum_type: "a", tralbum_id: 9, publish_date: null, story_date: "07 Dec 2026 21:10:18 GMT" }).pub, Date.UTC(2026, 11, 7, 21, 10, 18));
+  // New: found since the last opening and not older than what was known then.
+  const day = 24 * 3600 * 1000;
+  const items = {
+    a1: { k: "a1", pub: 10 * day, seen: 100 }, a2: { k: "a2", pub: 12 * day, seen: 100 },
+    a3: { k: "a3", pub: 13 * day, seen: 300 },   // newer release, found later: New
+    a4: { k: "a4", pub: 5 * day, seen: 300 },    // older release found by looking back: not New
+  };
+  eq([[...N.newKeys(items, 200)], [...N.newKeys(items, null)], [...N.newKeys({ a4: items.a4 }, 200)]], [["a3"], [], []]);
+  eq(N.merge(null, [a], now, 60, 0).a1.seen, 0); // the first list counts as already known
 });
 
 // --- Collection search trimming (src/features/collection-search/search-trim-main.js) --------
@@ -429,12 +438,13 @@ await test("album: read from the collection page", async () => {
   eq(await pageDetails("albm-0001"), {
     ok: true, title: "Night Drives", artist: "Test Artist", art: "https://f4.bcbits.com/img/a111_6.jpg",
     page: "https://testartist.bandcamp.com/album/night-drives",
-    player: "https://bandcamp.com/EmbeddedPlayer/album=123456/size=small/bgcol=ffffff/linkcol=0687f5/transparent=true/",
+    player: "https://bandcamp.com/EmbeddedPlayer/album=123456/size=large/bgcol=ffffff/linkcol=0687f5/tracklist=true/transparent=true/",
+    playerTracks: 3, // full size with artwork; the page sizes it from the track count
   });
 });
 await test("album: a track code gets the track player, and no page if the player has none", async () => {
   const info = await pageDetails("trck-0001");
-  eq([info.player.includes("/EmbeddedPlayer/track=777/size=small/"), info.page], [true, null]);
+  eq([info.player.includes("/EmbeddedPlayer/track=777/size=large/"), info.player.includes("/tracklist=false/"), info.player.includes("artwork="), info.playerTracks, info.page], [true, true, false, 1, null]);
 });
 await test("album: any other page", async () => eq(await pageDetails("none-0001"), { ok: false, reason: "not-found" }));
 await test("album: only /yum?code= was loaded, never a download link", () =>

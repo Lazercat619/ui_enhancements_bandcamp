@@ -51,7 +51,7 @@ button.link { background: none; border: none; padding: 0; color: var(--accent); 
 #flagged-list { margin: 0.25rem 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
 #flagged-list li { font-family: ui-monospace, monospace; }
 .found { border: 2px solid var(--good); border-radius: 8px; padding: 0.5rem 0.75rem 0.75rem; }
-.player { display: block; border: 0; width: 100%; height: 42px; margin-top: 0.25rem; }
+.player { display: block; border: 0; width: 100%; max-width: 700px; height: 470px; margin-top: 0.75rem; }
 .found strong { font-family: ui-monospace, monospace; font-size: 1.1em; }
 table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; }
 th, td { text-align: left; padding: 0.3rem 0.5rem; border-bottom: 1px solid var(--line); vertical-align: top; }

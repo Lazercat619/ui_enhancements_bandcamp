@@ -102,6 +102,37 @@ Also decided (2026-12-07):
   removing; a missing band ID (releases stored before `bid` was kept) is read from the release
   page by the background (`release:bandId`): a page on bandcamp.com may not read an artist's
   subdomain (CORS, found by the user's first click, 2026-12-07). Live: 40 hearts drawn, in place; not clicked by me (changes your wishlist).
+- After a heart click Bandcamp accepts, the page's **wishlist** tab follows without a reload:
+  its count goes up or down by one, and the release is added at the top of Bandcamp's wishlist
+  grid (`#wishlist-items ol.collection-grid`, drawn with Bandcamp's classes) or taken out.
+  Bandcamp's play button and search don't know an added item until a reload. Live (drawn
+  without a request): added on top, kept when Bandcamp drew its own 15 on opening the tab,
+  removed again.
+- **New** (changed 2026-12-07): first seen since the previous opening of the tab *and*
+  published no earlier than the newest release known then (`NewReleasesData.newKeys`), so
+  older releases found by looking further back are never marked. The very first list counts
+  as already known (`seen` 0). Live: 2 newest releases removed and refreshed → 2 New
+  (5 Dec); 19 older ones found by looking back → still 2 New.
+- **Bandcamp's list of 40 lags** (found by the user, 2026-12-07): on 8 Dec its newest was from
+  5 Dec, while the feed's own `nr` stories had releases from 6–8 Dec (the user's example,
+  vanhouse "パラダイスの香水店", published 7 Dec, was a story about 60 down). So each refresh
+  also reads the feed's newest stories (`fan_dash_feed_updates` from now) back to the newest
+  release known before, or the list's newest on a first load; at most 20 requests, 1 s apart.
+  First load: about 35 s for two days of feed; later refreshes (at most hourly) cover only
+  what's new since. Live: the example listed 6th, 46 releases.
+- **When it refreshes** (changed 2026-12-08): as soon as your profile page loads (if the last
+  refresh is over 10 minutes old), so the list is ready before you click the tab; and on each
+  click of the tab (if over a minute old); **Refresh** always. 0.5 s between feed requests.
+  Live: a first load in the background took 35 s (two days of feed to catch up), and the tab
+  was ready 0.3 s after clicking; a later click refreshed in 0.6 s.
+- **Duration** (wanted 2026-12-08) under the date: "48 min · 12 tracks" for albums, "3:45" for
+  a track or one-track album. From the release details the extension keeps 30 days
+  (`release:get`, Bandcamp's mobile details request, about 10 KB; shared with the
+  discography table and the feed layout), asked for as each release comes within 300 px of
+  the screen, one at a time, 0.5 s after each network request; a missing band ID is read
+  first (`release:bandId`). The details also mark free downloads **Free**. Live: 16
+  durations after 10 s, 28 after scrolling halfway; after a reload the ones seen come from
+  storage at once.
 - Not done: Dismiss (needs the one-release test).
 
 ## Steps
