@@ -139,6 +139,8 @@ npm run start:fresh     # the same in a throwaway profile
 npm run start:android   # on a phone over USB (adb)
 npm run lint            # checks the manifest and code against addons.mozilla.org rules
 npm run build           # packages a .zip into dist/
+npm run build:xpi       # checks, lints and builds dist/ui-enhancements-for-bandcamp-<version>.xpi for AMO
+                        # (sh scripts/build-xpi.sh; add --test to run the tests first)
 ```
 
 `npm start` uses a Firefox profile kept in `.firefox-profile/` (git-ignored; settings in

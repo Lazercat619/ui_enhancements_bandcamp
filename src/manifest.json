@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "UI Enhancements for Bandcamp",
   "version": "0.2.0",
-  "description": "Unofficial interface improvements that make Bandcamp easier to use: roomier collection layouts, a sortable table of an artist's releases, track lists on the music feed, and Code Sifter, which finds an unredeemed download code without redeeming it.",
+  "description": "Unofficial tools for Bandcamp: a player that keeps playing as you browse, a cached collection with custom order, folders and bulk download, sortable artist discographies, a new releases tab, feed filters, and Code Sifter for download codes.",
   "browser_specific_settings": {
     "gecko": {
       "id": "ui-enhancements-bandcamp@lazercat619",
