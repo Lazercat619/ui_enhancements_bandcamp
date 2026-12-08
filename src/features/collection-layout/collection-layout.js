@@ -5,4 +5,5 @@ Toolkit.follow("collectionLayout", (settings) =>
     fullWidth: "wide",
     hideCollectedBy: "no-collected-by",
     hideFavoriteTrack: "no-fav-track",
+    hideItemMenus: "no-item-menus",
   }));

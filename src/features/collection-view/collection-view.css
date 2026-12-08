@@ -332,13 +332,14 @@ html.bct-cv-dragging-now, html.bct-cv-dragging-now * { cursor: grabbing !importa
 html[data-bct-player-on] .bct-cv:not(.bct-cv-arranging):not(.bct-cv-downloading) .bct-cv-cover:hover .bct-cv-play { display: flex; }
 html[data-bct-player-on] .bct-cv:not(.bct-cv-arranging):not(.bct-cv-downloading) .bct-cv-cover { cursor: pointer; }
 
-/* With the toolkit view on, the profile page uses the full window width (Bandcamp centres it at
+/* With the toolkit view on and "Use the full window width" (data-bct-cview-wide, set by
+   collection-view.js), the profile page uses the full window width (Bandcamp centres it at
    about 1,230 px): the header, tabs and every tab's grid, the new releases tab's included. */
-html[data-bct-cview] .fan-container .grid,
-html[data-bct-cview] .fan-container .fan-bio-wrapper,
-html[data-bct-cview] .fan-container .tabs,
-html[data-bct-cview] .fan-container .owner-controls,
-html[data-bct-cview] .fan-container .grid-header {
+html[data-bct-cview][data-bct-cview-wide] .fan-container .grid,
+html[data-bct-cview][data-bct-cview-wide] .fan-container .fan-bio-wrapper,
+html[data-bct-cview][data-bct-cview-wide] .fan-container .tabs,
+html[data-bct-cview][data-bct-cview-wide] .fan-container .owner-controls,
+html[data-bct-cview][data-bct-cview-wide] .fan-container .grid-header {
   width: auto !important;
   max-width: none !important;
   margin-left: 24px !important;
@@ -346,19 +347,19 @@ html[data-bct-cview] .fan-container .grid-header {
 }
 /* Bandcamp's own item lists in those tabs (the wishlist, and the new releases tab drawn in it)
    are fixed at 1,256 px on wide windows: let them fill the widened tab too. */
-html[data-bct-cview] .fan-container ol.collection-grid {
+html[data-bct-cview][data-bct-cview-wide] .fan-container ol.collection-grid {
   width: auto !important;
   max-width: none !important;
 }
 
 /* The playlists tab (Bandcamp's collection-playlists-tab component): the boxes around it fill
    the widened tab too; its own width cap, inside, is lifted by collection-view.js. */
-html[data-bct-cview] .fan-container :has(collection-playlists-tab),
-html[data-bct-cview] .fan-container collection-playlists-tab {
+html[data-bct-cview][data-bct-cview-wide] .fan-container :has(collection-playlists-tab),
+html[data-bct-cview][data-bct-cview-wide] .fan-container collection-playlists-tab {
   width: auto !important;
   max-width: none !important;
 }
-html[data-bct-cview] .fan-container collection-playlists-tab { display: block; }
+html[data-bct-cview][data-bct-cview-wide] .fan-container collection-playlists-tab { display: block; }
 
 /* Prices on the wishlist tab (wishlist-prices.js), worded and coloured as in the new releases tab. */
 html:not([data-bct-cview]) .bct-wl-price { display: none; }
@@ -366,11 +367,11 @@ html:not([data-bct-cview]) .bct-wl-price { display: none; }
 
 /* The "following" tab's sub-tabs (artists & labels, fans, genres): Bandcamp centres them in a
    fixed-width box; on the left instead, lined up with the tabs above. */
-html[data-bct-cview] .fan-container .follow-grid .following-tabs-wrapper {
+html[data-bct-cview][data-bct-cview-wide] .fan-container .follow-grid .following-tabs-wrapper {
   width: auto !important;
   margin: 0 !important;
 }
-html[data-bct-cview] .fan-container .follow-grid .following-tabs-wrapper .tabs {
+html[data-bct-cview][data-bct-cview-wide] .fan-container .follow-grid .following-tabs-wrapper .tabs {
   width: auto !important;
   margin-left: 0 !important;
   margin-right: 0 !important;

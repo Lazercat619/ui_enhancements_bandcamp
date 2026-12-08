@@ -13,6 +13,7 @@
       fullWidth: true,
       hideCollectedBy: false,
       hideFavoriteTrack: false,
+      hideItemMenus: false, // "download" and "hide album" under your collection's items
     },
     // "Custom user profile layout" in the hub: every change to profile pages (the toolkit view,
     // and the new releases tab below, whose switch follows this one). Its id is still

@@ -472,6 +472,9 @@
   }
 
   function layoutAttributes() {
+    // "Use the full window width" (the collection layout's setting; full width when that
+    // layout is off): the profile page's full-width rules (collection-view.css).
+    root.toggleAttribute("data-bct-cview-wide", Boolean(state.settings.enabled && (state.layout.enabled ? state.layout.fullWidth : true)));
     const view = state.layout.enabled ? state.layout.view : "grid";
     const size = view === "list" ? state.layout.listSize : state.layout.enabled ? state.layout.gridSize : 180;
     ui.root.dataset.view = view;
@@ -1450,8 +1453,8 @@
   // Also: each card's title and track count / duration as wide as its picture. Bandcamp puts its
   // "…" menu beside them (a flex row), which narrows them; the menu is moved to the top right
   // corner of that text instead, on the date's line (which keeps clear of it).
-  const PLAYLISTS_WIDE = `.page-wrapper { max-width: none !important; }
-    .card-item .header { position: relative !important; }
+  const PLAYLISTS_FULL = ".page-wrapper { max-width: none !important; }"; // with full width only
+  const PLAYLISTS_WIDE = `.card-item .header { position: relative !important; }
     .card-item .header > a { flex: 1 1 100% !important; width: 100% !important; }
     .card-item .header > .header-action { position: absolute !important; top: 0; right: 0; z-index: 1; margin: 0 !important; }
     .card-item .header:has(> .header-action) .date { padding-right: 36px; }
@@ -1465,9 +1468,12 @@
       if (on && !style) {
         style = document.createElement("style");
         style.dataset.bctCview = "";
-        style.textContent = PLAYLISTS_WIDE;
         shadow.append(style);
       } else if (!on && style) style.remove();
+      if (on) {
+        const text = (root.hasAttribute("data-bct-cview-wide") ? PLAYLISTS_FULL : "") + PLAYLISTS_WIDE;
+        if (style.textContent !== text) style.textContent = text;
+      }
       loadAllPlaylists(host, shadow);
     }
   }
@@ -1507,7 +1513,7 @@
     if (widenQueued) return;
     widenQueued = true;
     requestAnimationFrame(() => { widenQueued = false; widenPlaylists(); });
-  }).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-bct-cview"] });
+  }).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-bct-cview", "data-bct-cview-wide"] });
 
   Toolkit.load().then((all) => { state.layout = all.collectionLayout; });
   Toolkit.watch((all) => {
@@ -1518,6 +1524,7 @@
     state.settings = settings;
     if (!settings.enabled) {
       root.removeAttribute("data-bct-cview");
+      root.removeAttribute("data-bct-cview-wide");
       root.removeAttribute("data-bct-cview-ready");
       return;
     }

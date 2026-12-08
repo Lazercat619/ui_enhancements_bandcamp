@@ -71,6 +71,32 @@ html[data-bct-collection="list"] .collection-grid .collection-item-art.empty {
 html[data-bct-collection="list"] .collection-grid .collection-item-art-container .banner-container {
   display: none;
 }
+/* Your items' "download" and "hide album" links (.bottom-owner-controls): in the text column
+   beside the cover, not over it. */
+html[data-bct-collection="list"] .collection-grid .bottom-owner-controls {
+  position: static !important;
+  margin-left: calc(var(--bct-collection-size) + 12px) !important;
+  left: auto !important;
+}
+
+/* ---- Bandcamp's play overlay on a cover ----
+   Bandcamp places it for its 210 px covers: a.item_link_play pulled 206 px up from under the
+   cover, its dark box and ▶ at fixed offsets. With other cover sizes (both views) it lands off
+   the cover, so it's laid over the cover, centred, the box no bigger than the cover allows. */
+html[data-bct-collection] .collection-grid .collection-item-art-container { position: relative; }
+html[data-bct-collection] .collection-grid .collection-item-art-container .item_link_play {
+  position: absolute !important;
+  inset: 0 !important;
+}
+html[data-bct-collection] .collection-grid .collection-item-art-container :is(.item_link_play_bkgd, .item_link_play_widget) {
+  top: 50% !important;
+  left: 50% !important;
+  transform: translate(-50%, -50%);
+}
+html[data-bct-collection] .collection-grid .collection-item-art-container .item_link_play_bkgd {
+  width: min(74px, 70%) !important;
+  height: min(54px, 50%) !important;
+}
 
 /* ---- Full window width ---- */
 
@@ -104,4 +130,19 @@ html[data-bct-collection][data-bct-collection-wide] .fan-container .follow-grid 
 html[data-bct-collection][data-bct-collection-no-collected-by] .collection-grid .collected-by,
 html[data-bct-collection][data-bct-collection-no-fav-track] .collection-grid [id^="favtrack-why-wrapper"] {
   display: none !important;
+}
+/* "download" and "hide album" / "hide track" under each item of your collection (Bandcamp's
+   fan/collection item template: span.redownload-item, span.hide-item, and a.hide-item with
+   its "Download…" link in the item's menu). */
+html[data-bct-collection][data-bct-collection-no-item-menus] .collection-grid :is(.redownload-item, .hide-item),
+html[data-bct-collection][data-bct-collection-no-item-menus] .collection-grid a[href]:has(+ a.hide-item) {
+  display: none !important;
+}
+/* ... and the room they took: their row (.bottom-owner-controls, when nothing else is in it but
+   the mobile-only edit button) and the 20 px Bandcamp keeps under each item's text for it. */
+html[data-bct-collection][data-bct-collection-no-item-menus] .collection-grid .bottom-owner-controls:not(:has(> :not(.redownload-item, .hide-item, .edit-item-mobile))) {
+  display: none !important;
+}
+html[data-bct-collection][data-bct-collection-no-item-menus] .collection-grid .collection-item-details-container {
+  padding-bottom: 4px !important;
 }
