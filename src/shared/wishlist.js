@@ -57,25 +57,9 @@
   }
 
   // A release on another artist's site, from an artist's or label's site: sent from a hidden
-  // bandcamp.com frame (the release's embedded player, made to be put in other sites), where the
-  // extension runs the request as the frame's own (background/releases.js, wishlistSet): the
-  // only way Bandcamp takes it. Through the label's own site it answered "ok" and didn't add it
-  // (2026-12-08, a Batov Records release by Jiri Jiri).
-  function hiddenFrame(key) {
-    const marker = `bct-wishlist-${Math.random().toString(36).slice(2)}`;
-    const frame = document.createElement("iframe");
-    frame.src = `https://bandcamp.com/EmbeddedPlayer/${key[0] === "a" ? "album" : "track"}=${key.slice(1)}/size=small/#${marker}`;
-    frame.setAttribute("aria-hidden", "true");
-    frame.tabIndex = -1;
-    frame.style.cssText = "position:absolute;width:1px;height:1px;left:-9999px;top:0;border:0;visibility:hidden";
-    const loaded = new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("bandcamp.com didn't load in time")), 20000);
-      frame.addEventListener("load", () => { clearTimeout(timer); resolve(); }, { once: true });
-    });
-    document.body.append(frame);
-    return { frame, marker, loaded };
-  }
-
+  // bandcamp.com frame (shared/bandcamp-frame.js), the only way Bandcamp takes it. Through the
+  // label's own site it answered "ok" and didn't add it (2026-12-08, a Batov Records release by
+  // Jiri Jiri).
   async function setElsewhere({ fanId, key, bandId, url, on }) {
     if (!bandId) {
       const release = await browser.runtime.sendMessage({ type: "release:bandId", url });
@@ -83,20 +67,15 @@
       bandId = release?.bandId ?? "";
     }
     if (!bandId) throw new Error("couldn't find the artist's ID");
-    const { frame, marker, loaded } = hiddenFrame(key);
-    let answer;
-    try {
-      await loaded;
-      answer = await browser.runtime.sendMessage({ type: "wishlist:set", fanId, key, bandId, on, frame: marker });
-    } finally {
-      frame.remove();
-    }
-    if (answer?.error && typeof answer.error === "string") throw new Error(answer.error);
+    const answer = await BandcampFrame.post({
+      key,
+      path: on ? "collect_item_cb" : "uncollect_item_cb",
+      fields: { fan_id: fanId, item_id: key.slice(1), item_type: key[0] === "a" ? "album" : "track", band_id: bandId },
+    });
     if (answer?.ok !== true) {
       console.warn("Wishlist: Bandcamp refused it, sent from a bandcamp.com frame:", answer);
-      // Bandcamp's reason: "exception: InsistError: Failed insist: must be logged-in" and the like.
-      const reason = answer?.error_message || String(answer?.exception ?? "").replace(/^.*Failed insist:\s*/, "") || answer?.error;
-      throw new Error(reason ? `Bandcamp answered “${reason}”` : "Bandcamp didn't accept it");
+      const why = BandcampFrame.reason(answer);
+      throw new Error(why ? `Bandcamp answered “${why}”` : "Bandcamp didn't accept it");
     }
     await confirm({ fanId, key, on, answer });
     return { bandId };

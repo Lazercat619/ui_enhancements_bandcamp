@@ -172,37 +172,37 @@
     return { bandId: id };
   }
 
-  // Adds a release to your wishlist or removes it through bandcamp.com, for a heart on an
-  // artist's or label's site next to a release from another artist's site. Bandcamp takes those
-  // only from a bandcamp.com page (2026-12-08): through the label's own site it answers ok but
-  // doesn't add; the release's own site refuses another site's page ("request must use the base
-  // domain"); bandcamp.com has no CORS for other pages and refuses the extension's own origin
-  // ("custom domain host does not match any existing bands"). So the page loads a bandcamp.com
-  // embedded player in a hidden frame (shared/wishlist.js), and this runs the request in that
-  // frame, as the page's own: `frame` is the marker in the frame's address.
-  // There's no crumb to start with: with a placeholder shaped like a crumb ("|endpoint|time|hash"),
+  // Runs a request in a hidden bandcamp.com frame of the sender's tab (shared/bandcamp-frame.js
+  // made it; `frame` is the marker in its address), as that page's own: for requests Bandcamp
+  // takes only from a bandcamp.com page. Only these paths, with plain values.
+  // There's no crumb to start with: with a placeholder shaped like a crumb ("|path|time|hash"),
   // the first answer is invalid_crumb with a fresh one, as for Dismiss on the new releases tab.
   // With none, or one not shaped like a crumb ("x"), Bandcamp just refuses ("old or no crumb").
-  async function wishlistSet({ fanId, key, bandId, on, frame }, sender) {
-    if (!/^[at]\d+$/.test(key ?? "") || !/^\d+$/.test(String(fanId)) || !/^\d+$/.test(String(bandId))) throw new Error("bad release");
-    if (!/^bct-wishlist-\w+$/.test(frame ?? "") || sender?.tab?.id == null) throw new Error("no frame to send it from");
-    const fields = { fan_id: String(fanId), item_id: key.slice(1), item_type: key[0] === "a" ? "album" : "track", band_id: String(bandId) };
+  const FRAME_PATHS = new Set(["collect_item_cb", "uncollect_item_cb", "api/collectionowner/1/edit_collection_item"]);
+  async function framePost({ frame, path, fields, json }, sender) {
+    if (!FRAME_PATHS.has(path)) throw new Error("not a request the extension sends");
+    if (!/^bct-frame-\w+$/.test(frame ?? "") || sender?.tab?.id == null) throw new Error("no frame to send it from");
+    const plain = Object.entries(fields ?? {}).every(([k, v]) => /^\w+$/.test(k) && ["string", "number"].includes(typeof v));
+    if (!plain) throw new Error("bad fields");
     const results = await browser.scripting.executeScript({
       target: { tabId: sender.tab.id, allFrames: true },
       world: "MAIN",
-      args: [frame, on ? "collect_item_cb" : "uncollect_item_cb", fields],
-      func: async (marker, endpoint, fields) => {
+      args: [frame, path, fields, Boolean(json)],
+      func: async (marker, path, fields, json) => {
         if (location.origin !== "https://bandcamp.com" || !location.hash.includes(marker)) return null;
-        const body = new URLSearchParams({ ...fields, crumb: `|${endpoint}|0|placeholder` });
+        let crumb = `|${path}|0|placeholder`;
         for (let attempt = 0; attempt < 3; attempt++) {
-          const response = await fetch(`/${endpoint}`, {
+          const response = await fetch(`/${path}`, {
             method: "POST",
             credentials: "include",
-            headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" },
-            body: body.toString(),
+            headers: {
+              "Content-Type": json ? "application/json" : "application/x-www-form-urlencoded; charset=UTF-8",
+              "X-Requested-With": "XMLHttpRequest",
+            },
+            body: json ? JSON.stringify({ ...fields, crumb }) : new URLSearchParams({ ...fields, crumb }).toString(),
           });
           const answer = await response.json().catch(() => ({ ok: false, error: `HTTP ${response.status}, not JSON` }));
-          if (answer.error === "invalid_crumb" && answer.crumb) { body.set("crumb", answer.crumb); continue; }
+          if (answer.error === "invalid_crumb" && answer.crumb) { crumb = answer.crumb; continue; }
           return answer;
         }
         return { ok: false, error_message: "Bandcamp kept asking for a fresh security token" };
@@ -210,6 +210,25 @@
     });
     const answer = results.map((r) => r.result).find((r) => r);
     return answer ?? { ok: false, error_message: "the hidden bandcamp.com frame wasn't found" };
+  }
+
+  // One item of your collection, found with Bandcamp's collection search by its title: { found,
+  // why, favTrack, custom } (why: your comment on it; favTrack: its favorite or featured track).
+  // For the album page's favorite track, whose save sends the comment too (and would otherwise
+  // clear it).
+  async function collectionItem({ fanId, key, title }) {
+    if (!/^\d+$/.test(String(fanId)) || !/^[at]\d+$/.test(key ?? "") || !title) throw new Error("bad item");
+    const response = await fetch(COLLECTION_API + "search_items", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fan_id: Number(fanId), search_key: String(title).slice(0, 100), search_type: "collection" }),
+    });
+    const data = await response.json();
+    if (data.error) throw new Error(data.error_message ?? "the collection search refused");
+    const item = (data.tralbums ?? []).find((t) => `${t.tralbum_type}${t.tralbum_id}` === key);
+    if (!item) return { found: false };
+    return { found: true, why: item.why ?? "", favTrack: item.featured_track ?? null, custom: Boolean(item.featured_track_is_custom) };
   }
 
   // After a wishlist heart is clicked on a page: keep the stored list in step.
@@ -231,7 +250,8 @@
       case "library:progress": return libraryProgress(message);
       case "library:save": return saveLibrary(message);
       case "library:wishlisted": return setWishlisted(message);
-      case "wishlist:set": return wishlistSet(message, sender);
+      case "frame:post": return framePost(message, sender);
+      case "collection:item": return collectionItem(message);
       case "release:bandId": return releaseBandId(message);
     }
   });

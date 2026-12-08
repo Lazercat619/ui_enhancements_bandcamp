@@ -12,6 +12,16 @@
 //   page's address comes from your collection's cache (collection-view.js: "collection:<fanId>"
 //   items' d, Bandcamp's redownload_urls), for the fan in "library" (background/releases.js);
 //   without it (collection never cached) there is no button.
+// - On a release you own, a favorite star after "♥ You own this" (under the cover, beside Share /
+//   Embed: span#purchased-msg, drawn by Bandcamp's script in li#collect-item, shown only when you
+//   own it): the same favorites as the discography table and the collection view
+//   (shared/marks.js, "f").
+// - On an album you own, under the total length, its favorite track with "set", as on your
+//   collection page: a list of the album's tracks, saved to your Bandcamp collection (Bandcamp's
+//   edit_collection_item, sent from a hidden bandcamp.com frame: shared/bandcamp-frame.js), and a
+//   box for your comment on the album ("why", Bandcamp's "Why do you love this album?"), saved
+//   with it. The comment is read fresh when "set" is clicked (background/releases.js,
+//   collectionItem), so the box starts with what Bandcamp has.
 // Each moved element goes back to its place when the setting is turned off.
 (() => {
   if (window !== window.top) return;
@@ -71,10 +81,174 @@
       const { seconds } = totalSeconds();
       if (!seconds) return;
       total = document.createElement("div");
-      total.className = "bct-album-total secondaryText";
+      total.className = "bct-album-total"; // the page's normal text colour, not Bandcamp's grey secondaryText
       total.textContent = `Total Duration: ${formatLength(seconds)}`;
     }
     if (table.nextElementSibling !== total) table.after(total);
+  }
+
+  // ---- Favorite track on albums you own ----
+
+  function tralbum() {
+    try {
+      return JSON.parse(document.querySelector("script[data-tralbum]")?.dataset.tralbum || "null");
+    } catch {
+      return null;
+    }
+  }
+
+  async function fanId() {
+    const { library } = await browser.storage.local.get("library");
+    if (library?.fanId) return library.fanId;
+    try {
+      return JSON.parse(document.getElementById("pagedata")?.dataset.blob || "{}").identities?.fan?.id ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  let favState = null; // { fan, key, why, favTrack, custom } once read; false: not shown here
+  let favLooking = false;
+
+  async function lookUpFavorite() {
+    if (favLooking || favState !== null) return;
+    favLooking = true;
+    try {
+      const data = tralbum();
+      const fan = await fanId();
+      if (!data?.id || data.item_type !== "album" || !fan) { favState = false; return; }
+      const key = `a${data.id}`;
+      const item = await browser.runtime.sendMessage({ type: "collection:item", fanId: fan, key, title: data.current?.title ?? "" });
+      if (item?.error || !item?.found) { favState = false; return; }
+      favState = { fan, key, why: item.why, favTrack: item.favTrack, custom: item.custom };
+      if (enabled) showFavTrack();
+    } catch {
+      favState = false;
+    } finally {
+      favLooking = false;
+    }
+  }
+
+  function albumTracks() {
+    return (tralbum()?.trackinfo ?? [])
+      .map((t) => ({ id: t.track_id ?? t.id, title: t.title ?? "", num: t.track_num }))
+      .filter((t) => t.id != null);
+  }
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  // The artist's colours (Bandcamp's #custom-design-rules-style data-design: body_color,
+  // text_color, link_color, secondary_text_color, as hex without "#"), for the editor's list,
+  // comment box and Save button.
+  function themeColors(box) {
+    let design = {};
+    try {
+      design = JSON.parse(document.getElementById("custom-design-rules-style")?.dataset.design || "{}");
+    } catch {}
+    const hex = (v) => (/^[0-9a-f]{6}$/i.test(v ?? "") ? `#${v}` : null);
+    const set = (name, value) => { if (value) box.style.setProperty(name, value); };
+    set("--bct-fav-bg", hex(design.body_color) ?? hex(design.bg_color));
+    set("--bct-fav-text", hex(design.text_color));
+    set("--bct-fav-link", hex(design.link_color));
+    set("--bct-fav-line", hex(design.secondary_text_color));
+  }
+
+  function showFavTrack() {
+    const owned = document.getElementById("purchased-msg");
+    if (!owned?.getClientRects().length) return;
+    if (favState === null) { lookUpFavorite(); return; }
+    if (!favState) return;
+    const after = document.querySelector(".bct-album-total") ?? document.getElementById("track_table");
+    if (!after) return;
+    let box = document.querySelector(".bct-album-favtrack");
+    if (!box) {
+      box = el("div", "bct-album-favtrack");
+      themeColors(box);
+      fillFavTrack(box);
+    }
+    if (after.nextElementSibling !== box) after.after(box);
+  }
+
+  // Shows the favorite track and "set"; with `editing`, the list of tracks and Save / Cancel.
+  function fillFavTrack(box, editing = false, status = "") {
+    const tracks = albumTracks();
+    const current = tracks.find((t) => String(t.id) === String(favState.favTrack));
+    box.replaceChildren();
+    // As Bandcamp's collection page: "favorite track" once you've picked one, else "featured track".
+    box.append(el("span", "bct-fav-label", favState.custom ? "Favorite track: " : "Featured track: "));
+    if (!editing) {
+      box.append(el("span", "bct-fav-title", current?.title ?? "—"), " ");
+      const set = el("button", "bct-fav-set", "set");
+      set.type = "button";
+      set.title = "Choose your favorite track of this album (saved to your Bandcamp collection)";
+      set.addEventListener("click", () => openEditor(box, set));
+      box.append(set);
+    } else {
+      const select = el("select", "bct-fav-select");
+      select.setAttribute("aria-label", "Favorite track");
+      for (const t of tracks) {
+        const option = el("option", null, `${t.num ? `${t.num}. ` : ""}${t.title}`);
+        option.value = String(t.id);
+        option.selected = String(t.id) === String(favState.favTrack);
+        select.append(option);
+      }
+      const why = el("textarea", "bct-fav-why");
+      why.rows = 4;
+      why.value = favState.why ?? "";
+      why.placeholder = "Why do you love this album?";
+      why.setAttribute("aria-label", "Why do you love this album? (your comment, shown on your collection)");
+      const save = el("button", "bct-fav-save", "Save");
+      save.type = "button";
+      const cancel = el("button", "bct-fav-set", "cancel");
+      cancel.type = "button";
+      cancel.addEventListener("click", () => fillFavTrack(box));
+      save.addEventListener("click", () => saveFavTrack(box, select.value, why.value, [select, why, save, cancel]));
+      const buttons = el("div", "bct-fav-buttons");
+      buttons.append(save, " ", cancel);
+      box.append(select, why, buttons);
+    }
+    if (status) box.append(el("span", "bct-fav-status", ` ${status}`));
+  }
+
+  // "set": the comment is read again first, so the box shows what Bandcamp has now.
+  async function openEditor(box, set) {
+    set.disabled = true;
+    try {
+      const item = await browser.runtime.sendMessage({ type: "collection:item", fanId: favState.fan, key: favState.key, title: tralbum()?.current?.title ?? "" });
+      if (item?.error || !item?.found) throw new Error("couldn't read the album in your collection");
+      favState = { ...favState, why: item.why ?? "", favTrack: item.favTrack, custom: item.custom };
+      fillFavTrack(box, true);
+      box.querySelector(".bct-fav-select")?.focus();
+    } catch (err) {
+      fillFavTrack(box, false, `Couldn't open: ${err.message}.`);
+    }
+  }
+
+  async function saveFavTrack(box, trackId, whyText, controls) {
+    for (const c of controls) c.disabled = true;
+    try {
+      const item = { why: whyText.trim() };
+      const answer = await BandcampFrame.post({
+        key: favState.key,
+        path: "api/collectionowner/1/edit_collection_item",
+        json: true,
+        fields: { fan_id: Number(favState.fan), item_id: Number(favState.key.slice(1)), item_type: "a", why: item.why ?? "", favtrack_item_id: Number(trackId) },
+      });
+      if (answer?.ok !== true) {
+        console.warn("Favorite track: Bandcamp refused it:", answer);
+        const why = BandcampFrame.reason(answer);
+        throw new Error(why ? `Bandcamp answered “${why}”` : "Bandcamp didn't accept it");
+      }
+      favState = { ...favState, why: item.why, favTrack: Number(trackId), custom: true };
+      fillFavTrack(box, false, "Saved.");
+    } catch (err) {
+      fillFavTrack(box, false, `Couldn't save: ${err.message}.`);
+    }
   }
 
   // ---- Download button on releases you own ----
@@ -124,6 +298,74 @@
     else (digital.querySelector(":scope > .ft") ?? digital.lastElementChild)?.before(row);
   }
 
+  // ---- Favorite star on releases you own ----
+
+  function releaseKey() {
+    try {
+      const data = JSON.parse(document.querySelector("script[data-tralbum]")?.dataset.tralbum || "null");
+      return data?.id ? `${data.item_type === "track" ? "t" : "a"}${data.id}` : null;
+    } catch {
+      return null;
+    }
+  }
+
+  let marks = {};
+  function paintStar(star, key) {
+    const on = Boolean(marks[key]?.f);
+    // Only real changes: the page is watched, and each change arranges it again.
+    if (star.textContent === (on ? "★" : "☆") && star.title) return;
+    star.textContent = on ? "★" : "☆";
+    star.classList.toggle("bct-on", on);
+    star.setAttribute("aria-pressed", String(on));
+    star.title = on ? "A favorite (click to unmark)" : "Mark as a favorite";
+  }
+
+  function showStar() {
+    const owned = document.getElementById("purchased-msg");
+    const key = releaseKey();
+    const star0 = document.querySelector(".bct-album-star");
+    // Bandcamp keeps the span on every page and shows it only on releases you own.
+    if (!owned || !key || !owned.getClientRects().length) {
+      star0?.remove();
+      return;
+    }
+    let star = document.querySelector(".bct-album-star");
+    if (!star) {
+      star = document.createElement("button");
+      star.type = "button";
+      star.className = "bct-album-star";
+      star.setAttribute("aria-label", "Favorite");
+      star.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        Marks.set(key, "f", !marks[key]?.f);
+      });
+    }
+    paintStar(star, key);
+    if (owned.nextElementSibling !== star) owned.after(star);
+    alignStar();
+  }
+
+  // The star's right edge on the cover's right edge (#tralbumArt): measured, since the row it's
+  // in isn't the cover's width; again when the window is resized. Only a real change is made.
+  function alignStar() {
+    const star = document.querySelector(".bct-album-star");
+    const art = document.querySelector("#tralbumArt img") ?? document.getElementById("tralbumArt");
+    if (!star || !art) return;
+    const now = parseFloat(star.style.marginLeft) || 0;
+    const want = Math.max(6, Math.round(now + art.getBoundingClientRect().right - star.getBoundingClientRect().right));
+    if (Math.abs(want - now) >= 1) star.style.marginLeft = `${want}px`;
+  }
+  window.addEventListener("resize", () => { if (enabled) alignStar(); });
+
+  Marks.load().then((m) => { marks = m; if (enabled) showStar(); });
+  Marks.watch((m) => {
+    marks = m;
+    const star = document.querySelector(".bct-album-star");
+    const key = releaseKey();
+    if (star && key) paintStar(star, key);
+  });
+
   function tagsUp() {
     const name = document.getElementById("name-section");
     // The one showing, should Bandcamp's script have made another (else the first).
@@ -156,7 +398,9 @@
   function arrange() {
     trackListUp();
     showTotal();
+    showFavTrack();
     showDownload();
+    showStar();
     tagsUp();
   }
 
@@ -168,6 +412,8 @@
       document.documentElement.toggleAttribute("data-bct-album-tags-up", false);
       document.querySelector(".bct-album-total")?.remove();
       document.querySelector(".bct-album-download")?.remove();
+      document.querySelector(".bct-album-star")?.remove();
+      document.querySelector(".bct-album-favtrack")?.remove();
       putBack();
       return;
     }

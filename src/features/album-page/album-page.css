@@ -33,6 +33,39 @@ html[data-bct-album] #customHeaderWrapper {
   margin: 8px 0 18px;
   font-size: 14px;
 }
+/* Its favorite track, right under the total length (album-page.js). */
+.bct-album-total:has(+ .bct-album-favtrack) { margin-bottom: 4px; }
+.bct-album-favtrack { margin: 0 0 18px; font-size: 14px; }
+.bct-album-favtrack .bct-fav-label { font-weight: bold; }
+.bct-album-favtrack .bct-fav-set {
+  border: 0; background: none; padding: 0; margin-left: 4px;
+  font: inherit; color: inherit; text-decoration: underline; cursor: pointer; opacity: 0.75;
+}
+.bct-album-favtrack .bct-fav-set:hover { opacity: 1; }
+/* The list, the comment box and Save in the artist's colours (album-page.js sets the
+   variables from the page's design; without them, the page's own text colour). */
+.bct-album-favtrack :is(.bct-fav-select, .bct-fav-why, .bct-fav-save) {
+  font: inherit;
+  color: var(--bct-fav-text, inherit);
+  background: var(--bct-fav-bg, transparent);
+  border: 1px solid var(--bct-fav-line, currentColor);
+  border-radius: 3px;
+}
+.bct-album-favtrack .bct-fav-select { max-width: 100%; padding: 2px 4px; }
+.bct-album-favtrack .bct-fav-select option { color: var(--bct-fav-text, inherit); background: var(--bct-fav-bg, Canvas); }
+.bct-album-favtrack .bct-fav-why {
+  display: block; box-sizing: border-box; width: 100%; margin: 6px 0; padding: 4px 6px;
+  resize: vertical;
+}
+.bct-album-favtrack .bct-fav-why::placeholder { color: var(--bct-fav-line, currentColor); opacity: 0.6; }
+.bct-album-favtrack .bct-fav-buttons { margin-top: 2px; }
+.bct-album-favtrack .bct-fav-save {
+  cursor: pointer; padding: 3px 12px; font-weight: bold;
+  color: var(--bct-fav-link, inherit); border-color: var(--bct-fav-link, currentColor);
+}
+.bct-album-favtrack .bct-fav-save:hover:not(:disabled) { color: var(--bct-fav-bg, Canvas); background: var(--bct-fav-link, CanvasText); }
+.bct-album-favtrack :is(.bct-fav-select, .bct-fav-why, .bct-fav-save):disabled { opacity: 0.6; cursor: default; }
+.bct-album-favtrack .bct-fav-status { opacity: 0.8; }
 
 /* "Download album" on a release you own, in the digital item (album-page.js): Bandcamp's own
    button look (.buy-link), with a little room around it. */
@@ -40,3 +73,19 @@ html[data-bct-album] #customHeaderWrapper {
   margin: 8px 0 4px !important;
 }
 .bct-album-download a { cursor: pointer; }
+
+/* The favorite star after "You own this" (album-page.js), as in the discography table. */
+.bct-album-star {
+  border: 0;
+  background: none;
+  padding: 0;
+  margin-left: 6px; /* album-page.js sets it so the star ends at the cover's right edge */
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+  vertical-align: middle;
+  color: #999;
+  text-decoration: none !important;
+}
+.bct-album-star:is(:hover, :focus, :active) { text-decoration: none !important; }
+.bct-album-star.bct-on { color: #e0a800; }

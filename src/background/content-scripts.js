@@ -30,13 +30,13 @@
     },
     newReleasesTab: {
       sites: [BANDCAMP],
-      lib: ["shared/release-format.js", "shared/wishlist.js", "features/new-releases/new-releases-data.js"],
+      lib: ["shared/release-format.js", "shared/bandcamp-frame.js", "shared/wishlist.js", "features/new-releases/new-releases-data.js"],
       js: ["features/new-releases/new-releases.js", "features/new-releases/favorite-artists.js", "features/new-releases/following-search.js", "features/new-releases/following-genres.js"],
       css: ["features/new-releases/new-releases.css"],
     },
     discographyTable: {
       sites: [ARTISTS],
-      lib: ["shared/marks.js", "shared/wishlist.js", "shared/release-format.js"],
+      lib: ["shared/marks.js", "shared/bandcamp-frame.js", "shared/wishlist.js", "shared/release-format.js"],
       js: ["features/discography-table/discography-table.js"],
       css: ["features/discography-table/discography-table.css"],
     },
@@ -45,7 +45,7 @@
     // elsewhere they do nothing).
     darkMode: { sites: [BANDCAMP, ARTISTS], js: ["features/dark-mode/dark-mode.js"], css: ["features/dark-mode/dark-mode.css"] },
     // "Custom album page layout": the supporter cards and the album page's own changes.
-    supporterCards: { sites: [ARTISTS], js: ["features/supporter-cards/supporter-cards.js", "features/album-page/album-page.js"], css: ["features/supporter-cards/supporter-cards.css", "features/album-page/album-page.css"] },
+    supporterCards: { sites: [ARTISTS], lib: ["shared/marks.js", "shared/bandcamp-frame.js"], js: ["features/supporter-cards/supporter-cards.js", "features/album-page/album-page.js"], css: ["features/supporter-cards/supporter-cards.css", "features/album-page/album-page.css"] },
     player: { sites: [BANDCAMP, ARTISTS], lib: ["shared/player-data.js"], js: ["features/player-bar/player-bar.js"], css: ["features/player-bar/player-bar.css"] },
   };
   const PREFIX = "bct-";
