@@ -22,6 +22,7 @@ Phone testing (Firefox for Android) waits until everything is tested on desktop.
 | Collection custom order: Arrange (⤒ # ⤓, selection, drag), new purchases on top, export/import, reset | `src/features/collection-view` | unit (3: merge, moves, file); live logged in on your collection: each move, selection, position prompt, dragging with a simulated mouse (drop before/after, a selection of two, wheel and Page Down while dragging, Esc cancels), export file, import, reload, Refresh now keeps it, reset | — (a real mouse drag with Page Down checked by the user, 2026-12-07) |
 | Collection folders: hub switch, folder bar, new/rename/delete, Move to folder (item, selection), drag onto a folder, folder marks, export/import | `src/features/collection-view` | unit (2); live logged in on your collection: each of those, sticky bar below Bandcamp's tabs while scrolled, reload keeps folders and the chosen folder, switching off | — (a real mouse drag onto a folder checked by the user, 2026-12-07) |
 | Collection favorites: star per item, Favorite/Unfavorite for a selection, Favorites filter, shared with the discography table, export/import | `src/features/collection-view`, `src/shared/marks.js` | unit (1); live logged in: star on hover and click (page stays), selection, filter, with a folder, quick unstarring of several, export/import, the same star on the artist's table | |
+| Collection bulk download: Download mode, format, select shown / not downloaded yet, queue one at a time, progress, results, cancel, downloaded marks | `src/features/collection-view`, `src/background/downloads.js` | unit (answer parsing, file names); live logged in: 2 tracks and 1 album downloaded and named, cancel, marks | a slow-to-prepare item; Firefox for Android (`downloads` API is partial). Checked by the user on desktop, 2026-12-07 |
 | Music feed layout: track list beside the cover, supported by under it, description | `src/features/feed-layout` | live logged in: desktop, 420 px, off | no unit tests; a real Android phone |
 | Chrome groundwork (`shared/platform.js`) | `src/shared` | unit, smoke, live in Firefox | Chrome itself (comes with the port) |
 
@@ -29,7 +30,6 @@ Phone testing (Firefox for Android) waits until everything is tested on desktop.
 
 | Feature | Plan | Checked against Bandcamp so far | Still to check |
 | --- | --- | --- | --- |
-| Bulk download of owned items: format, checkboxes, queue, progress, cancel | `plan-collection-cache.md` | probe logged in: download page, formats, preparing a file | Firefox for Android's `downloads` API (partial) |
 | Wishlist cache | `plan-collection-cache.md` | — (same request as the collection) | |
 | Persistent player with a slim bar (desktop) | `plan-player.md` | live: Firefox audio host (pinned Player tab); probe: stream links of an owned album | media keys from the Player tab; real Bandcamp audio in a visible window |
 | Discography table: prices not seen yet | `plan-discography-details.md` | free, name your price, "or more", preorder | **fixed price**, **not for sale**, **a sale (discount)** |

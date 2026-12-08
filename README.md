@@ -35,6 +35,12 @@ small fixes to Bandcamp's own behavior are on.
   item; **★ Favorite / ☆ Unfavorite** do it for a selection; the **★ Favorites** checkbox
   shows only favorites and combines with folders, search and the other filters. The same
   stars as in the artist discography table; in the export file too.
+  **Bulk download:** **Bulk Download** turns on download mode: choose a format, tick items (or
+  **Select all**, meaning everything shown, / **Select not downloaded yet**), then **Download selected**. One item at a
+  time: Bandcamp prepares the file, then it's saved as `Bandcamp/Artist - Title.zip` (albums)
+  or `.mp3`/`.flac`/`.m4a`… (tracks) in your download folder, with progress, a list of what
+  finished, was skipped or failed, and **Cancel**. Downloaded items get a "downloaded" mark.
+  Needs the `downloads` permission.
 - **Music feed layout** (`bandcamp.com/<fan>/feed`): each album's track list to the right of
   its cover, "supported by" under it, then the album's description. Track lists come from
   Bandcamp's album-details request (about 10 KB each), loaded as you scroll and kept 30 days.

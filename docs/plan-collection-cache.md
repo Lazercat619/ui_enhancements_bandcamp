@@ -286,6 +286,20 @@ git-ignored `.env`), reading pages only; nothing was downloaded:
   the next run can pick up with "Select not downloaded yet".
 - Desktop first. Firefox for Android's support for the `downloads` API is partial: check it
   before offering download mode there.
+- **Built 2026-12-07** (`collection-view/bulk-download.js`, `background/downloads.js`):
+  - The cache (version 2) keeps each item's download page from `redownload_urls`: 4,637 of
+    4,639 items had one, all 3,597 hidden items included.
+  - The preparing answer is **not plain JSON**: `if ( window.Downloads ) {
+    Downloads.statResult ( {…} ) };` (text/javascript); the JSON inside is parsed.
+  - The page drives the queue (pageFetch, with the login), the background only calls
+    `downloads.download/search/cancel` (short calls). Firefox names Bandcamp's links as a bare
+    number, so the name is set: `Bandcamp/<artist> - <title>.zip` for albums, the format's
+    extension for tracks (a track comes as the bare file: AAC gave an M4A). Artist and title
+    from the collection, not the download page (which can name the label).
+  - Live: two tracks (AAC, 4.7 and 7.5 MB) and an album (54 MB zip) in 6 and 13 s; cancel
+    during preparing; marks and "Select not downloaded yet". Test files deleted.
+  - Not done yet: a setting for the subfolder; a per-item timeout message beyond the 240 s
+    preparing limit was not seen (all prepared in seconds).
 
 ### Syncing the order between devices
 

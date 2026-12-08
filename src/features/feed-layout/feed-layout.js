@@ -131,6 +131,8 @@
     const key = li.dataset.storyTralbumKey;
     if (!wrapper || !/^[at]\d+$/.test(key ?? "")) return;
     seen.add(li);
+    // Blocks left by an earlier version of the extension (after an update): replace them.
+    for (const old of wrapper.querySelectorAll(".bct-feed-tracks, .bct-feed-about-slot")) old.remove();
     const box = el("div", "bct-feed-tracks");
     box.append(el("div", "bct-feed-loading", "Loading tracks…"));
     wrapper.querySelector(".tralbum-wrapper-col1")?.after(box);

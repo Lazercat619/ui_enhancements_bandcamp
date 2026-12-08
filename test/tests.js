@@ -135,6 +135,17 @@ await test("favorites: travel in the export file; none in older files", () => {
   eq(O.parseFile(O.exportFile({ fanId: 7, keys: ["a1"] })).favorites, null);
 });
 
+await test("bulk download: Bandcamp's preparing answer, script-wrapped or plain", () => {
+  const P = BulkDownload.parseAnswer;
+  eq([
+    P('if ( window.Downloads ) { Downloads.statResult ( {"result":"ok","download_url":"x"} ) };'),
+    P('{"result":"err","errortype":"ExpirationError"}'),
+    P("<html>nope</html>"),
+  ], [{ result: "ok", download_url: "x" }, { result: "err", errortype: "ExpirationError" }, null]);
+  eq([BulkDownload.fileName({ type: "album", artist: "A", title: "B" }, "flac"), BulkDownload.fileName({ type: "track", artist: "A", title: "B" }, "aac-hi")],
+     ["A - B.zip", "A - B.m4a"]);
+});
+
 // --- Collection search trimming (src/features/collection-search/search-trim-main.js) --------
 // A stand-in for jQuery's Deferred: resolves with several values, like Bandcamp's search.
 function fakeDeferred() {

@@ -262,3 +262,47 @@ html.bct-cv-dragging-now, html.bct-cv-dragging-now * { cursor: grabbing !importa
 .bct-cv-favfilter { cursor: pointer; white-space: nowrap; }
 /* List view: smaller star on the small cover. */
 .bct-cv[data-view="list"] .bct-cv-star { width: 22px; height: 22px; font-size: 14px; line-height: 22px; right: 2px; bottom: 2px; }
+
+/* Download mode: the selection checkbox only, a bar with format, selections and progress. */
+.bct-cv-dlbar { display: none; }
+.bct-cv-downloading .bct-cv-dlbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  background: #eef7fa;
+  border-radius: 4px;
+}
+.bct-cv-download[aria-pressed="true"] { background: #1da0c3; border-color: #1da0c3; color: #fff; }
+.bct-cv-primary { background: #1da0c3; border-color: #1da0c3; color: #fff; }
+.bct-cv-primary:disabled { opacity: 0.5; cursor: default; }
+.bct-cv-downloading .bct-cv-item { position: relative; }
+.bct-cv-downloading .bct-cv-tools {
+  display: flex;
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  padding: 2px 4px;
+  background: rgba(255, 255, 255, 0.92);
+  border-radius: 4px;
+}
+.bct-cv-downloading .bct-cv-move { display: none; }
+.bct-cv-downloading .bct-cv-pick:disabled { cursor: not-allowed; }
+.bct-cv-downloading .bct-cv-item:has(.bct-cv-pick:disabled) .bct-cv-cover { opacity: 0.45; }
+.bct-cv-downloading .bct-cv-item:has(.bct-cv-pick:checked) .bct-cv-cover { outline: 3px solid #1da0c3; outline-offset: -3px; }
+.bct-cv-dlrun { display: flex; align-items: center; gap: 10px; flex-basis: 100%; }
+.bct-cv-dlrun[hidden] { display: none; }
+.bct-cv-dlrun progress { width: 200px; }
+.bct-cv-dlline { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bct-cv-dlresults { flex-basis: 100%; margin: 0; padding: 0; list-style: none; max-height: 160px; overflow-y: auto; }
+.bct-cv-dlresults:empty { display: none; }
+.bct-cv-dlresults li { padding: 1px 0; }
+.bct-cv-dlresults a { color: inherit; font-weight: bold; }
+.bct-cv-dl-ok { color: #2a7a2a; }
+.bct-cv-dl-fail { color: #b3261e; }
+.bct-cv-dl-skip { color: #777; }
+.bct-cv-dlmark { background: #e8f5e8; color: #2a7a2a; }
+.bct-cv-dlmark[hidden] { display: none; }
+.bct-cv-dlbar .bct-cv-button[hidden] { display: none; }

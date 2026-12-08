@@ -20,6 +20,11 @@
 // art: art id, b: bought (ms), h: true if hidden, s: sale item key }.
 // Fetched with the page's own login, in batches of 500, paging from each item's token
 // (Bandcamp's last_token overlaps on collection_items; see the plan's API notes).
+// Cache version 2 adds d: the item's download page (redownload_urls), for bulk download.
+//
+// Bulk download (bulk-download.js, background/downloads.js): a Download mode to pick items and
+// a format, then one item at a time: Bandcamp prepares the file, the browser saves it.
+// Downloaded items are remembered in storage.local "downloaded:<fanId>" = { key: { f, at } }.
 (() => {
   const root = document.documentElement;
   const STATE_KEY = "collectionViewState"; // remembered sort and filters
@@ -42,7 +47,10 @@
 
   // ---- Fetching ------------------------------------------------------------------------------
 
-  function toItem(raw) {
+  const CACHE_VERSION = 2;
+
+  function toItem(raw, downloadPages) {
+    const sale = raw.sale_item_type && raw.sale_item_id ? `${raw.sale_item_type}${raw.sale_item_id}` : null;
     return {
       k: `${raw.tralbum_type}${raw.tralbum_id}`,
       type: raw.tralbum_type === "t" ? "t" : "a",
@@ -52,7 +60,8 @@
       art: raw.item_art_id ?? null,
       b: raw.purchased ? Date.parse(raw.purchased) : null,
       h: Boolean(raw.hidden),
-      s: raw.sale_item_type && raw.sale_item_id ? `${raw.sale_item_type}${raw.sale_item_id}` : null,
+      s: sale,
+      d: (sale && downloadPages?.[sale]) || null,
     };
   }
 
@@ -69,7 +78,7 @@
       const data = await response.json();
       if (data.error) throw new Error(data.error_message || `${kind} refused`);
       const batch = data.items ?? [];
-      items.push(...batch.map(toItem));
+      items.push(...batch.map((raw) => toItem(raw, data.redownload_urls)));
       onBatch(batch.length);
       const next = batch.at(-1)?.token;
       if (!data.more_available || !batch.length || !next) return items;
@@ -89,6 +98,9 @@
     fetching: false,
     filters: { text: "", sort: "custom", albums: true, tracks: true, hidden: "all", folder: "all", favorites: false },
     marks: {}, // shared marks: { key: { l, f } }
+    downloading: false, // Download mode is on
+    downloaded: {}, // { key: { f: format, at: ms } }
+    format: "mp3-320",
     folders: { list: [], of: {} },
     savedOrder: null, // keys as saved, or null: never arranged
     order: [], // the order shown: CollectionOrder.merge(savedOrder, cache)
@@ -127,6 +139,7 @@
     if (item.h) text.append(el("span", "bct-cv-mark", "hidden"));
     if (item.type === "t") text.append(el("span", "bct-cv-mark", "track"));
     text.append(el("span", "bct-cv-mark bct-cv-foldermark"));
+    text.append(el("span", "bct-cv-mark bct-cv-dlmark", "downloaded"));
     link.append(cover, text);
     li.append(link);
     li.dataset.key = item.k;
@@ -194,7 +207,14 @@
 
   // Selection tick, star and folder mark of a drawn item.
   function updateItem(e) {
-    e.li.querySelector(".bct-cv-pick").checked = state.selected.has(e.item.k);
+    const pick = e.li.querySelector(".bct-cv-pick");
+    pick.checked = state.selected.has(e.item.k);
+    pick.disabled = state.downloading && !e.item.d;
+    pick.title = pick.disabled ? "No download for this item" : "";
+    const done = state.downloaded[e.item.k];
+    const dl = e.li.querySelector(".bct-cv-dlmark");
+    dl.hidden = !done;
+    if (done) dl.title = `Downloaded as ${BulkDownload.label(done.f)} on ${new Date(done.at).toLocaleDateString()}`;
     const on = isFavorite(e.item.k);
     const star = e.li.querySelector(".bct-cv-star");
     star.textContent = on ? "★" : "☆";
@@ -283,7 +303,7 @@
 
   function saveFilters() {
     const { sort, albums, tracks, hidden, folder, favorites } = state.filters;
-    browser.storage.local.set({ [STATE_KEY]: { sort, albums, tracks, hidden, folder, favorites } });
+    browser.storage.local.set({ [STATE_KEY]: { sort, albums, tracks, hidden, folder, favorites, format: state.format } });
   }
 
   function buildUi(container) {
@@ -376,7 +396,49 @@
 
     const count = el("span", "bct-cv-count");
     count.setAttribute("aria-live", "polite");
-    controls.append(search, sortLabel, kinds, hiddenFilter, favWrap, arrange, count);
+    const download = el("button", "bct-cv-button bct-cv-download", "Bulk Download");
+    download.type = "button";
+    download.setAttribute("aria-pressed", "false");
+    download.addEventListener("click", () => setDownloading(!state.downloading));
+
+    controls.append(search, sortLabel, kinds, hiddenFilter, favWrap, arrange, download, count);
+
+    // Shown in Download mode: format, quick selections, start, progress and results.
+    const dlBar = el("div", "bct-cv-dlbar");
+    const formatLabel = el("label", null, "Format ");
+    const format = el("select");
+    format.name = "format";
+    for (const [value, text] of BulkDownload.FORMATS) {
+      const o = el("option", null, text);
+      o.value = value;
+      format.append(o);
+    }
+    format.value = state.format;
+    format.addEventListener("change", () => { state.format = format.value; saveFilters(); });
+    formatLabel.append(format);
+    const dlPicks = el("span", "bct-cv-selmoves");
+    for (const [action, text] of [["shown", "Select all"], ["new", "Select not downloaded yet"], ["none", "Select none"]]) {
+      const button = el("button", "bct-cv-button", text);
+      button.type = "button";
+      button.dataset.pick = action;
+      button.title = action === "shown" ? "Everything shown: the current folder, search and filters" : "";
+      button.addEventListener("click", () => selectForDownload(action));
+      dlPicks.append(button);
+    }
+    const dlStart = el("button", "bct-cv-button bct-cv-primary", "Download selected (0)");
+    dlStart.type = "button";
+    dlStart.addEventListener("click", runDownloads);
+    const dlRun = el("div", "bct-cv-dlrun");
+    dlRun.hidden = true;
+    const dlProgress = el("progress");
+    const dlLine = el("span", "bct-cv-dlline");
+    dlLine.setAttribute("aria-live", "polite");
+    const dlCancel = el("button", "bct-cv-button", "Cancel");
+    dlCancel.type = "button";
+    dlCancel.addEventListener("click", () => job?.stop());
+    dlRun.append(dlProgress, dlLine, dlCancel);
+    const dlResults = el("ul", "bct-cv-dlresults");
+    dlBar.append(formatLabel, dlPicks, dlStart, el("span", "bct-cv-muted", "One at a time, into a Bandcamp folder in your browser's download folder."), dlRun, dlResults);
 
     // Shown while arranging: what's selected, moves for the selection, file export and import.
     const arrangeBar = el("div", "bct-cv-arrangebar");
@@ -438,9 +500,15 @@
     folderBar.setAttribute("aria-label", "Folders");
     folderBar.addEventListener("click", onFolderBarClick);
 
-    box.append(bar, controls, folderBar, arrangeBar, message, empty, grid, more);
+    box.append(bar, controls, folderBar, arrangeBar, dlBar, message, empty, grid, more);
+    // A view left by an earlier version of the extension (after an update or a reload during
+    // development, Firefox runs the new version in tabs already open): replace it.
+    for (const old of document.querySelectorAll(".bct-cv, .bct-cv-foldermenu, .bct-cv-ghost")) old.remove();
     container.prepend(box);
-    ui = { root: box, status, progress, refresh, count, message, empty, grid, hiddenFilter, arrange, sort, selection, selectionMoves, folderBar, favCount };
+    ui = {
+      root: box, status, progress, refresh, count, message, empty, grid, hiddenFilter, arrange, sort, selection, selectionMoves, folderBar, favCount,
+      download, dlStart, dlRun, dlProgress, dlLine, dlResults, format, dlNone: dlPicks.querySelector('[data-pick="none"]'),
+    };
   }
 
   function showMessage(text) {
@@ -453,6 +521,7 @@
   const orderKey = () => `order:${state.fanId}`;
 
   function setArranging(on) {
+    if (on && state.downloading) setDownloading(false);
     state.arranging = on;
     ui.root.classList.toggle("bct-cv-arranging", on);
     ui.arrange.setAttribute("aria-pressed", String(on));
@@ -468,6 +537,9 @@
   function showSelection() {
     if (!ui) return;
     const n = state.selected.size;
+    ui.dlStart.textContent = `Download selected (${n.toLocaleString()})`;
+    ui.dlStart.disabled = !n || Boolean(job);
+    ui.dlNone.hidden = !n;
     ui.selection.textContent = n ? `${n.toLocaleString()} selected` : "";
     ui.selectionMoves.hidden = !n;
   }
@@ -528,13 +600,14 @@
       return;
     }
     // While arranging, a click on an item selects it instead of opening it (not after a drag).
-    if (state.arranging && event.target.closest("a")) {
+    if ((state.arranging || state.downloading) && event.target.closest("a")) {
       if (Date.now() - dragEndedAt < 300) {
         event.preventDefault();
         return;
       }
       event.preventDefault();
       const box = event.target.closest("li").querySelector(".bct-cv-pick");
+      if (box.disabled) return;
       box.checked = !box.checked;
       box.dispatchEvent(new Event("change", { bubbles: true }));
     }
@@ -684,6 +757,125 @@
     for (const f of ui.folderBar.querySelectorAll(".bct-cv-folder-drop")) f.classList.remove("bct-cv-folder-drop");
     dragEndedAt = Date.now();
     drag = null;
+  }
+
+  // ---- Bulk download -------------------------------------------------------------------------------
+
+  const downloadedKey = () => `downloaded:${state.fanId}`;
+  // A message to the background page; its failures come back as { error }.
+  const send = (message) => browser.runtime.sendMessage(message).then((answer) => {
+    if (answer?.error) throw new BulkDownload.DownloadError(answer.error);
+    return answer;
+  });
+  let job = null; // the running queue: { stop() }
+
+  function setDownloading(on) {
+    if (job && !on) return; // finish or cancel first
+    if (on && state.arranging) setArranging(false);
+    state.downloading = on;
+    ui.root.classList.toggle("bct-cv-downloading", on);
+    ui.download.setAttribute("aria-pressed", String(on));
+    ui.download.textContent = on ? "Done downloading" : "Bulk Download";
+    if (!on) clearSelection();
+    applyView({ keep: true });
+  }
+
+  function selectForDownload(action) {
+    if (action === "none") {
+      clearSelection();
+      return;
+    }
+    for (const e of matched) {
+      if (!e.item.d) continue;
+      if (action === "new" && state.downloaded[e.item.k]) continue;
+      state.selected.add(e.item.k);
+    }
+    applyView({ keep: true });
+  }
+
+  const mb = (bytes) => `${Math.round(bytes / 1048576).toLocaleString()} MB`;
+
+  function addResult(item, kind, text) {
+    const li = el("li", `bct-cv-dl-${kind}`);
+    const link = el("a", null, item.t);
+    link.href = item.u;
+    li.append(kind === "ok" ? "✓ " : kind === "skip" ? "– " : "✗ ", link, ` · ${item.a}${text ? ` · ${text}` : ""}`);
+    ui.dlResults.append(li);
+  }
+
+  // Leaving the page stops the queue; the browser finishes the file it's saving.
+  const warnLeaving = (event) => { event.preventDefault(); event.returnValue = ""; };
+
+  async function runDownloads() {
+    if (job) return;
+    const byKey = new Map(state.cache.items.map((i) => [i.k, i]));
+    const queue = state.order.filter((key) => state.selected.has(key) && byKey.get(key)?.d).map((key) => byKey.get(key));
+    if (!queue.length) return;
+    const format = state.format;
+    const delay = (await Toolkit.load()).discographyTable?.delay ?? 1000;
+    const abort = new AbortController();
+    let downloadId = null;
+    job = {
+      stop() {
+        abort.abort();
+        if (downloadId != null) browser.runtime.sendMessage({ type: "download:cancel", id: downloadId }).catch(() => {});
+      },
+    };
+    const counts = { ok: 0, skip: 0, fail: 0 };
+    ui.dlResults.replaceChildren();
+    ui.dlRun.hidden = false;
+    ui.dlProgress.max = queue.length;
+    ui.dlProgress.value = 0;
+    showSelection();
+    showMessage("");
+    addEventListener("beforeunload", warnLeaving);
+    const line = (i, item, step) => { ui.dlLine.textContent = `${(i + 1).toLocaleString()} of ${queue.length.toLocaleString()} · ${item.t} — ${step}`; };
+    try {
+      for (const [i, item] of queue.entries()) {
+        if (abort.signal.aborted) break;
+        line(i, item, "preparing…");
+        try {
+          const link = await BulkDownload.formatLink(item.d, format, abort.signal);
+          line(i, item, `preparing ${link.size}…`);
+          const fileUrl = await BulkDownload.prepare(link.url, abort.signal);
+          if (abort.signal.aborted) break;
+          ({ id: downloadId } = await send({ type: "download:start", url: fileUrl, filename: BulkDownload.fileName({ type: link.type, artist: item.a, title: item.t }, format) }));
+          let s;
+          for (;;) {
+            await sleep(1000);
+            s = await send({ type: "download:state", id: downloadId });
+            if (s.state !== "in_progress") break;
+            const pct = s.total ? ` ${Math.floor((s.received / s.total) * 100)} %` : "";
+            line(i, item, `downloading${pct} (${mb(s.received)}${s.total ? ` of ${mb(s.total)}` : ""})`);
+          }
+          downloadId = null;
+          if (s.state !== "complete") throw new BulkDownload.DownloadError(abort.signal.aborted ? "cancelled" : `download ${s.error || s.state}`);
+          state.downloaded[item.k] = { f: format, at: Date.now() };
+          await browser.storage.local.set({ [downloadedKey()]: state.downloaded });
+          counts.ok++;
+          addResult(item, "ok", s.filename);
+        } catch (err) {
+          if (abort.signal.aborted) break;
+          const skip = err instanceof BulkDownload.DownloadError && err.skip;
+          counts[skip ? "skip" : "fail"]++;
+          addResult(item, skip ? "skip" : "fail", err.message);
+        }
+        ui.dlProgress.value = i + 1;
+        applyView({ keep: true });
+        if (i < queue.length - 1) await sleep(delay);
+      }
+    } finally {
+      const stopped = abort.signal.aborted;
+      job = null;
+      removeEventListener("beforeunload", warnLeaving);
+      ui.dlRun.hidden = true;
+      const parts = [`${counts.ok.toLocaleString()} downloaded`];
+      if (counts.skip) parts.push(`${counts.skip.toLocaleString()} skipped`);
+      if (counts.fail) parts.push(`${counts.fail.toLocaleString()} failed`);
+      showMessage(`${stopped ? "Cancelled" : "Done"}: ${parts.join(", ")}.`);
+      showSelection();
+      applyView({ keep: true });
+    }
   }
 
   // ---- Folders ------------------------------------------------------------------------------------
@@ -931,7 +1123,7 @@
   // purchase, an item hidden or removed), or when asked to. The old cache shows meanwhile.
   async function refreshCache(force) {
     if (state.fetching) return;
-    const same = state.cache && JSON.stringify(state.cache.pageCounts) === JSON.stringify(state.pageCounts);
+    const same = state.cache?.v === CACHE_VERSION && JSON.stringify(state.cache.pageCounts) === JSON.stringify(state.pageCounts);
     if (!force && same) return;
     state.fetching = true;
     ui.refresh.disabled = true;
@@ -951,7 +1143,7 @@
       const items = [...visible, ...hidden.map((i) => ({ ...i, h: true }))]
         .filter((i) => !seen.has(i.k) && seen.add(i.k))
         .sort((a, b) => (b.b ?? 0) - (a.b ?? 0));
-      state.cache = { fanId: state.fanId, fetched: Date.now(), pageCounts: state.pageCounts, items };
+      state.cache = { v: CACHE_VERSION, fanId: state.fanId, fetched: Date.now(), pageCounts: state.pageCounts, items };
       await browser.storage.local.set({ [cacheKey()]: state.cache });
       showMessage("");
       render();
@@ -976,7 +1168,9 @@
     started = true;
     state.fanId = blob.fan_data.fan_id;
     state.pageCounts = { visible: blob.collection_data?.item_count ?? null, hidden: blob.hidden_data?.item_count ?? null };
-    const stored = await browser.storage.local.get([cacheKey(), STATE_KEY, orderKey(), foldersKey()]);
+    const stored = await browser.storage.local.get([cacheKey(), STATE_KEY, orderKey(), foldersKey(), downloadedKey()]);
+    state.downloaded = stored[downloadedKey()] ?? {};
+    if (stored[STATE_KEY]?.format) state.format = stored[STATE_KEY].format;
     state.cache = stored[cacheKey()] ?? null;
     state.savedOrder = stored[orderKey()]?.keys ?? null;
     state.folders = CollectionOrder.cleanFolders(stored[foldersKey()]);

@@ -20,13 +20,13 @@
     "96": "icons/icon.svg"
   },
   "background": {
-    "scripts": ["shared/platform.js", "background/releases.js", "background/background.js"]
+    "scripts": ["shared/platform.js", "background/releases.js", "background/downloads.js", "background/background.js"]
   },
   "action": {
     "default_title": "UI Enhancements for Bandcamp",
     "default_icon": "icons/icon.svg"
   },
-  "permissions": ["storage", "scripting", "menus"],
+  "permissions": ["storage", "scripting", "menus", "downloads"],
   "host_permissions": ["https://bandcamp.com/*", "https://*.bandcamp.com/*"],
   "optional_host_permissions": ["https://*/*", "http://*/*"],
   "content_scripts": [
@@ -44,7 +44,7 @@
     {
       "matches": ["https://bandcamp.com/*"],
       "exclude_matches": ["https://bandcamp.com/yum*"],
-      "js": ["shared/platform.js", "features/settings.js", "features/collection-layout/collection-layout.js", "features/collection-search/collection-search.js", "features/feed-layout/feed-layout.js", "shared/marks.js", "features/collection-view/order.js", "features/collection-view/collection-view.js"],
+      "js": ["shared/platform.js", "features/settings.js", "features/collection-layout/collection-layout.js", "features/collection-search/collection-search.js", "features/feed-layout/feed-layout.js", "shared/marks.js", "features/collection-view/order.js", "features/collection-view/bulk-download.js", "features/collection-view/collection-view.js"],
       "css": ["features/collection-layout/collection-layout.css", "features/feed-layout/feed-layout.css", "features/collection-view/collection-view.css"],
       "run_at": "document_start"
     },

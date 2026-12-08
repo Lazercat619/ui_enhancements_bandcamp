@@ -551,6 +551,8 @@
     const tableWrap = el("div", "bct-dt-wrap");
 
     box.append(top, filters, message, library, tableWrap);
+    // A table left by an earlier version of the extension (after an update): replace it.
+    for (const old of document.querySelectorAll(".bct-dt")) old.remove();
     grid.before(box);
     ui = { root: box, toBandcamp, toTable, progress, progressText, scanInfo, count, message, library, tableWrap, tbody: null, thead: null };
   }
