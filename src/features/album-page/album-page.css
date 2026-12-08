@@ -1,0 +1,42 @@
+/* Custom album page layout (album-page.js). */
+
+/* The tags, moved under the title and artist. Bandcamp pins them to the bottom of the page
+   (.tralbum-tags-nu: position absolute, bottom 30px, 756px wide), so they're let back into the
+   page's flow here: under the title and artist (#name-section floats left, so they clear it),
+   with room before the player. The "tags" heading stays hidden for screen readers only, as
+   Bandcamp has it; the list shows its own "Tags" label. */
+html[data-bct-album-tags-up] .trackView .tralbum-tags {
+  position: static !important;
+  bottom: auto !important;
+  clear: left;
+  width: auto;
+  max-width: 756px;
+  margin: 0 0 14px;
+  padding-top: 4px;
+}
+
+/* The "Tags" label on the left of the tag list, on the same line (Bandcamp puts it on a line
+   of its own above the list). */
+html[data-bct-album-tags-up] .trackView .tralbum-tags > h3 {
+  display: inline;
+  margin: 0 10px 0 0;
+}
+
+/* No gap between the artist's tabs (music, merch, …) and the album title: Bandcamp keeps
+   44px under the header (#customHeaderWrapper). */
+html[data-bct-album] #customHeaderWrapper {
+  margin-bottom: 12px;
+}
+
+/* The album's total length, under the track list (album-page.js). */
+.bct-album-total {
+  margin: 8px 0 18px;
+  font-size: 14px;
+}
+
+/* "Download album" on a release you own, in the digital item (album-page.js): Bandcamp's own
+   button look (.buy-link), with a little room around it. */
+.bct-album-download {
+  margin: 8px 0 4px !important;
+}
+.bct-album-download a { cursor: pointer; }

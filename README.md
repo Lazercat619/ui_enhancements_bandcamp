@@ -97,7 +97,8 @@ small fixes to Bandcamp's own behavior are on.
   banners, video, your avatar) are turned back, so they keep their colors. Off until turned
   on in the hub. Headless Firefox doesn't draw this layer, so screenshots in tests can't show it.
 - **Custom album page layout** (album and track pages; the setting for all the extension's
-  changes there, id `supporterCards`). So far, supporter cards: resting the pointer on a fan's icon in
+  changes there, id `supporterCards`). The tags move up under the title and artist; the track list sits right under the player (and its
+  "+ Add Album to Queue" row), above the buy section. Supporter cards: resting the pointer on a fan's icon in
   "supported by" adds their numbers to Bandcamp's hover box: collection size, items in common
   with you, artists they follow, followers, and whether you follow them. Each profile is read
   once and kept 24 hours. Clicking an icon opens the fan's profile in a new tab. Off until
