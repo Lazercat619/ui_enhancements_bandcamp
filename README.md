@@ -41,6 +41,17 @@ small fixes to Bandcamp's own behavior are on.
   or `.mp3`/`.flac`/`.m4a`… (tracks) in your download folder, with progress, a list of what
   finished, was skipped or failed, and **Cancel**. Downloaded items get a "downloaded" mark.
   Needs the `downloads` permission.
+- **New releases tab** (your own profile page, logged in): a "new releases" tab after
+  Bandcamp's, with releases from artists you follow, newest first: cover, title, artist, date,
+  price ("Name your price", "$1 or more"…), **New** marks for releases added since you last
+  opened it, an **owned** mark, and a **♡ heart** on each cover (bottom right) that adds the
+  release to your Bandcamp wishlist, or removes it when the heart is filled. **Albums**, **Tracks**, **Name your price
+  only** and an artist filter box. Clicking a release opens its page, and clicking an artist
+  opens their discography, each in a new tab. Read from your
+  feed page (one request, at most hourly, or **Refresh**); visiting the feed adds its releases
+  too. Kept for 60 days (a hub setting), so the list grows past the 40 Bandcamp shows.
+  Scrolling to the bottom (or **Look further back**) loads older releases from your feed's
+  older stories, up to that limit.
 - **Music feed layout** (`bandcamp.com/<fan>/feed`): each album's track list to the right of
   its cover, "supported by" under it, then the album's description. Track lists come from
   Bandcamp's album-details request (about 10 KB each), loaded as you scroll and kept 30 days.

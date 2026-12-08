@@ -17,6 +17,8 @@ Last updated 2026-12-07. Read this first when resuming.
 - **Artist discography table** (`src/features/discography-table/`, `src/background/releases.js`,
   off until turned on in the hub; replaces the discography grid/list layout): built and
   checked live 2026-12-07; wishlist heart tested by the user.
+- **New releases tab** (`src/features/new-releases/`): built and checked live 2026-12-07, with
+  looking further back, new-tab links and wishlist hearts; Dismiss waits for a go-ahead to test it.
 - **Collection toolkit view, stage 1** (`src/features/collection-view/`): cache, search, sort,
   Albums/Tracks, hidden filter; checked live 2026-12-07. **Stage 2, custom order**: Arrange,
   export/import, reset; checked live 2026-12-07. **Folders**, **favorites** and **bulk

@@ -77,13 +77,6 @@
       return {};
     }
   }
-  function pageCrumbs(doc = document) {
-    try {
-      return JSON.parse(doc.querySelector("#js-crumbs-data")?.dataset.crumbs || "{}");
-    } catch {
-      return {};
-    }
-  }
 
   // ---- Physical format icons -----------------------------------------------------------------
 
@@ -409,41 +402,6 @@
 
   // ---- Wishlist heart ------------------------------------------------------------------------------
 
-  // Adds or removes on Bandcamp, as its own wishlist button does (tested 2026-12-07): the request
-  // must come from the page; adding uses this page's crumb; removing needs the release page's.
-  async function wishlistRequest(row, on) {
-    const endpoint = on ? "collect_item_cb" : "uncollect_item_cb";
-    const releaseCrumbs = async () => {
-      const response = await Platform.pageFetch(row.url, { credentials: "include" });
-      return pageCrumbs(new DOMParser().parseFromString(await response.text(), "text/html"));
-    };
-    let crumbs = on ? pageCrumbs() : await releaseCrumbs();
-    const body = new URLSearchParams({
-      fan_id: state.fanId, item_id: row.key.slice(1), item_type: row.key[0] === "a" ? "album" : "track", band_id: row.bandId,
-    });
-    for (let attempt = 0; attempt < 3; attempt++) {
-      if (crumbs[endpoint]) body.set("crumb", crumbs[endpoint]);
-      const response = await Platform.pageFetch(`${location.origin}/${endpoint}`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" },
-        body: body.toString(),
-      });
-      const answer = await response.json().catch(() => ({}));
-      if (answer.ok === true) return;
-      if (answer.error === "invalid_crumb" && answer.crumb) {
-        crumbs = { ...crumbs, [endpoint]: answer.crumb };
-        continue;
-      }
-      if (attempt === 0 && /crumb/i.test(JSON.stringify(answer))) {
-        crumbs = await releaseCrumbs();
-        continue;
-      }
-      throw new Error(answer.error_message || "Bandcamp didn't accept it");
-    }
-    throw new Error("Bandcamp didn't accept it");
-  }
-
   async function toggleWishlist(row) {
     const list = state.library.wishlist;
     const on = !list.has(row.key);
@@ -453,7 +411,7 @@
     };
     apply(on);
     try {
-      await wishlistRequest(row, on);
+      await Wishlist.set({ fanId: state.fanId, key: row.key, bandId: row.bandId, url: row.url, on });
       await send({ type: "library:wishlisted", key: row.key, on });
     } catch (err) {
       apply(!on);

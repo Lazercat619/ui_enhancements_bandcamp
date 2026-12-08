@@ -146,6 +146,21 @@ await test("bulk download: Bandcamp's preparing answer, script-wrapped or plain"
      ["A - B.zip", "A - B.m4a"]);
 });
 
+// --- New releases tab (src/features/new-releases/new-releases-data.js) ----------------------------
+await test("new releases: read Bandcamp's item, name your price, merge and keep for N days", () => {
+  const N = NewReleasesData;
+  const item = (id, date, price = 0, set = false) => N.fromJson({ tralbum_type: "a", tralbum_id: id, item_title: `T${id}`, band_name: "B",
+    publish_date: date, price, is_set_price: set, currency: "USD", is_purchasable: true });
+  const a = item(1, "05 Dec 2026 22:16:19 GMT"), b = item(2, "01 Dec 2026 10:00:00 GMT", 5), c = item(3, "01 Sep 2026 10:00:00 GMT");
+  eq([a.k, a.pub, N.isNameYourPrice(a), N.isNameYourPrice(b), N.isNameYourPrice(item(4, "", 9, true))],
+     ["a1", Date.UTC(2026, 11, 5, 22, 16, 19), true, false, false]);
+  const now = Date.UTC(2026, 11, 7);
+  const first = N.merge(null, [b, c], now - 1000, 60);
+  const second = N.merge(first, [a, b], now, 60);
+  eq([Object.keys(first), N.sorted(second).map((x) => x.k), second.a2.seen, second.a1.seen], [["a2"], ["a1", "a2"], now - 1000, now]);
+  eq(N.fromJson({ story_type: "nr", tralbum_type: "a", tralbum_id: 9, publish_date: null, story_date: "07 Dec 2026 21:10:18 GMT" }).pub, Date.UTC(2026, 11, 7, 21, 10, 18));
+});
+
 // --- Collection search trimming (src/features/collection-search/search-trim-main.js) --------
 // A stand-in for jQuery's Deferred: resolves with several values, like Bandcamp's search.
 function fakeDeferred() {

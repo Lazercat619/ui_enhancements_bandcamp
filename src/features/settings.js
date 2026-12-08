@@ -20,6 +20,10 @@
       showHidden: true, // include your hidden items
       useFolders: false, // folders to organize the collection (toolkit view only)
     },
+    newReleasesTab: {
+      enabled: false, // a "new releases" tab on your profile page
+      keepDays: 60, // how long releases stay in the list
+    },
     collectionSearch: {
       enabled: true, // ignore spaces before and after the collection search text
     },

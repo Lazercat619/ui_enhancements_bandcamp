@@ -88,6 +88,15 @@
       </fieldset>
     </form>
 
+    <form class="card" data-feature="newReleasesTab">
+      <h3><label><input type="checkbox" name="enabled"> New releases tab</label></h3>
+      <p class="muted">On your profile page (logged in), a "new releases" tab after Bandcamp's: releases from artists you follow, newest first, with Albums, Tracks and Name your price only. Read from your feed page; kept so the list grows past Bandcamp's 40.</p>
+      <fieldset>
+        <legend class="visually-hidden">New releases tab settings</legend>
+        <p class="size"><label>Keep releases for <input type="range" name="keepDays" min="14" max="180" step="1" data-unit="days"></label> <output></output></p>
+      </fieldset>
+    </form>
+
     <form class="card" data-feature="feedLayout">
       <h3><label><input type="checkbox" name="enabled"> Music feed: track list beside the cover</label></h3>
       <p class="muted">Your feed, bandcamp.com/<i>yourname</i>/feed. Each album's tracks are loaded as you scroll, one album at a time, and kept for 30 days.</p>

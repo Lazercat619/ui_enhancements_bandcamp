@@ -64,6 +64,46 @@ Also decided (2026-12-07):
 - **Filter by artist:** a box that narrows the list to artists whose name matches as you
   type, plus clicking an artist's name in a release to show only theirs.
 
+## Built (2026-12-07)
+
+`src/features/new-releases/` (`new-releases-data.js` pure and unit-tested, `new-releases.js`,
+`.css`); hub card **New releases tab** with "Keep releases for" 14–180 days (60).
+- Stored as `newReleases:<fanId>` = `{ fetched, opened, items: { key: { k, type, t, a, u, bu,
+  art, pub, price, seen } } }`. `seen` = first time the extension saw it; **New** = seen after
+  the previous opening of the tab.
+- Only on your own profile (`identities.fan.username` matches the address, and
+  `fan_data.is_own_page`); the tab is added after Bandcamp's last tab and handles its own
+  clicks; Bandcamp's tab that was active is re-marked when you click it again (Bandcamp
+  ignores a click on the tab it thinks is active). `#new-releases` in the address reopens it.
+- Visiting your feed page stores its 40 releases without a request.
+- Owned marks from the collection cache (and the library list), wishlist marks from the
+  library list (filled by the discography table). Hearts that change the wishlist: not yet.
+- Live, logged in: 40 releases (21 Nov to 5 Dec), sorted newest first, 7 name your price,
+  artist click, Albums/Tracks, switching to Bandcamp's tabs and back, reload with the hash,
+  New marks after a refresh (2 of 40), turning it off.
+- **Looking further back** (wanted 2026-12-07): reaching the bottom of the list, or **Look
+  further back**, walks the feed's older stories with Bandcamp's own load-more request
+  (`POST /fan_dash_feed_updates`, `fan_id`, `older_than` in seconds; 20 stories each) and keeps
+  the `nr` ones (`story_date` instead of `publish_date`). Starts from the oldest release
+  listed, up to 10 requests a second apart per look (or 6 releases found), and stops at the
+  "Keep releases for" limit or the start of the feed; `store.back` remembers where it got to.
+  About 1 story in 16 is a new release, and the feed answered as far back as asked (5 Nov from
+  7 Dec). Loading the list and looking back take turns (they both change the stored list).
+  Live: scrolling to the bottom 40 → 51 releases, the button → 59, kept after a reload.
+- Clicking a release (cover or title) opens its page in a new tab; clicking an artist opens
+  `<band_url>/music` in a new tab (changed 2026-12-07; before, it filtered the list by that
+  artist, which the filter box still does).
+- **Wishlist heart** (wanted 2026-12-07) on each cover's bottom-right corner: ♡ adds the release
+  to your Bandcamp wishlist, ♥ removes it; the heart changes at once and changes back if
+  Bandcamp refuses. Not on releases you own. Your whole wishlist is read when the tab opens
+  (`wishlist_items`, 500 per request, through the background's `library:page`), so hearts are
+  right even past the 20 the profile page carries. The request is shared with the discography
+  table (`src/shared/wishlist.js`): your profile page has the crumbs for both adding and
+  removing; a missing band ID (releases stored before `bid` was kept) is read from the release
+  page by the background (`release:bandId`): a page on bandcamp.com may not read an artist's
+  subdomain (CORS, found by the user's first click, 2026-12-07). Live: 40 hearts drawn, in place; not clicked by me (changes your wishlist).
+- Not done: Dismiss (needs the one-release test).
+
 ## Steps
 
 1. Read the 40 from the feed page in the extension; store and merge; refresh rules.

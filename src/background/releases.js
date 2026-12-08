@@ -151,6 +151,24 @@
     return { ok: true };
   }
 
+  // A release's band ID, read from its page: for pages on another address (an artist's own
+  // subdomain), which a page on bandcamp.com may not read (CORS) but the extension may.
+  async function releaseBandId({ url }) {
+    const address = new URL(url);
+    if (address.protocol !== "https:" || !/(^|\.)bandcamp\.com$/.test(address.hostname)) throw new Error("not a Bandcamp release page");
+    const response = await fetch(address.href, { credentials: "include" });
+    if (!response.ok) throw new Error(`its page answered HTTP ${response.status}`);
+    const html = await response.text();
+    const band = /data-band="([^"]*)"/.exec(html);
+    let id = "";
+    try {
+      id = band ? String(JSON.parse(band[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&")).id ?? "") : "";
+    } catch {
+      // no band data
+    }
+    return { bandId: id };
+  }
+
   // After a wishlist heart is clicked on a page: keep the stored list in step.
   async function setWishlisted({ key, on }) {
     const { library } = await browser.storage.local.get("library");
@@ -170,6 +188,7 @@
       case "library:progress": return libraryProgress(message);
       case "library:save": return saveLibrary(message);
       case "library:wishlisted": return setWishlisted(message);
+      case "release:bandId": return releaseBandId(message);
     }
   });
 
