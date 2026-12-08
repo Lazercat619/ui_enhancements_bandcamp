@@ -65,6 +65,15 @@ small fixes to Bandcamp's own behavior are on.
 - **Music feed layout** (part of the feed filters, on with them): each album's track list to
   the right of its cover, "supported by" under it, then the album's description (a setting). Track lists come from
   Bandcamp's album-details request (about 10 KB each), loaded as you scroll and kept 30 days.
+- **Player** (desktop, all Bandcamp pages): a slim bar at the bottom that keeps playing while
+  you move between Bandcamp pages. On album and track pages, Bandcamp's own play buttons (the
+  big one and each track's) play through the bar; Bandcamp's title, time, progress bar and
+  previous/next beside the big button follow and control the bar; **+ Add Album to Queue** (or Track)
+  adds the release to the end of the queue; it shows only when something is queued and this
+  release isn't in the queue yet. The bar has previous, play/pause, next, a seek bar,
+  volume, a queue panel and close (which stops the music). The audio plays in a pinned
+  "Player" tab: the first Play shows it for a moment, then switches back. Plays Bandcamp's
+  128 kbps streams; off until turned on in the hub.
 - **Supporter cards** (album and track pages): resting the pointer on a fan's icon in
   "supported by" adds their numbers to Bandcamp's hover box: collection size, items in common
   with you, artists they follow, followers, and whether you follow them. Each profile is read

@@ -1,0 +1,4 @@
+:root { color-scheme: light dark; font: 15px/1.5 system-ui, sans-serif; }
+main { max-width: 36rem; margin: 3rem auto; padding: 0 1rem; }
+h1 { font-size: 1.4rem; }
+.now { color: GrayText; }

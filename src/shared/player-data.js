@@ -1,0 +1,106 @@
+// Persistent player (docs/plan-player.md), the parts without the browser: reading a release's
+// tracks from its page, and moving through the queue. Used by the Player tab (player/player.js)
+// and the bars; unit-tested. Defines globalThis.PlayerData.
+//
+// A release in the queue: { key: "a123", url, title, artist, art (cover URL), tracks: [{ n,
+// title, d (seconds), id, file (stream address, or null if the artist turned streaming off),
+// link (track page) }] }. Stream addresses expire, so the Player tab reads them again when
+// it needs them; the stored queue keeps them only as a hint.
+// The playing position: at = { r: index in the queue, t: index in that release's tracks }.
+(() => {
+  if (globalThis.PlayerData) return;
+
+  function unescape(text) {
+    return text.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  }
+
+  // From a release page's HTML (its data-tralbum and data-embed), or null.
+  function releaseFromHtml(html, pageUrl) {
+    const match = html.match(/data-tralbum="([^"]*)"/);
+    if (!match) return null;
+    const data = JSON.parse(unescape(match[1]));
+    return releaseFromTralbum(data, pageUrl);
+  }
+
+  function releaseFromTralbum(data, pageUrl) {
+    const type = data.item_type === "track" ? "t" : "a";
+    const origin = new URL(data.url || pageUrl).origin;
+    const tracks = (data.trackinfo ?? []).map((t, i) => ({
+      n: t.track_num ?? i + 1,
+      title: t.title ?? `Track ${i + 1}`,
+      d: typeof t.duration === "number" ? t.duration : 0,
+      id: t.track_id ?? t.id ?? null,
+      file: t.file?.["mp3-128"] ?? null,
+      link: t.title_link ? new URL(t.title_link, origin).href : null,
+    }));
+    return {
+      key: `${type}${data.id}`,
+      url: data.url || pageUrl,
+      title: data.current?.title ?? tracks[0]?.title ?? "",
+      artist: data.artist ?? "",
+      art: data.art_id ? `https://f4.bcbits.com/img/a${String(data.art_id).padStart(10, "0")}_2.jpg` : null,
+      tracks,
+    };
+  }
+
+  const playable = (release, t) => Boolean(release?.tracks?.[t]?.file);
+
+  // The next track to play after `at`, skipping tracks that can't be streamed; across releases
+  // when `continueQueue`. null at the end.
+  function next(queue, at, continueQueue = true) {
+    let { r, t } = at;
+    for (;;) {
+      t += 1;
+      if (t >= (queue[r]?.tracks.length ?? 0)) {
+        if (!continueQueue || r + 1 >= queue.length) return null;
+        r += 1;
+        t = 0;
+        if (!queue[r].tracks.length) continue;
+        // a release whose stream addresses aren't read yet counts as playable: the Player tab
+        // reads it when it gets there.
+        if (!queue[r].tracks.some((x) => "file" in x) || playable(queue[r], t)) return { r, t };
+        t -= 1;
+        continue;
+      }
+      if (playable(queue[r], t)) return { r, t };
+    }
+  }
+
+  // The previous playable track, within the release, or across releases; null at the start.
+  function previous(queue, at) {
+    let { r, t } = at;
+    for (;;) {
+      t -= 1;
+      if (t < 0) {
+        if (r === 0) return null;
+        r -= 1;
+        t = queue[r].tracks.length;
+        continue;
+      }
+      if (playable(queue[r], t)) return { r, t };
+    }
+  }
+
+  // The first playable track of a release at or after `t`, or null.
+  function firstPlayable(release, t = 0) {
+    for (let i = t; i < (release?.tracks.length ?? 0); i++) if (playable(release, i)) return i;
+    return null;
+  }
+
+  // Where the position is now: the stored position moves on with the clock while playing.
+  function positionNow(state, now = Date.now()) {
+    if (!state) return 0;
+    const pos = state.pos ?? 0;
+    return state.playing && state.posAt ? pos + (now - state.posAt) / 1000 : pos;
+  }
+
+  function time(seconds) {
+    const s = Math.max(0, Math.floor(seconds || 0));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const ss = String(s % 60).padStart(2, "0");
+    return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+  }
+
+  globalThis.PlayerData = { releaseFromHtml, releaseFromTralbum, next, previous, firstPlayable, positionNow, time };
+})();

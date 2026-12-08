@@ -1,6 +1,6 @@
 # Plan: persistent player (desktop)
 
-Started 2026-12-07. Status: planning, nothing built yet.
+Started 2026-12-07. Status: built 2026-12-07 (steps 2–5 except collection-view buttons); live-tested headless.
 
 ## Goal
 
@@ -111,3 +111,18 @@ playing continues to the next release in the queue.
 ## Open questions
 
 None for now.
+
+## Built (2026-12-07)
+
+- `src/player/` (the Player tab), `src/background/player-host.js` (opens it, passes commands,
+  switches back to your tab), `src/features/player-bar/` (bar and play buttons),
+  `src/shared/player-data.js` (track list and queue logic, unit-tested).
+- State in `storage.local` "player:state", cleared at browser start; the bars follow it.
+- Album and track pages: Bandcamp's own big play button and track-list play buttons play
+  through the bar while the player is on (decided 2026-12-07, the user: no separate "Play while
+  browsing" button); they show the bar's play state, and Bandcamp's title, time, progress bar
+  and previous/next beside the big button follow and control the bar (live-checked). **+ Add Album to Queue** ("Track" on track pages) under Bandcamp's player, shown only while the
+  queue has something and this release isn't in it (2026-12-07, the user).
+  Discography covers and the collection view: not yet.
+- Live (headless, logged in): Player tab in front 0.3 s; kept playing across artists' pages;
+  Next, seek, pause, queue, + Queue, next release after the album ends, close all work.

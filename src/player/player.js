@@ -1,0 +1,262 @@
+// The Player tab (docs/plan-player.md): plays the audio for the bars on Bandcamp's pages, so it
+// keeps playing while you move between pages. Firefox unloads the background page while audio
+// plays, so the audio lives in this pinned tab (see the plan's test). The state the bars show is
+// kept in storage.local "player:state"; commands come from the background (player-host.js).
+(() => {
+  const KEY = "player:state";
+  const STALE = 10 * 60 * 1000; // stream addresses older than this are read again
+  const audio = document.getElementById("audio");
+  const now = document.getElementById("now");
+  let state = null; // { queue, at, playing, pos, posAt, volume, error }
+  let fileTimes = new Map(); // release key -> when its stream addresses were read
+  let continueQueue = true;
+  let saving = Promise.resolve();
+
+  const save = () => {
+    const copy = state ? { ...state, updated: Date.now() } : null;
+    saving = saving.then(() => (copy ? browser.storage.local.set({ [KEY]: copy }) : browser.storage.local.remove(KEY)));
+    return saving;
+  };
+
+  function release() {
+    return state?.queue?.[state.at?.r];
+  }
+  function track() {
+    return release()?.tracks?.[state.at.t];
+  }
+
+  function markPosition() {
+    if (!state) return;
+    state.pos = audio.currentTime || 0;
+    state.posAt = Date.now();
+    state.playing = !audio.paused && !audio.ended;
+  }
+
+  async function readRelease(url) {
+    const response = await fetch(url, { credentials: "include" });
+    if (!response.ok) throw new Error(`its page answered HTTP ${response.status}`);
+    const found = PlayerData.releaseFromHtml(await response.text(), url);
+    if (!found) throw new Error("no track list on its page");
+    return found;
+  }
+
+  // The release at queue index r with fresh stream addresses.
+  async function fresh(r) {
+    const old = state.queue[r];
+    if (old.tracks.some((t) => t.file) && Date.now() - (fileTimes.get(old.key) ?? 0) < STALE) return old;
+    const read = await readRelease(old.url);
+    fileTimes.set(read.key, Date.now());
+    state.queue[r] = read;
+    return read;
+  }
+
+  function showMetadata() {
+    const t = track();
+    const r = release();
+    document.title = t ? `${audio.paused ? "⏸" : "▶"} ${t.title} · Player` : "Player · UI Enhancements for Bandcamp";
+    now.textContent = t ? `${t.title} · ${r.artist} · ${r.title}` : "";
+    if (!navigator.mediaSession) return;
+    navigator.mediaSession.metadata = t
+      ? new MediaMetadata({ title: t.title, artist: r.artist, album: r.title, artwork: r.art ? [{ src: r.art, sizes: "350x350", type: "image/jpeg" }] : [] })
+      : null;
+  }
+
+  async function playAt(at, pos = 0) {
+    state.at = at;
+    state.error = null;
+    let r = await fresh(at.r);
+    let t = PlayerData.firstPlayable(r, at.t);
+    if (t == null) {
+      const after = PlayerData.next(state.queue, { r: at.r, t: r.tracks.length - 1 }, continueQueue);
+      if (!after) return stopAtEnd("Nothing in this release can be streamed.");
+      return playAt(after);
+    }
+    state.at = { r: at.r, t };
+    audio.src = r.tracks[t].file;
+    audio.currentTime = pos;
+    showMetadata();
+    try {
+      await audio.play();
+    } catch (err) {
+      state.error = `Couldn't play: ${err.message}`;
+      markPosition();
+      await save();
+    }
+  }
+
+  function stopAtEnd(message = null) {
+    audio.pause();
+    state.error = message;
+    markPosition();
+    state.playing = false;
+    state.pos = 0;
+    return save();
+  }
+
+  // Commands from the bars, through the background.
+  const commands = {
+    async play({ url, track = 0, release: given }) {
+      const r = given ?? (await readRelease(url));
+      if (given) fileTimes.set(r.key, Date.now());
+      state = { ...(state ?? {}), queue: [r], at: { r: 0, t: track }, volume: state?.volume ?? 1 };
+      audio.volume = state.volume;
+      await playAt({ r: 0, t: track });
+    },
+    async enqueue({ url, release: given }) {
+      const r = given ?? (await readRelease(url));
+      if (given) fileTimes.set(r.key, Date.now());
+      if (!state?.queue?.length) return commands.play({ release: r });
+      state.queue.push(r);
+      await save();
+    },
+    async toggle() {
+      if (!state?.queue?.length) return;
+      if (audio.paused) return commands.resume();
+      audio.pause();
+    },
+    async resume() {
+      if (!state?.queue?.length) return;
+      if (!audio.src || audio.ended || state.error) return playAt(state.at, state.pos ?? 0);
+      try {
+        await audio.play();
+      } catch {
+        await playAt(state.at, audio.currentTime || state.pos || 0); // the stream address may have expired
+      }
+    },
+    async pause() {
+      audio.pause();
+    },
+    async next() {
+      const at = state && PlayerData.next(state.queue, state.at, true);
+      if (at) await playAt(at);
+    },
+    async prev() {
+      if (!state) return;
+      if (audio.currentTime > 3) {
+        audio.currentTime = 0;
+        return;
+      }
+      const at = PlayerData.previous(state.queue, state.at);
+      await playAt(at ?? state.at);
+    },
+    async seek({ pos }) {
+      if (!state) return;
+      if (!audio.src) return playAt(state.at, pos);
+      audio.currentTime = Math.max(0, pos);
+    },
+    async volume({ volume }) {
+      audio.volume = Math.min(1, Math.max(0, volume));
+      if (state) {
+        state.volume = audio.volume;
+        await save();
+      }
+    },
+    async jump({ r, t }) {
+      if (state?.queue?.[r]) await playAt({ r, t });
+    },
+    async remove({ r }) {
+      if (!state?.queue?.[r]) return;
+      if (r === state.at.r) {
+        state.queue.splice(r, 1);
+        if (!state.queue.length) return commands.stop();
+        await playAt({ r: Math.min(r, state.queue.length - 1), t: 0 });
+        return;
+      }
+      state.queue.splice(r, 1);
+      if (r < state.at.r) state.at.r -= 1;
+      await save();
+    },
+    async stop() {
+      audio.pause();
+      audio.removeAttribute("src");
+      state = null;
+      await save();
+      window.close();
+    },
+  };
+
+  for (const type of ["play", "pause", "seeked", "loadedmetadata", "waiting", "playing"]) {
+    audio.addEventListener(type, () => {
+      markPosition();
+      if (type === "play" || type === "pause") showMetadata();
+      save();
+    });
+  }
+  audio.addEventListener("ended", async () => {
+    const at = PlayerData.next(state.queue, state.at, continueQueue);
+    if (at) await playAt(at);
+    else await stopAtEnd();
+  });
+  audio.addEventListener("error", async () => {
+    if (!state || !audio.src) return;
+    // Most likely an expired stream address: read the release again once, then skip the track.
+    const key = release()?.key;
+    if (key && !audio.dataset.retried) {
+      audio.dataset.retried = "1";
+      fileTimes.delete(key);
+      await playAt(state.at, state.pos ?? 0);
+      return;
+    }
+    delete audio.dataset.retried;
+    const at = PlayerData.next(state.queue, state.at, continueQueue);
+    if (at) await playAt(at);
+    else await stopAtEnd("Couldn't play this track.");
+  });
+  audio.addEventListener("playing", () => delete audio.dataset.retried);
+
+  if (navigator.mediaSession) {
+    const on = (action, fn) => {
+      try {
+        navigator.mediaSession.setActionHandler(action, fn);
+      } catch {
+        // not supported here
+      }
+    };
+    on("play", () => commands.resume());
+    on("pause", () => commands.pause());
+    on("nexttrack", () => commands.next());
+    on("previoustrack", () => commands.prev());
+    on("seekto", (d) => commands.seek({ pos: d.seekTime }));
+  }
+
+  // If the tab is closed, the bars show the last track, paused.
+  window.addEventListener("pagehide", () => {
+    if (!state) return;
+    markPosition();
+    state.playing = false;
+    browser.storage.local.set({ [KEY]: { ...state, updated: Date.now() } });
+  });
+
+  Platform.onMessage((message, sender) => {
+    if (message?.type === "player:where") {
+      return browser.tabs.getCurrent().then((tab) => ({ tabId: tab?.id, windowId: tab?.windowId }));
+    }
+    if (message?.type !== "player:do") return undefined;
+    const run = commands[message.command];
+    if (!run) return Promise.resolve({ error: "unknown command" });
+    return run(message).then(
+      () => ({ ok: true, playing: !audio.paused }),
+      async (err) => {
+        if (state) {
+          state.error = err.message;
+          markPosition();
+          await save();
+        }
+        return { error: err.message };
+      },
+    );
+  });
+
+  (async () => {
+    const all = await Toolkit.load();
+    continueQueue = all.player?.continueQueue !== false;
+    Toolkit.watch((next) => { continueQueue = next.player?.continueQueue !== false; });
+    ({ [KEY]: state = null } = await browser.storage.local.get(KEY));
+    if (state) {
+      state.playing = false;
+      audio.volume = state.volume ?? 1;
+      showMetadata();
+    }
+    browser.runtime.sendMessage({ type: "player:ready" }).catch(() => {});
+  })();
+})();

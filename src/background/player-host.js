@@ -1,0 +1,71 @@
+// Persistent player (docs/plan-player.md), background side: passes the bars' commands to the
+// Player tab (player/player.html), opening it when needed. Firefox: a pinned tab that must be
+// in front once for its audio to start, so the first Play of a session opens it in front and
+// switches straight back to the tab you were on. (Chrome will use an offscreen document,
+// behind the same messages; see plan-chrome.md.)
+// Message "player:command" { command, ...args } -> the Player tab's answer.
+(() => {
+  const URL_ = browser.runtime.getURL("player/player.html");
+  const KEY = "player:state";
+  // Commands that start or continue sound and so need the Player tab.
+  const NEEDS_HOST = new Set(["play", "enqueue", "toggle", "resume", "next", "prev", "seek", "jump"]);
+  let ready = null; // resolves when a newly opened Player tab says it's ready
+
+  async function host() {
+    const where = await browser.runtime.sendMessage({ type: "player:where" }).catch(() => null);
+    return where?.tabId != null ? where : null;
+  }
+
+  async function openHost(returnTo) {
+    let markReady;
+    ready = new Promise((resolve) => { markReady = resolve; });
+    ready.resolve = markReady;
+    const tab = await browser.tabs.create({ url: URL_, pinned: true, active: true, index: 0, windowId: returnTo?.windowId });
+    await Promise.race([ready, new Promise((r) => setTimeout(r, 8000))]);
+    return { tabId: tab.id, opened: true };
+  }
+
+  async function command(message, sender) {
+    const { command } = message;
+    let where = await host();
+    if (!where) {
+      if (!NEEDS_HOST.has(command)) {
+        // No Player tab: change the stored state only.
+        if (command === "stop") await browser.storage.local.remove(KEY);
+        if (command === "volume") {
+          const { [KEY]: state } = await browser.storage.local.get(KEY);
+          if (state) await browser.storage.local.set({ [KEY]: { ...state, volume: message.volume } });
+        }
+        if (command === "remove") {
+          const { [KEY]: state } = await browser.storage.local.get(KEY);
+          if (state?.queue?.[message.r]) {
+            state.queue.splice(message.r, 1);
+            if (!state.queue.length) await browser.storage.local.remove(KEY);
+            else {
+              if (message.r < state.at.r || state.at.r >= state.queue.length) state.at = { r: Math.max(0, state.at.r - 1), t: 0 };
+              await browser.storage.local.set({ [KEY]: state });
+            }
+          }
+        }
+        return { ok: true };
+      }
+      where = await openHost(sender?.tab);
+    }
+    const answer = await browser.runtime.sendMessage({ ...message, type: "player:do" });
+    // Back to the page the command came from, once the audio has started.
+    if (where.opened && sender?.tab?.id != null) await browser.tabs.update(sender.tab.id, { active: true }).catch(() => {});
+    return answer;
+  }
+
+  Platform.onMessage((message, sender) => {
+    if (message?.type === "player:ready") {
+      ready?.resolve?.();
+      return undefined;
+    }
+    if (message?.type === "player:command") return command(message, sender);
+    return undefined;
+  });
+
+  // A new browser session starts with no player.
+  browser.runtime.onStartup.addListener(() => browser.storage.local.remove(KEY));
+})();

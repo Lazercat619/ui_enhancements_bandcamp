@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Player · UI Enhancements for Bandcamp</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="player.css">
+</head>
+<body>
+  <main>
+    <h1>Player</h1>
+    <p>This tab plays the music for the bar at the bottom of Bandcamp's pages, so it keeps playing while you browse. Leave it open; it closes itself when you close the bar.</p>
+    <p id="now" class="now"></p>
+    <audio id="audio" preload="auto"></audio>
+  </main>
+  <script src="../shared/platform.js"></script>
+  <script src="../features/settings.js"></script>
+  <script src="../shared/player-data.js"></script>
+  <script src="player.js"></script>
+</body>
+</html>

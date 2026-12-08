@@ -158,6 +158,42 @@ await test("bulk download: Bandcamp's preparing answer, script-wrapped or plain"
 });
 
 // --- New releases tab (src/features/new-releases/new-releases-data.js) ----------------------------
+// --- Player: track list and queue (src/shared/player-data.js) ---
+await test("player: reads a release page's tracks", () => {
+  const tralbum = { id: 7, item_type: "album", url: "https://x.bandcamp.com/album/y", artist: "X", art_id: 362401019,
+    current: { title: "Y" },
+    trackinfo: [
+      { track_num: 1, title: "One", duration: 191.2, track_id: 11, title_link: "/track/one", file: { "mp3-128": "https://s/1" } },
+      { track_num: 2, title: "Two", duration: 60, track_id: 12, title_link: "/track/two", file: null },
+    ] };
+  const html = `<script data-tralbum="${JSON.stringify(tralbum).replace(/&/g, "&amp;").replace(/"/g, "&quot;")}"></script>`;
+  const r = PlayerData.releaseFromHtml(html, "https://x.bandcamp.com/album/y");
+  eq(r.key, "a7");
+  eq(r.title, "Y");
+  eq(r.art, "https://f4.bcbits.com/img/a0362401019_2.jpg");
+  eq(r.tracks.map((t) => [t.n, t.title, t.file, t.link]), [
+    [1, "One", "https://s/1", "https://x.bandcamp.com/track/one"],
+    [2, "Two", null, "https://x.bandcamp.com/track/two"],
+  ]);
+  eq(PlayerData.releaseFromHtml("<p>no data</p>", "https://x"), null);
+});
+
+await test("player: moves through the queue, skipping tracks that can't stream", () => {
+  const rel = (files) => ({ tracks: files.map((f) => ({ file: f })) });
+  const queue = [rel(["a", null, "c"]), rel([null, "e"]), { tracks: [{ title: "not read yet" }] }];
+  eq(PlayerData.next(queue, { r: 0, t: 0 }), { r: 0, t: 2 });
+  eq(PlayerData.next(queue, { r: 0, t: 2 }), { r: 1, t: 1 });
+  eq(PlayerData.next(queue, { r: 0, t: 2 }, false), null);
+  eq(PlayerData.next(queue, { r: 1, t: 1 }), { r: 2, t: 0 });
+  eq(PlayerData.next(queue, { r: 2, t: 0 }), null);
+  eq(PlayerData.previous(queue, { r: 1, t: 1 }), { r: 0, t: 2 });
+  eq(PlayerData.previous(queue, { r: 0, t: 0 }), null);
+  eq(PlayerData.firstPlayable(queue[1]), 1);
+  eq(PlayerData.positionNow({ pos: 10, posAt: 1000, playing: true }, 3500), 12.5);
+  eq(PlayerData.positionNow({ pos: 10, posAt: 1000, playing: false }, 3500), 10);
+  eq([PlayerData.time(65), PlayerData.time(3725)], ["1:05", "1:02:05"]);
+});
+
 await test("supporter cards: read a fan's profile", () => {
   const blob = (o) => `<div id="pagedata" data-blob="${JSON.stringify(o).replace(/"/g, "&quot;")}"></div>`;
   const page = blob({
@@ -562,3 +598,4 @@ await ocr.terminate();
 
 print(`\n${report.passed} passed, ${report.failed.length} failed`, report.failed.length ? "fail" : "");
 await fetch("/__result", { method: "POST", body: JSON.stringify(report) }).catch(() => {});
+
