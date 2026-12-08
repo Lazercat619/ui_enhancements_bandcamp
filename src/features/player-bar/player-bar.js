@@ -328,6 +328,31 @@
   }
   for (const type of ["mousedown", "pointerdown", "click"]) document.addEventListener(type, routeBandcampControls, true);
 
+  // Your collection page: Bandcamp's own grid plays a cover in its page player; with the bar on,
+  // a click on a cover plays that release in the bar instead. (The collection toolkit view does
+  // the same for its own covers, in collection-view.js.)
+  function routeCollectionCover(event) {
+    if (!enabled || (event.button ?? 0) !== 0) return;
+    const art = event.target.closest?.(".collection-item-art-container a.track_play_auxiliary, .collection-item-art-container .item_link_play");
+    if (!art) return;
+    const url = art.closest(".collection-item-container")?.querySelector("a.item-link")?.href;
+    if (!url || !/^https:\/\/[^/]+\.bandcamp\.com\//.test(url)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.type === "click") playUrl(url);
+  }
+  for (const type of ["mousedown", "pointerdown", "click"]) document.addEventListener(type, routeCollectionCover, true);
+
+  // Play a release by its page address: pause or resume if it's the one already playing.
+  function playUrl(url) {
+    const r = state?.queue?.[state.at?.r];
+    const same = r && r.url && new URL(r.url).pathname === new URL(url).pathname && new URL(r.url).host === new URL(url).host;
+    if (same) send("toggle");
+    else send("play", { url, track: 0 });
+  }
+  // For the collection toolkit view (another script in this page).
+  document.addEventListener("bct-player-play", (event) => event.detail?.url && enabled && playUrl(event.detail.url));
+
   // Another player on the page (Bandcamp's, or a video) pauses the bar.
   document.addEventListener("play", (event) => {
     if (enabled && state?.playing && event.target instanceof HTMLMediaElement) send("pause");
@@ -346,6 +371,8 @@
 
   Toolkit.follow("player", async (settings) => {
     enabled = Boolean(settings.enabled);
+    // Other features (the collection toolkit view) check this to play through the bar.
+    root.toggleAttribute("data-bct-player-on", enabled);
     ({ [KEY]: state = null } = await browser.storage.local.get(KEY));
     const ready = () => {
       draw();

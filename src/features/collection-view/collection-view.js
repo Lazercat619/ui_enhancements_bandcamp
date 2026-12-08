@@ -119,6 +119,9 @@
     const li = el("li", `bct-cv-item${item.h ? " bct-cv-hidden" : ""}`);
     const link = el("a");
     link.href = item.u;
+    // Opens the release in a new tab, like Bandcamp's own collection grid.
+    link.target = "_blank";
+    link.rel = "noopener";
     const cover = el("div", "bct-cv-cover");
     if (item.art) {
       const img = el("img");
@@ -134,6 +137,10 @@
     star.setAttribute("aria-label", `Favorite: ${item.t}`);
     star.title = "Favorite";
     cover.append(star);
+    // Shown on hover while the player is on: a click on the cover plays the release in the bar.
+    const play = el("span", "bct-cv-play", "▶");
+    play.setAttribute("aria-hidden", "true");
+    cover.append(play);
     const text = el("div", "bct-cv-text");
     text.append(el("div", "bct-cv-title", item.t), el("div", "bct-cv-artist", item.a));
     if (item.h) text.append(el("span", "bct-cv-mark", "hidden"));
@@ -597,6 +604,17 @@
       const keys = movingWith(button.closest("li").dataset.key);
       if (button.dataset.action === "folder") openFolderMenu(button, keys);
       else moveCommand(button.dataset.action, keys);
+      return;
+    }
+    // With the player on, a click on a cover plays the release in the bar (not while arranging
+    // or downloading, where it selects). The title still opens the release's page.
+    if (!state.arranging && !state.downloading && event.target.closest(".bct-cv-cover")
+        && document.documentElement.hasAttribute("data-bct-player-on") && event.button === 0) {
+      event.preventDefault();
+      const key = event.target.closest("li").dataset.key;
+      const item = state.cache?.items?.find((x) => x.k === key);
+      const url = item?.u || event.target.closest("a")?.href;
+      if (url) document.dispatchEvent(new CustomEvent("bct-player-play", { detail: { url } }));
       return;
     }
     // While arranging, a click on an item selects it instead of opening it (not after a drag).

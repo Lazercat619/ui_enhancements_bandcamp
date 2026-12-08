@@ -305,4 +305,29 @@ html.bct-cv-dragging-now, html.bct-cv-dragging-now * { cursor: grabbing !importa
 .bct-cv-dl-skip { color: #777; }
 .bct-cv-dlmark { background: #e8f5e8; color: #2a7a2a; }
 .bct-cv-dlmark[hidden] { display: none; }
+/* Only shown in Bulk Download mode, where it helps choose what to download. */
+.bct-cv:not(.bct-cv-downloading) .bct-cv-dlmark { display: none; }
 .bct-cv-dlbar .bct-cv-button[hidden] { display: none; }
+
+/* Player: a play icon on the cover on hover, while the player is on (a click plays it in the bar). */
+.bct-cv-play {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: 46px; height: 46px; border-radius: 50%; display: none; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 20px; padding-left: 3px; box-sizing: border-box;
+  pointer-events: none;
+}
+html[data-bct-player-on] .bct-cv:not(.bct-cv-arranging):not(.bct-cv-downloading) .bct-cv-cover:hover .bct-cv-play { display: flex; }
+html[data-bct-player-on] .bct-cv:not(.bct-cv-arranging):not(.bct-cv-downloading) .bct-cv-cover { cursor: pointer; }
+
+/* With the toolkit view on, the profile page uses the full window width (Bandcamp centres it at
+   about 1,230 px): the header, tabs and every tab's grid, the new releases tab's included. */
+html[data-bct-cview] .fan-container .grid,
+html[data-bct-cview] .fan-container .fan-bio-wrapper,
+html[data-bct-cview] .fan-container .tabs,
+html[data-bct-cview] .fan-container .owner-controls,
+html[data-bct-cview] .fan-container .grid-header {
+  width: auto !important;
+  max-width: none !important;
+  margin-left: 24px !important;
+  margin-right: 24px !important;
+}

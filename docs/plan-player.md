@@ -123,6 +123,9 @@ None for now.
   browsing" button); they show the bar's play state, and Bandcamp's title, time, progress bar
   and previous/next beside the big button follow and control the bar (live-checked). **+ Add Album to Queue** ("Track" on track pages) under Bandcamp's player, shown only while the
   queue has something and this release isn't in it (2026-12-07, the user).
-  Discography covers and the collection view: not yet.
+  Collection page (2026-12-07, the user): a click on a cover plays it in the bar, in the toolkit
+  view (▶ on hover; not while arranging or downloading) and in Bandcamp's own grid (instead of
+  Bandcamp's collection player); clicking the playing one pauses/resumes. Live-checked on both.
+  Discography covers: not yet.
 - Live (headless, logged in): Player tab in front 0.3 s; kept playing across artists' pages;
   Next, seek, pause, queue, + Queue, next release after the album ends, close all work.

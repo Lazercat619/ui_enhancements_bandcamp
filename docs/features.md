@@ -34,13 +34,12 @@ Phone testing (Firefox for Android) waits until everything is tested on desktop.
 | Feature | Plan | Checked against Bandcamp so far | Still to check |
 | --- | --- | --- | --- |
 | Wishlist cache | `plan-collection-cache.md` | — (same request as the collection) | |
-| Persistent player with a slim bar (desktop) | `src/player`, `src/background/player-host.js`, `src/features/player-bar`, `src/shared/player-data.js` | unit; live 2026-12-07 (headless, logged in): Bandcamp's big play and track play buttons routed to the bar (page audio stays paused), its time, progress bar and prev/next following the bar, ▶ on a track, Player tab in front 0.3 s then back, playing on through another artist's page, Next, seek, pause/play, queue panel, + Queue, continuing into the queued release, close | media keys (listening checked by the user 2026-12-07) |
+| Persistent player with a slim bar (desktop) | `src/player`, `src/background/player-host.js`, `src/features/player-bar`, `src/shared/player-data.js` | unit; live 2026-12-07 (headless, logged in): Bandcamp's big play and track play buttons routed to the bar (page audio stays paused), its time, progress bar and prev/next following the bar, ▶ on a track, Player tab in front 0.3 s then back, playing on through another artist's page, Next, seek, pause/play, queue panel, + Queue, continuing into the queued release, close; collection covers (toolkit view and Bandcamp's grid) play in the bar | media keys (listening checked by the user 2026-12-07) |
 | Discography table: prices not seen yet | `plan-discography-details.md` | free, name your price, "or more", preorder, fixed price ("$9"), not for sale, discount codes (2026-12-08; unit tests with the real answers). Bandcamp has no sale prices (the user, 2026-12-08), so every price case is covered | |
 | Chrome port | `plan-chrome.md` | — | starts once the Firefox UI is settled |
 
 ## Later (decided, not planned in detail)
 
-- Listening from the collection's toolkit view (uses the player).
 - Desktop-to-desktop sync of order, folders, favorites and Listened (Firefox Sync, Chrome sync).
 - A Follow button on supporter cards; the same cards wherever fan icons appear.
 - Feed filters on genre and tags; "Hide what I own" on the feed (needs the collection cache).

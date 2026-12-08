@@ -13,7 +13,8 @@ small fixes to Bandcamp's own behavior are on.
 - **Collection search ignores extra spaces** (on by default): Bandcamp's collection search
   finds nothing when the text has a space before or after it; this searches for the trimmed
   text. (The wishlist tab has no search box.)
-- **Collection toolkit view** (your own `bandcamp.com/<you>`, logged in): your whole collection,
+- **Collection toolkit view** (your own `bandcamp.com/<you>`, logged in; the profile page then
+  uses the full window width): your whole collection,
   hidden items included, cached in the browser and shown at once in place of Bandcamp's grid,
   with search, sorting, Albums/Tracks checkboxes and a hidden-items filter. Uses the grid or
   list setting above. The first caching takes about a minute and a half for 4,600 items; after
@@ -39,7 +40,7 @@ small fixes to Bandcamp's own behavior are on.
   **Select all**, meaning everything shown, / **Select not downloaded yet**), then **Download selected**. One item at a
   time: Bandcamp prepares the file, then it's saved as `Bandcamp/Artist - Title.zip` (albums)
   or `.mp3`/`.flac`/`.m4a`… (tracks) in your download folder, with progress, a list of what
-  finished, was skipped or failed, and **Cancel**. Downloaded items get a "downloaded" mark.
+  finished, was skipped or failed, and **Cancel**. Downloaded items get a "downloaded" mark, shown only in download mode.
   Needs the `downloads` permission.
 - **New releases tab** (your own profile page, logged in): a "new releases" tab after
   Bandcamp's, with releases from artists you follow, newest first: cover, title, artist, date,
@@ -70,7 +71,9 @@ small fixes to Bandcamp's own behavior are on.
   big one and each track's) play through the bar; Bandcamp's title, time, progress bar and
   previous/next beside the big button follow and control the bar; **+ Add Album to Queue** (or Track)
   adds the release to the end of the queue; it shows only when something is queued and this
-  release isn't in the queue yet. The bar has previous, play/pause, next, a seek bar,
+  release isn't in the queue yet. On your collection page (Bandcamp's grid or the toolkit view)
+  a click on a cover plays that release in the bar (a ▶ shows on hover); the title opens
+  its page in a new tab. The bar has previous, play/pause, next, a seek bar,
   volume, a queue panel and close (which stops the music). The audio plays in a pinned
   "Player" tab: the first Play shows it for a moment, then switches back. Plays Bandcamp's
   128 kbps streams; off until turned on in the hub.

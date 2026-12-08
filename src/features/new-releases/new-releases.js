@@ -833,6 +833,12 @@
     });
     if (location.hash === "#new-releases") openTab();
     else refresh(REFRESH_ON_PAGE_LOAD);
+    // The address changing without a reload (typed, a link, Back/Forward): follow it.
+    window.addEventListener("hashchange", () => {
+      if (!state.settings?.enabled || !ui || ui.tab.hidden) return;
+      if (location.hash === "#new-releases") openTab();
+      else if (state.open) closeTab(previousTab);
+    });
   }
 
   Toolkit.follow("newReleasesTab", (settings) => {
