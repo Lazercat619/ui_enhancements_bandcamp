@@ -9,7 +9,7 @@
   if (!/^\/[^/]+\/feed\/?$/.test(location.pathname)) return;
 
   const GAP_MS = 500; // between requests
-  const SHOWN = 10; // tracks shown before "Show all"
+  const SHOWN = 15; // albums with more tracks show this many, then "Show all"
   const root = document.documentElement;
 
   // ---- Release details, from background/releases.js (kept 30 days in storage.local) ---------
@@ -66,16 +66,49 @@
     } else {
       box.append(el("div", "bct-feed-head", "Tracklist"));
       const list = el("ol", "bct-feed-list");
+      // For the player bar (player-bar.js), which marks the track it's playing.
+      if (albumUrl) {
+        const url = new URL(albumUrl);
+        url.search = "";
+        list.dataset.url = url.href;
+      }
       for (const [i, t] of entry.tracks.entries()) {
         const row = el("li", t.id === featured ? "bct-featured" : "");
+        if (t.id != null) row.dataset.trackId = String(t.id);
+        // The artist doesn't let this track be played (only bought): greyed, and not played.
+        if (t.s === false) {
+          row.classList.add("bct-no-stream");
+          row.title = "This track can't be streamed";
+        }
         if (i >= SHOWN) row.classList.add("bct-extra");
         const title = albumUrl ? el("a", "bct-title", t.title) : el("span", "bct-title", t.title);
         title.title = t.title; // the full title when it's cut short
-        if (albumUrl) { title.href = albumUrl; title.target = "_blank"; }
+        if (albumUrl) {
+          title.href = albumUrl;
+          title.target = "_blank";
+          // With the player on, a click plays this track in the bar instead of opening the album.
+          // While the player is on, Bandcamp's own story handlers don't see presses on a track
+          // title, so only the bar reacts.
+          for (const type of ["mousedown", "pointerdown"]) {
+            title.addEventListener(type, (event) => {
+              if (document.documentElement.hasAttribute("data-bct-player-on") && event.button === 0) event.stopPropagation();
+            });
+          }
+          title.addEventListener("click", (event) => {
+            if (!document.documentElement.hasAttribute("data-bct-player-on") || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            event.preventDefault();
+            if (t.s === false) return; // nothing to play: stays put rather than opening the album
+            event.stopPropagation();
+            const url = new URL(albumUrl);
+            url.search = "";
+            document.dispatchEvent(new CustomEvent("bct-player-play", { detail: { url: url.href, trackId: t.id } }));
+          });
+        }
         row.append(el("span", "bct-n", `${t.n}.`), title, el("span", "bct-d", duration(t.d)));
         list.append(row);
       }
       box.append(list);
+      document.dispatchEvent(new CustomEvent("bct-player-covers")); // mark the playing track
       if (entry.tracks.length > SHOWN) {
         const more = el("button", "bct-feed-more", `Show all ${entry.tracks.length} tracks`);
         more.type = "button";

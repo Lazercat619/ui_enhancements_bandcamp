@@ -95,9 +95,14 @@
 
   // Commands from the bars, through the background.
   const commands = {
-    async play({ url, track = 0, release: given }) {
+    // track: an index in the release's tracks; or trackId: a track's id (from the feed).
+    async play({ url, track = 0, trackId = null, release: given }) {
       const r = given ?? (await readRelease(url));
       if (given) fileTimes.set(r.key, Date.now());
+      if (trackId != null) {
+        const index = r.tracks.findIndex((t) => String(t.id) === String(trackId));
+        if (index >= 0) track = index;
+      }
       state = { ...(state ?? {}), queue: [r], at: { r: 0, t: track }, volume: state?.volume ?? 1 };
       audio.volume = state.volume;
       await playAt({ r: 0, t: track });

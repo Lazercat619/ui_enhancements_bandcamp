@@ -4,6 +4,8 @@
 // while you scroll with no extra request. Only the fields it needs, as a JSON string.
 (() => {
   if (!/^\/[^/]+\/feed\/?$/.test(location.pathname)) return;
+  if (window.__bctFeedStories) return; // added again to an open tab
+  window.__bctFeedStories = true;
   const pick = (e) => ({
     type: e.story_type, key: `${e.tralbum_type}${e.tralbum_id}`, item: e.item_type,
     price: e.price, set: e.is_set_price, currency: e.currency, preorder: e.is_preorder,

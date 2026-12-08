@@ -82,8 +82,13 @@
     });
   }
 
+  // The features whose scripts run on this page (background/content-scripts.js checks it before
+  // adding a feature to an open tab, so none runs twice).
+  const followed = new Set();
+
   // Calls apply(settings) with a feature's settings now and whenever they change.
   function follow(id, apply) {
+    followed.add(id);
     load().then((all) => apply(all[id]));
     watch((all) => apply(all[id]));
   }
@@ -103,5 +108,5 @@
     else root.style.removeProperty(`--${prefix}-size`);
   }
 
-  globalThis.Toolkit = { FEATURES, load, update, watch, follow, setLayoutAttributes };
+  globalThis.Toolkit = { FEATURES, load, update, watch, follow, followed, setLayoutAttributes };
 })();

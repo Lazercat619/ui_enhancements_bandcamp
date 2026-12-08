@@ -51,3 +51,12 @@ and testing, not a rewrite.
    Firefox-only.
 6. **Publishing:** the Chrome Web Store needs its own listing, review and a one-time
    developer fee.
+
+## Feature scripts registered at run time (2026-12-07)
+
+Feature scripts are no longer in the manifest: `src/background/content-scripts.js` registers
+them with `scripting.registerContentScripts` while each feature is on (MAIN-world ones
+included, `persistAcrossSessions: true`), and adds a feature to open tabs with
+`scripting.executeScript`/`insertCSS` when it's turned on. Chrome has the same API (MAIN world
+in registered scripts since Chrome 111); its service worker must register its listeners at
+the top level, as this file does.

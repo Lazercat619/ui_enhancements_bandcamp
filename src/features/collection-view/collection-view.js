@@ -186,9 +186,14 @@
 
   function drawAll() {
     const large = state.layout.view !== "list" && state.layout.gridSize > 180;
+    // Each item's element is made the first time it's drawn, not all 4,639 up front.
     entries = state.cache.items.map((item, order) => ({
-      item, order, li: itemElement(item, large), text: `${item.t} ${item.a}`.toLowerCase(),
+      item, order, text: `${item.t} ${item.a}`.toLowerCase(),
       titleKey: sortKey(item.t), artistKey: sortKey(item.a),
+      get li() {
+        Object.defineProperty(this, "li", { value: itemElement(item, large), enumerable: true });
+        return this.li;
+      },
     }));
     state.order = CollectionOrder.merge(state.savedOrder, state.cache.items.map((i) => i.k));
     applyView();
@@ -244,16 +249,27 @@
     ui.grid.append(fragment);
   }
 
+  // The collection sorted one way, kept until the sort, the custom order or the items change:
+  // typing a search or ticking a filter then only filters (no sort of all items each time).
+  const sorted = { sort: null, order: null, entries: null, list: [] };
+  function sortedEntries(sort) {
+    if (sorted.sort === sort && sorted.order === state.order && sorted.entries === entries) return sorted.list;
+    if (sorted.order !== state.order) {
+      position.clear();
+      state.order.forEach((key, i) => position.set(key, i));
+    }
+    Object.assign(sorted, { sort, order: state.order, entries, list: [...entries].sort(SORTS[sort] ?? SORTS.bought) });
+    return sorted.list;
+  }
+
   // keep: after a move, rearrange the items already drawn instead of starting again from the top,
   // so the page doesn't jump.
   function applyView({ keep = false } = {}) {
     if (!ui || !state.cache) return;
     const f = state.filters;
-    position.clear();
-    state.order.forEach((key, i) => position.set(key, i));
     const showHidden = state.settings.showHidden;
     const needle = f.text.toLowerCase();
-    matched = [...entries].sort(SORTS[f.sort] ?? SORTS.bought).filter(({ item, text }) =>
+    matched = sortedEntries(f.sort).filter(({ item, text }) =>
       (item.type === "t" ? f.tracks : f.albums) &&
       (showHidden ? (f.hidden === "all" || (f.hidden === "hidden") === item.h) : !item.h) &&
       (!needle || text.includes(needle)) &&

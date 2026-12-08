@@ -14,7 +14,7 @@
 (() => {
   const DETAILS_API = "https://bandcamp.com/api/mobile/24/tralbum_details";
   const COLLECTION_API = "https://bandcamp.com/api/fancollection/1/";
-  const VERSION = 2;
+  const VERSION = 3; // 3: tracks say whether they can be streamed (s)
   const PRICE_MAX_AGE = 30 * 24 * 60 * 60 * 1000; // prices change; refetch after 30 days
   const LIBRARY_MAX_AGE = 6 * 60 * 60 * 1000;
   const storageKey = (key) => `release:${key}`;
@@ -37,7 +37,7 @@
       type: data.type === "t" ? "t" : "a",
       title: data.title ?? data.album_title ?? "",
       artist: data.tralbum_artist ?? data.band?.name ?? "",
-      tracks: (data.tracks ?? []).map((t) => ({ n: t.track_num, title: t.title ?? "", d: t.duration ?? 0, id: t.track_id })),
+      tracks: (data.tracks ?? []).map((t) => ({ n: t.track_num, title: t.title ?? "", d: t.duration ?? 0, id: t.track_id, s: t.is_streamable !== false })),
       about: (data.about ?? "").trim(),
       release: typeof data.release_date === "number" ? data.release_date * 1000 : null,
       price: {

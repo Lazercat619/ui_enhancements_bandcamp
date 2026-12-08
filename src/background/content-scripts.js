@@ -1,0 +1,118 @@
+// Loads each feature's scripts on Bandcamp's pages only while that feature is on, so pages don't
+// parse (about 190 KB on bandcamp.com) code for features that are off: the scripts are
+// registered with the browser (scripting.registerContentScripts) from the settings, and again
+// whenever they change. A feature turned on in the hub is also added to the Bandcamp tabs
+// already open, so it shows without a reload; one turned off is undone by its own script
+// (Toolkit.follow) and stops loading on new pages.
+// Code Sifter's scripts for the redeem page stay in the manifest.
+(() => {
+  const BANDCAMP = { matches: ["https://bandcamp.com/*"], excludeMatches: ["https://bandcamp.com/yum*"] };
+  const ARTISTS = { matches: ["https://*.bandcamp.com/*"], excludeMatches: ["https://bandcamp.com/*"] };
+  const BASE = ["shared/platform.js", "features/settings.js"];
+
+  // For each feature: where it runs, the shared files it uses (lib), its own scripts and styles,
+  // and scripts that must run in the page's own context (main: at document_start or idle).
+  const FEATURES = {
+    collectionLayout: { sites: [BANDCAMP], js: ["features/collection-layout/collection-layout.js"], css: ["features/collection-layout/collection-layout.css"] },
+    collectionView: {
+      sites: [BANDCAMP],
+      lib: ["shared/marks.js", "features/collection-view/order.js", "features/collection-view/bulk-download.js"],
+      js: ["features/collection-search/collection-search.js", "features/collection-view/collection-view.js"],
+      css: ["features/collection-view/collection-view.css"],
+      mainIdle: ["features/collection-search/search-trim-main.js"],
+    },
+    feedFilters: {
+      sites: [BANDCAMP],
+      lib: ["shared/release-format.js"],
+      js: ["features/feed-layout/feed-layout.js", "features/feed-filters/feed-filters.js"],
+      css: ["features/feed-layout/feed-layout.css", "features/feed-filters/feed-filters.css"],
+      mainStart: ["features/feed-filters/feed-filters-main.js"],
+    },
+    newReleasesTab: {
+      sites: [BANDCAMP],
+      lib: ["shared/release-format.js", "shared/wishlist.js", "features/new-releases/new-releases-data.js"],
+      js: ["features/new-releases/new-releases.js"],
+      css: ["features/new-releases/new-releases.css"],
+    },
+    discographyTable: {
+      sites: [ARTISTS],
+      lib: ["shared/marks.js", "shared/wishlist.js", "shared/release-format.js"],
+      js: ["features/discography-table/discography-table.js"],
+      css: ["features/discography-table/discography-table.css"],
+    },
+    supporterCards: { sites: [ARTISTS], js: ["features/supporter-cards/supporter-cards.js"], css: ["features/supporter-cards/supporter-cards.css"] },
+    player: { sites: [BANDCAMP, ARTISTS], lib: ["shared/player-data.js"], js: ["features/player-bar/player-bar.js"], css: ["features/player-bar/player-bar.css"] },
+  };
+  const PREFIX = "bct-";
+
+  const unique = (list) => [...new Set(list)];
+
+  // The registrations for the features that are on: one per site and world, files in order
+  // (shared files, then the features' own), each file once.
+  function registrations(settings) {
+    const on = Object.keys(FEATURES).filter((id) => settings[id]?.enabled);
+    const out = [];
+    for (const [name, site] of [["bandcamp", BANDCAMP], ["artists", ARTISTS]]) {
+      const here = on.map((id) => FEATURES[id]).filter((f) => f.sites.includes(site));
+      if (!here.length) continue;
+      const css = unique(here.flatMap((f) => f.css ?? []));
+      out.push({
+        id: `${PREFIX}${name}`, ...site, runAt: "document_start",
+        js: unique([...BASE, ...here.flatMap((f) => f.lib ?? []), ...here.flatMap((f) => f.js)]),
+        ...(css.length ? { css } : {}),
+      });
+      const start = unique(here.flatMap((f) => f.mainStart ?? []));
+      if (start.length) out.push({ id: `${PREFIX}${name}-main-start`, ...site, runAt: "document_start", world: "MAIN", js: start });
+      const idle = unique(here.flatMap((f) => f.mainIdle ?? []));
+      if (idle.length) out.push({ id: `${PREFIX}${name}-main-idle`, ...site, runAt: "document_idle", world: "MAIN", js: idle });
+    }
+    return out;
+  }
+
+  let syncing = Promise.resolve();
+  function sync(settings) {
+    syncing = syncing.then(async () => {
+      const wanted = registrations(settings ?? (await Toolkit.load()));
+      const ours = (await browser.scripting.getRegisteredContentScripts()).filter((s) => s.id.startsWith(PREFIX));
+      if (ours.length) await browser.scripting.unregisterContentScripts({ ids: ours.map((s) => s.id) });
+      if (wanted.length) await browser.scripting.registerContentScripts(wanted.map((s) => ({ ...s, persistAcrossSessions: true })));
+    }).catch((err) => console.error("Couldn't register the features' scripts:", err));
+    return syncing;
+  }
+
+  // A feature just turned on: add it to the open Bandcamp tabs that don't have it yet (a tab
+  // that loaded it before keeps following its settings by itself).
+  async function addToOpenTabs(id) {
+    const feature = FEATURES[id];
+    const tabs = await browser.tabs.query({ url: feature.sites.flatMap((s) => s.matches) });
+    for (const tab of tabs) {
+      if (feature.sites.every((s) => s.excludeMatches.some((x) => tab.url.startsWith(x.replace(/\*$/, ""))))) continue;
+      try {
+        const [probe] = await browser.scripting.executeScript({ target: { tabId: tab.id }, func: () => [...(globalThis.Toolkit?.followed ?? [])] });
+        if (probe?.result?.includes(id)) continue;
+        if (feature.css?.length) await browser.scripting.insertCSS({ target: { tabId: tab.id }, files: feature.css });
+        if (feature.mainStart || feature.mainIdle) {
+          await browser.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", files: [...(feature.mainStart ?? []), ...(feature.mainIdle ?? [])] });
+        }
+        await browser.scripting.executeScript({ target: { tabId: tab.id }, files: unique([...BASE, ...(feature.lib ?? []), ...feature.js]) });
+      } catch {
+        // A tab that's loading, discarded or an error page: it gets the feature when it loads.
+      }
+    }
+  }
+
+  browser.runtime.onInstalled.addListener(() => sync());
+  browser.runtime.onStartup.addListener(() => sync());
+  browser.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local" || !changes.features) return;
+    const before = changes.features.oldValue ?? {};
+    const after = changes.features.newValue ?? {};
+    const all = Object.fromEntries(Object.keys(Toolkit.FEATURES).map((id) => [id, { ...Toolkit.FEATURES[id], ...after[id] }]));
+    const was = (id) => ({ ...Toolkit.FEATURES[id], ...before[id] }).enabled;
+    sync(all).then(() => {
+      for (const id of Object.keys(FEATURES)) if (all[id].enabled && !was(id)) addToOpenTabs(id);
+    });
+  });
+
+  globalThis.ContentScripts = { registrations, FEATURES };
+})();

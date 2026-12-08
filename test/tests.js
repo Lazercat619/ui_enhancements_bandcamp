@@ -159,6 +159,39 @@ await test("bulk download: Bandcamp's preparing answer, script-wrapped or plain"
 
 // --- New releases tab (src/features/new-releases/new-releases-data.js) ----------------------------
 // --- Player: track list and queue (src/shared/player-data.js) ---
+await test("releases: tracks say whether they can be streamed", async () => {
+  // From a real album where only track 7 of 8 streams (album-details answer, trimmed).
+  const r = Releases.fromApi({ type: "a", tracks: [
+    { track_num: 6, title: "The Banquet", duration: 200, track_id: 3183798846, is_streamable: false },
+    { track_num: 7, title: "The Road to Redemption", duration: 220, track_id: 3884325850, is_streamable: true },
+    { track_num: 8, title: "Old answer without the flag", duration: 10, track_id: 1 },
+  ] });
+  eq(r.tracks.map((t) => t.s), [false, true, true]);
+});
+
+await test("content scripts: only the features that are on are registered", async () => {
+  const R = ContentScripts.registrations;
+  const off = Object.fromEntries(Object.keys(ContentScripts.FEATURES).map((id) => [id, { enabled: false }]));
+  eq(R(off), []);
+  const some = { ...off, collectionView: { enabled: true }, player: { enabled: true }, supporterCards: { enabled: true } };
+  const regs = R(some);
+  eq(regs.map((r) => r.id), ["bct-bandcamp", "bct-bandcamp-main-idle", "bct-artists"]);
+  const bc = regs[0];
+  eq(bc.js.slice(0, 2), ["shared/platform.js", "features/settings.js"]);
+  eq(new Set(bc.js).size, bc.js.length); // each file once
+  eq(bc.js.includes("features/feed-filters/feed-filters.js"), false);
+  eq(bc.js.indexOf("shared/marks.js") < bc.js.indexOf("features/collection-view/collection-view.js"), true);
+  eq(regs[1].world, "MAIN");
+  eq(regs[2].js.includes("features/discography-table/discography-table.js"), false);
+  eq(regs[2].js.includes("features/player-bar/player-bar.js"), true);
+  eq(regs[2].excludeMatches, ["https://bandcamp.com/*"]);
+  // Every file named exists in the package.
+  const files = [...new Set(Object.values(ContentScripts.FEATURES).flatMap((f) => [...(f.lib ?? []), ...f.js, ...(f.css ?? []), ...(f.mainStart ?? []), ...(f.mainIdle ?? [])]))];
+  const missing = [];
+  for (const f of files) if (!(await fetch(`../src/${f}`)).ok) missing.push(f);
+  eq(missing, []);
+});
+
 await test("player: reads a release page's tracks", () => {
   const tralbum = { id: 7, item_type: "album", url: "https://x.bandcamp.com/album/y", artist: "X", art_id: 362401019,
     current: { title: "Y" },

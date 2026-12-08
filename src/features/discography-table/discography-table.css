@@ -144,3 +144,6 @@ html[data-bct-dtable="table"] .leftMiddleColumns:has(ol#music-grid) { width: cal
   .bct-dt-text { width: 100%; }
   .bct-dt-table td.bct-col-title { min-width: 140px; }
 }
+
+/* The player's cover buttons (styled by player-bar.css, loaded only while the player is on). */
+.bct-pb-cover { display: none; }

@@ -22,6 +22,11 @@
   <!-- the background's release reader; it only registers a message handler on load -->
   <script>globalThis.Platform ??= { onMessage() {} };</script>
   <script src="../src/background/releases.js"></script>
+  <script>
+    // Just enough of the extension API for background/content-scripts.js to load in a web page.
+    globalThis.browser ??= { runtime: { onInstalled: { addListener() {} }, onStartup: { addListener() {} } }, storage: { onChanged: { addListener() {} } } };
+  </script>
+  <script src="../src/background/content-scripts.js"></script>
   <script src="../src/background/fans.js"></script>
   <script src="../src/shared/player-data.js"></script>
   <script src="../src/features/collection-search/search-trim-main.js"></script>

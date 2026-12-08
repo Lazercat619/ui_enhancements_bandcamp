@@ -79,6 +79,14 @@ html[data-bct-feed] li.story .bct-feed-about-slot { grid-area: about; }
   white-space: nowrap;
 }
 .bct-feed-list li.bct-featured .bct-title { font-weight: bold; }
+/* The track playing in the player bar; while one of an album's tracks is, only that one is bold. */
+.bct-feed-list.bct-has-playing li.bct-featured:not(.bct-playing) .bct-title { font-weight: normal; }
+.bct-feed-list li.bct-playing .bct-title { font-weight: bold; }
+/* Tracks the artist doesn't let be streamed. */
+.bct-feed-list li.bct-no-stream .bct-title,
+.bct-feed-list li.bct-no-stream .bct-n,
+.bct-feed-list li.bct-no-stream .bct-d { opacity: 0.45; }
+html[data-bct-player-on] .bct-feed-list li.bct-no-stream .bct-title { cursor: default; text-decoration: none; }
 .bct-feed-more {
   background: none;
   border: 0;

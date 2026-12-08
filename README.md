@@ -62,7 +62,11 @@ small fixes to Bandcamp's own behavior are on.
   full width and the sidebar is hidden (your new releases are in the new releases tab). Off
   until turned on in the hub.
 - **Music feed layout** (part of the feed filters, on with them): each album's track list to
-  the right of its cover, "supported by" under it, then the album's description (a setting). Track lists come from
+  the right of its cover (all tracks, or the first 15 and "Show all" for longer albums),
+  "supported by" under it, then the album's description (a setting). With the player on, a
+  story's play button plays the release in the bar, and clicking a track plays that track
+  there (instead of opening the album; Ctrl+click still opens it), shown in bold. Tracks the
+  artist doesn't let be streamed are greyed out and do nothing when clicked. Track lists come from
   Bandcamp's album-details request (about 10 KB each), loaded as you scroll and kept 30 days.
 - **Player** (desktop, all Bandcamp pages): a slim bar at the bottom that keeps playing while
   you move between Bandcamp pages. On album and track pages, Bandcamp's own play buttons (the
@@ -164,11 +168,13 @@ python test/smoke.py   # loads the extension into headless Firefox and reads a p
 - `src/manifest.json`: the manifest
 - `src/shared/platform.js`: browser differences (see Browser support); `marks.js`: Listened
   and favorites; `release-format.js`: prices, durations, dates
-- `src/background/`: toolbar button, the image menu, and `releases.js`: release details and
-  your library (owned and wishlisted), fetched for the pages
+- `src/background/`: toolbar button, the image menu, `releases.js`: release details and
+  your library (owned and wishlisted), fetched for the pages, and `content-scripts.js`: which
+  scripts each feature loads on Bandcamp's pages, registered only while the feature is on
 - `src/hub/`: the hub page (toolbar button): tools and feature settings
 - `src/features/`: page features. `settings.js` holds every feature's defaults and saved
-  settings; each feature folder has a content script and stylesheet, listed in the manifest
+  settings; each feature folder has a content script and stylesheet, registered by
+  `background/content-scripts.js` (only Code Sifter's redeem-page scripts are in the manifest)
 - `src/app/`: the Code Sifter page
 - `src/content/`: scripts on the Bandcamp redeem page: `yum-main.js` runs in the page's
   context and drives its code box, `yum-bridge.js` relays messages to it

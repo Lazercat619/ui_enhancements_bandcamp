@@ -142,7 +142,10 @@ Layout (CSS on Bandcamp's own elements plus one inserted block):
   track under it (as now); right, the inserted **Tracklist** (number, title, duration;
   the featured track highlighted), then Bandcamp's **supported by** (`.tralbum-owners`)
   moved under it.
-- Long lists show the first 10 tracks and "Show all 24 tracks".
+- Lists show every track; albums with more than 15 show the first 15 and "Show all 24 tracks"
+  (2026-12-07, the user; was 10). With the player on, a track click plays it in the bar and the
+  story's play button plays the release there. Live-checked. (A full-window-width feed was tried
+  and reverted the same day, at the user's request.)
 - The release's **about** text under supported by, cut to 4 lines with "more": shown in
   the example; a setting, on by default.
 - Clicking a track opens the album page at that track; playing it in place comes with the

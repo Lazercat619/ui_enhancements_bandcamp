@@ -376,9 +376,16 @@
     }
   }
 
-  // The cover of the release playing in the bar shows ⏸.
+  // The cover of the release playing in the bar shows ⏸, and in the feed's track lists the
+  // track in the bar is marked (bold, by feed-layout.css).
   function showCoversPlaying() {
     const r = state?.queue?.[state.at?.r];
+    const current = enabled && r ? r.tracks?.[state.at.t] : null;
+    for (const list of document.querySelectorAll(".bct-feed-list[data-url]")) {
+      const mine = Boolean(current && samePage(r.url, list.dataset.url));
+      list.classList.toggle("bct-has-playing", mine);
+      for (const row of list.children) row.classList.toggle("bct-playing", mine && row.dataset.trackId === String(current.id));
+    }
     for (const b of document.querySelectorAll(".bct-pb-cover")) {
       const mine = Boolean(r && state.playing && samePage(r.url, b.dataset.url));
       b.classList.toggle("bct-pb-playing", mine);
@@ -408,15 +415,41 @@
     addGridButtons();
   }
 
-  // Play a release by its page address: pause or resume if it's the one already playing.
-  function playUrl(url) {
+  // Play a release by its page address: pause or resume if it's the one already playing. With
+  // `track` (an index) or `trackId`, that track: in the release already playing, it jumps there.
+  function playUrl(url, { track = null, trackId = null } = {}) {
     const r = state?.queue?.[state.at?.r];
     const same = r && r.url && samePage(r.url, url);
-    if (same) send("toggle");
-    else send("play", { url, track: 0 });
+    if (same) {
+      const index = track ?? (trackId != null ? r.tracks.findIndex((t) => String(t.id) === String(trackId)) : -1);
+      if (index == null || index < 0 || index === state.at.t) send("toggle");
+      else send("jump", { r: state.at.r, t: index });
+      return;
+    }
+    send("play", { url, track: track ?? 0, trackId });
   }
-  // For the collection toolkit view (another script in this page).
-  document.addEventListener("bct-player-play", (event) => event.detail?.url && enabled && playUrl(event.detail.url));
+  // For other scripts in this page: the collection toolkit view, the feed's track lists.
+  document.addEventListener("bct-player-play", (event) => {
+    const d = event.detail;
+    if (d?.url && enabled) playUrl(d.url, { track: d.track ?? null, trackId: d.trackId ?? null });
+  });
+
+  // The music feed: a story's play button (on its cover) plays that release in the bar, from the
+  // track Bandcamp would have played, instead of the feed's own player.
+  function routeFeedPlay(event) {
+    if (!enabled || (event.button ?? 0) !== 0) return;
+    const art = event.target.closest?.("li.story .tralbum-art-container.track_play_auxiliary");
+    if (!art) return;
+    const story = art.closest("li.story");
+    const link = story.querySelector(".item-link")?.href;
+    if (!link) return;
+    const url = new URL(link);
+    url.search = "";
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.type === "click") playUrl(url.href, { trackId: art.dataset.trackid ?? story.querySelector(".story-innards")?.dataset.trackid ?? null });
+  }
+  for (const type of ["mousedown", "pointerdown", "click"]) document.addEventListener(type, routeFeedPlay, true);
 
   // Another player on the page (Bandcamp's, or a video) pauses the bar.
   document.addEventListener("play", (event) => {
