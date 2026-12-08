@@ -5,14 +5,14 @@ Last updated 2026-12-07. Read this first when resuming.
 ## Built (committed on branch `toolkit-hub`)
 
 - Named **UI Enhancements for Bandcamp** (chosen 2026-12-07; "Bandcamp Enhancement Suite" is taken by a
-  Chrome extension), add-on ID `ui-enhancements-bandcamp@lazercat619`, version 0.2.0. Not published yet.
+  Chrome extension), add-on ID `ui-enhancements-bandcamp@lazercat619`, version 0.3.0. Not published yet.
 - **Hub** (`src/hub/`): the toolbar button's page. Opens Code Sifter, turns features on and off.
 - **Collection layout** (`src/features/collection-layout/`): grid or list, cover size, full
   width, hide "appears in N other collections" and favorite tracks.
 - **Discography layout** (`src/features/discography-layout/`): grid or list, cover size, full
   width. **To be removed** when the discography table is built (decided).
-- **Collection search ignores extra spaces** (`src/features/collection-search/`, on by
-  default): trims the search text before Bandcamp's search; also for the
+- **Collection search ignores extra spaces** (`src/features/collection-search/`, on with the
+  collection toolkit view; its own setting removed 2026-12-07): trims the search text before Bandcamp's search; also for the
   wishlist search. Checked live on the user's collection 2026-12-07.
 - **Artist discography table** (`src/features/discography-table/`, `src/background/releases.js`,
   off until turned on in the hub; replaces the discography grid/list layout): built and

@@ -3,8 +3,7 @@
 (() => {
   if (globalThis.Toolkit) return;
 
-  // Page layouts are off until turned on in the hub. Fixes that only correct Bandcamp's
-  // behavior (collectionSearch) are on.
+  // Features are off until turned on in the hub.
   const FEATURES = {
     collectionLayout: {
       enabled: false,
@@ -23,9 +22,6 @@
     newReleasesTab: {
       enabled: false, // a "new releases" tab on your profile page
       keepDays: 60, // how long releases stay in the list
-    },
-    collectionSearch: {
-      enabled: true, // ignore spaces before and after the collection search text
     },
     feedFilters: {
       enabled: false, // the filter bar on your feed
