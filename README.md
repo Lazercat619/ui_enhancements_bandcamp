@@ -65,6 +65,11 @@ small fixes to Bandcamp's own behavior are on.
 - **Music feed layout** (part of the feed filters, on with them): each album's track list to
   the right of its cover, "supported by" under it, then the album's description (a setting). Track lists come from
   Bandcamp's album-details request (about 10 KB each), loaded as you scroll and kept 30 days.
+- **Supporter cards** (album and track pages): resting the pointer on a fan's icon in
+  "supported by" adds their numbers to Bandcamp's hover box: collection size, items in common
+  with you, artists they follow, followers, and whether you follow them. Each profile is read
+  once and kept 24 hours. Clicking an icon opens the fan's profile in a new tab. Off until
+  turned on in the hub.
 - **Artist discography table** (`<artist>.bandcamp.com/music`): a switch above the releases
   chooses Bandcamp's layout or a table you can sort and filter. **Scan releases** fills in
   each release's type (single or album), tracks, duration, price, release date and physical

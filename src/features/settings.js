@@ -36,6 +36,9 @@
       prices: true, // a price label on each release
       showAbout: true, // the release's description under the track list (feed-layout.js)
     },
+    supporterCards: {
+      enabled: false, // fans' numbers on their icons in "supported by" (album and track pages)
+    },
     discographyTable: {
       enabled: false,
       view: "table", // "table" or "bandcamp", switched on the artist's page

@@ -1,0 +1,19 @@
+/* Supporter cards (supporter-cards.js): lines added to Bandcamp's hover box on a fan's icon. */
+/* Its own dark background, so it reads on any artist's page colors. */
+html[data-bct-sc] .collected-by .tooltip .bct-sc {
+  margin-top: 4px;
+  padding: 4px 7px;
+  background: rgba(24, 24, 24, 0.94);
+  border-radius: 3px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  font-size: 11px;
+  line-height: 1.5;
+  color: #eee;
+  white-space: normal; /* a long line wraps rather than being cut off by Bandcamp's narrow box */
+  text-align: left;
+  position: relative;
+  z-index: 1;
+}
+html[data-bct-sc] .collected-by .bct-sc-follow { color: #7fdc9a; font-weight: bold; }
+/* Keyboard: Bandcamp shows the box on hover only; show it on focus too. */
+html[data-bct-sc] .collected-by a.pic:focus-visible .tooltip { display: block; }

@@ -158,6 +158,21 @@ await test("bulk download: Bandcamp's preparing answer, script-wrapped or plain"
 });
 
 // --- New releases tab (src/features/new-releases/new-releases-data.js) ----------------------------
+await test("supporter cards: read a fan's profile", () => {
+  const blob = (o) => `<div id="pagedata" data-blob="${JSON.stringify(o).replace(/"/g, "&quot;")}"></div>`;
+  const page = blob({
+    fan_data: { name: "wolfnotdog", followers_count: 1, following_bands_count: 95, following_fans_count: 0, fav_genre: "Electronic", is_own_page: false },
+    current_fan: { is_following: false, collection_count: 208 },
+    collection_data: { item_count: 208 }, wishlist_data: { item_count: 16 },
+  }) + '<div class="genre-wrapper">Electronic, 1,018 items in common</div>';
+  const fan = Fans.parseProfile(page);
+  eq([fan.name, fan.items, fan.inCommon, fan.artists, fan.followers, fan.following, fan.wishlist, fan.own],
+    ["wolfnotdog", 208, 1018, 95, 1, false, 16, false]);
+  // Logged out: no "in common", no follow state.
+  const out = Fans.parseProfile(blob({ fan_data: { name: "x", followers_count: 3 }, collection_data: { item_count: 5 } }));
+  eq([out.items, out.inCommon, out.following, out.followers, out.artists], [5, null, null, 3, null]);
+});
+
 await test("new releases: dismissed releases are never added again", () => {
   const N = NewReleasesData;
   const item = (k, pub) => ({ k, type: k[0], t: k, pub });

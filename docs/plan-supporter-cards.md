@@ -46,6 +46,28 @@ Also there, and cheap to show: wishlist size (`wishlist_data.item_count`), fans 
 - Desktop only (phones have no hover); on phones the icons stay links.
 - A **Supporter cards** switch in the hub (on/off).
 
+## Built (2026-12-08)
+
+`src/background/fans.js` (message `fan:get`: the profile read with your login, one at a time,
+kept 24 hours as `fan:<username>`; `Fans.parseProfile` unit-tested) and
+`src/features/supporter-cards/` (on `*.bandcamp.com`); hub card **Supporter cards**, off by
+default.
+- After a short wait on an icon (or focus), lines under the name in Bandcamp's own hover box, one
+  number per line (the box is about 140 px wide): "1,712 items", "281 items in common", "488 artists
+  followed", "18 followers", and "✓ You follow them" when you do ("That's you" on your own icon).
+  "…" while loading, "Couldn't load: …" on failure. Its own dark background, so it reads on any
+  artist's colors.
+- Live logged in, on two albums (Strawberry Station "Future Funk 2024", 60 fans; Male Alchemy
+  "après-ski", a dark page): passing over icons quickly loads nothing; resting shows the card
+  (first fan about 1 s); after a reload it comes from storage; off removes it. Not seen yet: a
+  fan you follow (none on those albums).
+- Clicking an icon opens the fan's profile in a new tab (wanted 2026-12-08), icons added by
+  "more" too. Live: a click opened the fan's profile in a new tab, the album stayed open.
+- Faster (2026-12-08, the user found about 2 s): the wait on an icon is 120 ms, and the
+  background is woken as the pointer enters "supported by". Live: 0.6-1.3 s to the card;
+  the rest is Bandcamp's profile page (0.4-0.8 s to the first byte). Possible later: preload
+  the fans before and after the one rested on.
+
 ## Later, if wanted
 
 - A **Follow** button on the card (Bandcamp's `/fan_follow_cb`; changes your account, so

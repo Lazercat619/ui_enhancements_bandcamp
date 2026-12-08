@@ -26,6 +26,7 @@ Phone testing (Firefox for Android) waits until everything is tested on desktop.
 | New releases tab: tab on your profile, list from your feed page kept 60 days, older releases on scrolling to the bottom, Albums/Tracks/Name your price only, artist filter, New marks, owned marks, wishlist heart on each cover, links open in new tabs, duration and track count, Dismiss (×) | `src/features/new-releases` | unit (2); probe: one release dismissed and gone from the feed's sidebar; live: × buttons drawn, Dismiss all asks first (No changes nothing); a real dismiss checked by the user (2026-12-08); live logged in: 40 releases, sorting, filters, tab switching, reload with #new-releases, New marks, off; scrolling to the bottom 40 → 51, Look further back → 59 | owned marks on a release you own (none of the 40 were). Heart clicked by the user (works, 2026-12-07) |
 | Music feed filters and price labels: kinds (new releases, fans' purchases, suggestions, also bought, follows), suggestion topics, Name your price only, Hide preorders, Show all, sidebar boxes | `src/features/feed-filters` | live logged in: first 10 and 60 more stories, each filter, Show all, reload, off | no unit tests; fixed-price and sale labels (not seen yet) |
 | Music feed layout: track list beside the cover, supported by under it, description (on with the feed filters) | `src/features/feed-layout` | live logged in: desktop, 420 px, off | no unit tests; a real Android phone |
+| Supporter cards: a fan's numbers in Bandcamp's hover box on album pages (items, in common, artists followed, followers, you follow them) | `src/features/supporter-cards`, `src/background/fans.js` | unit (profile reading); live logged in on two albums: hover delay, card, from storage after reload, off | the "You follow them" line on a fan you follow |
 | Chrome groundwork (`shared/platform.js`) | `src/shared` | unit, smoke, live in Firefox | Chrome itself (comes with the port) |
 
 ## Planned
@@ -35,7 +36,6 @@ Phone testing (Firefox for Android) waits until everything is tested on desktop.
 | Wishlist cache | `plan-collection-cache.md` | — (same request as the collection) | |
 | Persistent player with a slim bar (desktop) | `plan-player.md` | live: Firefox audio host (pinned Player tab); probe: stream links of an owned album | media keys from the Player tab; real Bandcamp audio in a visible window |
 | Discography table: prices not seen yet | `plan-discography-details.md` | free, name your price, "or more", preorder, fixed price ("$9"), not for sale, discount codes (2026-12-08; unit tests with the real answers). Bandcamp has no sale prices (the user, 2026-12-08), so every price case is covered | |
-| Supporter hover cards on album pages | `plan-supporter-cards.md` | probe logged in: all five numbers on a fan's profile | |
 | Chrome port | `plan-chrome.md` | — | starts once the Firefox UI is settled |
 
 ## Later (decided, not planned in detail)

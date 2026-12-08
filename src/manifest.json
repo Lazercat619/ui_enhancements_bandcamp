@@ -20,7 +20,7 @@
     "96": "icons/icon.svg"
   },
   "background": {
-    "scripts": ["shared/platform.js", "background/releases.js", "background/downloads.js", "background/background.js"]
+    "scripts": ["shared/platform.js", "background/releases.js", "background/fans.js", "background/downloads.js", "background/background.js"]
   },
   "action": {
     "default_title": "UI Enhancements for Bandcamp",
@@ -65,8 +65,8 @@
     {
       "matches": ["https://*.bandcamp.com/*"],
       "exclude_matches": ["https://bandcamp.com/*"],
-      "js": ["shared/platform.js", "features/settings.js", "shared/marks.js", "shared/wishlist.js", "shared/release-format.js", "features/discography-table/discography-table.js"],
-      "css": ["features/discography-table/discography-table.css"],
+      "js": ["shared/platform.js", "features/settings.js", "shared/marks.js", "shared/wishlist.js", "shared/release-format.js", "features/discography-table/discography-table.js", "features/supporter-cards/supporter-cards.js"],
+      "css": ["features/discography-table/discography-table.css", "features/supporter-cards/supporter-cards.css"],
       "run_at": "document_start"
     }
   ],
