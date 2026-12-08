@@ -40,6 +40,8 @@ request; on the first visit it's "new releases …" until the first load.
 - Grid in the same style as the collection: cover, title, artist, release date
   ("5 Dec 2026"), and the price label from `plan-feed-filters.md` ("Name your price", "$1 or
   more", "· Preorder").
+- (Removed 2026-12-08: the feed's new-release stories are albums only; Bandcamp announces
+  standalone tracks by email, so a Tracks filter had nothing to show.)
 - **☑ Albums ☑ Tracks** checkboxes, as in the collection view (`plan-collection-cache.md`):
   both on by default, the last one can't be unticked, remembered.
 - **Sorted by release date, newest first** (`publish_date`; equal dates keep Bandcamp's

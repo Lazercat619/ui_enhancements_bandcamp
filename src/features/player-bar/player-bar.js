@@ -350,11 +350,57 @@
     if (!enabled || (event.button ?? 0) !== 0) return;
     const art = event.target.closest?.(".collection-item-art-container a.track_play_auxiliary, .collection-item-art-container .item_link_play");
     if (!art) return;
-    const url = art.closest(".collection-item-container")?.querySelector("a.item-link")?.href;
+    const li = art.closest(".collection-item-container");
+    const url = li?.querySelector("a.item-link")?.href;
     if (!url || !/^https:\/\/[^/]+\.bandcamp\.com\//.test(url)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    if (event.type === "click") playUrl(url);
+    if (event.type !== "click") return;
+    if (li.closest("#wishlist-items")) playWishlist(li);
+    else playUrl(url);
+  }
+
+  // The wishlist tab: a cover plays that item's featured track only (the one Bandcamp's own
+  // player plays), and Previous / Next go to the items before and after it on the wishlist, one
+  // featured track each. Again on the item playing: pause or resume.
+  function wishlistItem(li) {
+    const url = li.querySelector("a.item-link")?.href;
+    if (!url) return null;
+    const type = li.dataset.tralbumtype;
+    const text = (selector) => li.querySelector(selector)?.textContent.replace(/\s+/g, " ").trim() ?? "";
+    return {
+      url,
+      key: (type === "a" || type === "t") && li.dataset.tralbumid ? `${type}${li.dataset.tralbumid}` : null,
+      title: text(".collection-item-title"),
+      artist: text(".collection-item-artist").replace(/^by\s+/i, ""),
+      art: li.querySelector("img.collection-item-art")?.src || null,
+      pick: li.dataset.trackid || null,
+    };
+  }
+  // A list of releases from another script (the new releases tab): { list, at } as for playList.
+  document.addEventListener("bct-player-list", (event) => {
+    const { list, at } = event.detail ?? {};
+    if (enabled && list?.[at]) playList(list, at);
+  });
+  function playList(list, at) {
+    const r = state?.queue?.[state.at?.r];
+    if (r && r.url && samePage(r.url, list[at].url) && String(r.pick ?? "") === String(list[at].pick ?? "")) {
+      send("toggle");
+      return;
+    }
+    send("playList", { list, at });
+  }
+  function playWishlist(li) {
+    const items = [...li.closest("#wishlist-items").querySelectorAll("li.collection-item-container")];
+    const list = [];
+    let at = -1;
+    for (const x of items) {
+      const item = wishlistItem(x);
+      if (!item) continue;
+      if (x === li) at = list.length;
+      list.push(item);
+    }
+    if (at >= 0) playList(list, at);
   }
   for (const type of ["mousedown", "pointerdown", "click"]) document.addEventListener(type, routeCollectionCover, true);
 

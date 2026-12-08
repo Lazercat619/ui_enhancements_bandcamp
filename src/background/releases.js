@@ -49,6 +49,8 @@
         purchasable: Boolean(data.is_purchasable),
         digital: data.has_digital_download !== false,
       },
+      // Genre tags as on the release's page, without place tags (isloc), e.g. "Brooklyn".
+      tags: (data.tags ?? []).filter((t) => !t.isloc && t.name).map((t) => t.name),
       packageCount: Object.keys(lite).length,
       physical: Object.keys(lite).length ? null : [], // null: has editions, kinds not read yet
     };
@@ -79,14 +81,15 @@
       }));
   }
 
-  // { key, bandId, url, physical, force } → { entry, network }
-  async function getRelease({ key, bandId, url, physical, force }) {
+  // { key, bandId, url, physical, tags, force } → { entry, network }. tags: details kept from
+  // before tags were read are read again.
+  async function getRelease({ key, bandId, url, physical, tags, force }) {
     if (!/^[at]\d+$/.test(key ?? "")) throw new Error("bad release key");
     const id = storageKey(key);
     let { [id]: entry } = await browser.storage.local.get(id);
     const fresh = entry?.v === VERSION && Date.now() - entry.fetched < PRICE_MAX_AGE;
     let network = false;
-    if (force || !fresh) {
+    if (force || !fresh || (tags && !Array.isArray(entry.tags))) {
       if (!bandId) throw new Error("no band id");
       const api = `${DETAILS_API}?band_id=${encodeURIComponent(bandId)}&tralbum_type=${key[0]}&tralbum_id=${key.slice(1)}`;
       const response = await fetch(api, { credentials: "omit" });

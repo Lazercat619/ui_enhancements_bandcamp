@@ -1,6 +1,8 @@
 // New releases tab (docs/plan-new-releases-tab.md): on your own profile page, logged in, a
 // "new releases" tab after Bandcamp's, listing the releases of artists you follow, newest
-// first, with Albums / Tracks / Name your price only checkboxes, an artist filter and New marks.
+// first, with a Name your price only checkbox, an artist filter and New marks. (No Albums /
+// Tracks checkboxes: your feed's new-release stories are albums; Bandcamp announces standalone
+// tracks by email only, checked 2026-12-08.)
 // The list comes from your feed page (one request, the 40 Bandcamp shows there) and is kept in
 // storage.local "newReleases:<fanId>" = { fetched, opened, items: { key: item } } for some days
 // (hub setting), so it grows past 40. Visiting the feed page adds its releases too, for free.
@@ -10,8 +12,8 @@
 // release; store.back remembers how far back it has looked.
 (() => {
   const root = document.documentElement;
-  const STATE_KEY = "newReleasesState"; // remembered checkboxes
-  // Refreshing reads your feed back to the newest release already known, so it's usually one or
+  const STATE_KEY = "newReleasesState"; // remembered Name your price only checkbox
+  // Refreshing reads your feed back to where the last refresh read it, so it's usually one or
   // two requests: it starts when your profile page loads (if the last one is over 10 minutes
   // old), so the list is ready when you click the tab, and again on clicking the tab (if over a
   // minute old).
@@ -19,7 +21,11 @@
   const REFRESH_ON_OPEN = 60 * 1000;
   const PAUSE = 500; // between feed requests
   const OLDER_PAGES = 10; // feed pages per look further back
-  const NEWEST_PAGES = 20; // feed pages read on refreshing, back to the newest release known
+  const NEWEST_PAGES = 20; // feed pages read on refreshing, back to where the last refresh read
+  // Stories can be dated a little before they show in the feed: each refresh reads back this
+  // far past where the last one started. With no refresh recorded, at least a day back.
+  const STORY_OVERLAP = 60 * 60 * 1000;
+  const FIRST_LOOK = 24 * 60 * 60 * 1000;
   const OLDER_ENOUGH = 6; // or stop once this many releases were added
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // Loading the list and looking further back both change state.store.items: one at a time.
@@ -58,7 +64,7 @@
     fanId: null,
     store: null, // { fetched, opened, items }
     newSince: null, // releases first seen after this are marked New
-    filters: { albums: true, tracks: true, nyp: false, artist: "" },
+    filters: { nyp: false, artist: "" },
     owned: new Set(),
     wishlist: new Set(),
     open: false,
@@ -125,7 +131,7 @@
     ui.refresh.disabled = true;
     try {
       const first = !Object.keys(state.store.items ?? {}).length;
-      const newestKnown = Math.max(0, ...Object.values(state.store.items ?? {}).map((i) => i.pub ?? 0));
+      const startedAt = Date.now();
       const user = location.pathname.split("/")[1];
       const response = await Platform.pageFetch(`https://bandcamp.com/${encodeURIComponent(user)}/feed`, { credentials: "include" });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -135,9 +141,13 @@
       await addReleases(found, first);
       draw();
       // Bandcamp's list of 40 can be days behind; the feed's own "new release" stories aren't.
-      // Read the newest stories back to the newest release known before (or the list's newest).
-      const stopAt = Math.max(newestKnown, Math.max(0, ...found.map((i) => i.pub ?? 0)));
-      let olderThan = Date.now();
+      // Read the newest stories back to where the last refresh started reading them
+      // (store.storiesTo). Not back to the newest release known: one with a later date (seen on
+      // the feed page, or dated ahead) would stop the reading before today's other releases.
+      const stopAt = state.store.storiesTo
+        ? state.store.storiesTo - STORY_OVERLAP
+        : startedAt - FIRST_LOOK;
+      let olderThan = startedAt;
       for (let page = 0; page < NEWEST_PAGES && olderThan > stopAt; page++) {
         if (page) await sleep(PAUSE);
         showStatus(`Checking your feed's newest stories… ${ReleaseFormat.date(olderThan)}`);
@@ -150,6 +160,8 @@
         }
         olderThan = oldest;
       }
+      state.store.storiesTo = startedAt;
+      await save();
       showMessage("");
     } catch (err) {
       showMessage(`Couldn't load new releases: ${err.message}.`);
@@ -315,7 +327,7 @@
     throw new Error("Bandcamp didn't accept it");
   }
 
-  // Dismiss all: every release the list shows now (so the checkboxes and artist filter choose
+  // Dismiss all: every release the list shows now (so the checkbox and artist filter choose
   // which), one at a time, half a second apart. Asks first; the button stops it.
   let dismissingAll = null;
   async function dismissAll() {
@@ -446,7 +458,6 @@
     const f = state.filters;
     const needle = f.artist.trim().toLowerCase();
     return NewReleasesData.sorted(state.store.items).filter((item) =>
-      (item.type === "t" ? f.tracks : f.albums) &&
       (!f.nyp || NewReleasesData.isNameYourPrice(item)) &&
       (!needle || item.a.toLowerCase().includes(needle)));
   }
@@ -543,21 +554,28 @@
     }
   }, { rootMargin: "300px 0px" });
 
-  function discographyUrl(bandUrl) {
-    try {
-      return new URL("/music", bandUrl).href;
-    } catch {
-      return bandUrl;
-    }
+  // The releases shown, in order, each to play its featured track (PlayerData.pickedStub).
+  function playFeatured(item) {
+    const shown = [...ui.grid.querySelectorAll("li[data-key]")].map((li) => state.store.items[li.dataset.key]).filter((x) => x?.u);
+    const at = shown.findIndex((x) => x.k === item.k);
+    if (at < 0) return;
+    const list = shown.map((x) => ({ url: x.u, key: x.k, title: x.t, artist: x.a, art: x.art ? artUrl(x.art) : null, pick: "featured" }));
+    document.dispatchEvent(new CustomEvent("bct-player-list", { detail: { list, at } }));
   }
 
   function releaseElement(item) {
     const li = el("li", "bct-nr-item");
     li.dataset.key = item.k;
-    const link = el("a", "bct-nr-link");
-    link.href = item.u;
-    link.target = "_blank";
-    link.rel = "noopener";
+    // The cover and the text (title and artist, one link: both underlined together) each open
+    // the release's page in a new tab.
+    const newTab = (a) => {
+      a.href = item.u;
+      a.target = "_blank";
+      a.rel = "noopener";
+      return a;
+    };
+    const coverLink = newTab(el("a", "bct-nr-coverlink"));
+    const link = newTab(el("a", "bct-nr-link"));
     const cover = el("div", "bct-nr-cover");
     if (item.art) {
       const img = el("img");
@@ -566,14 +584,18 @@
       img.loading = "lazy";
       cover.append(img);
     }
-    link.append(cover, el("div", "bct-nr-title", item.t));
-    // The artist's discography page, in a new tab (the filter box narrows the list instead).
-    const artist = el("a", "bct-nr-artist", item.a);
-    if (item.bu) {
-      artist.href = discographyUrl(item.bu);
-      artist.target = "_blank";
-      artist.rel = "noopener";
-    }
+    coverLink.append(cover);
+    link.append(el("div", "bct-nr-title", item.t), el("div", "bct-nr-artist", item.a));
+    // With the player on, the cover plays the release's featured track in the bar (Previous and
+    // Next: the releases before and after it here); the title and artist still open its page.
+    const play = el("span", "bct-nr-play");
+    play.setAttribute("aria-hidden", "true");
+    cover.append(play);
+    cover.addEventListener("click", (event) => {
+      if (!document.documentElement.hasAttribute("data-bct-player-on") || event.button !== 0) return;
+      event.preventDefault();
+      playFeatured(item);
+    });
     const meta = el("div", "bct-nr-meta");
     meta.append(item.pub ? ReleaseFormat.date(item.pub) : "");
     const duration = el("div", "bct-nr-duration");
@@ -606,7 +628,7 @@
       dismiss(item, close);
     });
     cover.append(close);
-    li.append(link, artist, meta, duration, price, marks);
+    li.append(coverLink, link, meta, duration, price, marks);
     return li;
   }
 
@@ -662,8 +684,8 @@
   // ---- The tab ----
 
   function saveFilters() {
-    const { albums, tracks, nyp } = state.filters;
-    browser.storage.local.set({ [STATE_KEY]: { albums, tracks, nyp } });
+    const { nyp } = state.filters;
+    browser.storage.local.set({ [STATE_KEY]: { nyp } });
   }
 
   let previousTab = null; // Bandcamp's tab that was active before ours
@@ -745,25 +767,18 @@
     bar.append(el("strong", null, "New releases from artists you follow"), status, refreshButton, dismissAllButton);
 
     const controls = el("div", "bct-nr-controls");
-    const boxes = {};
-    for (const [name, label] of [["albums", "Albums"], ["tracks", "Tracks"], ["nyp", "Name your price only"]]) {
+    {
       const wrap = el("label");
       const input = el("input");
       input.type = "checkbox";
-      input.name = name;
-      input.checked = state.filters[name];
+      input.name = "nyp";
+      input.checked = state.filters.nyp;
       input.addEventListener("change", () => {
-        // Albums and Tracks: the last ticked one stays ticked.
-        if (name !== "nyp" && !input.checked && !boxes[name === "albums" ? "tracks" : "albums"].checked) {
-          input.checked = true;
-          return;
-        }
-        state.filters[name] = input.checked;
+        state.filters.nyp = input.checked;
         saveFilters();
         draw();
       });
-      boxes[name] = input;
-      wrap.append(input, ` ${label}`);
+      wrap.append(input, " Name your price only");
       controls.append(wrap);
     }
     const artist = el("input", "bct-nr-artistfilter");
@@ -819,7 +834,7 @@
     state.fanId = fanId;
     const stored = await browser.storage.local.get([storeKey(), STATE_KEY]);
     state.store = stored[storeKey()] ?? { fetched: 0, opened: null, items: {} };
-    Object.assign(state.filters, stored[STATE_KEY] ?? {});
+    state.filters.nyp = Boolean(stored[STATE_KEY]?.nyp); // older saves also had albums and tracks
     if (!buildUi()) return;
     started = true;
     state.newSince = state.store.opened ?? null;

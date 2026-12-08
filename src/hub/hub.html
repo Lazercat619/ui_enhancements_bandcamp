@@ -73,7 +73,7 @@
 
     <form class="card" data-feature="supporterCards">
       <h3><label><input type="checkbox" name="enabled"> Supporter cards</label></h3>
-      <p class="muted">On album and track pages, resting the pointer on a fan's icon in "supported by" adds their numbers to Bandcamp's hover box: collection size, items in common with you, artists they follow, followers, and whether you follow them. Each fan's profile is loaded once and kept for 24 hours.</p>
+      <p class="muted">On album and track pages, resting the pointer on a fan's icon in "supported by" adds their numbers to Bandcamp's hover box: collection size, items in common with you, artists they follow, followers, and whether you follow them. Each fan's profile is loaded once and kept for 24 hours. The button below also clears other fans' collections cached by the toolkit view.</p>
       <fieldset hidden></fieldset>
       <p class="row"><span class="muted" data-cache-status="fan:"></span>
         <button type="button" data-clear-cache="fan:">Clear cache</button></p>
@@ -107,8 +107,8 @@
     </form>
 
     <form class="card" data-feature="collectionView">
-      <h3><label><input type="checkbox" name="enabled"> Your collection: toolkit view</label></h3>
-      <p class="muted">On your own collection page (logged in), your whole collection is cached in the browser and shown at once, in place of Bandcamp's grid: search, sort, Albums and Tracks. It uses the grid or list setting above. Off: Bandcamp's own grid.</p>
+      <h3><label><input type="checkbox" name="enabled"> Collections: toolkit view</label></h3>
+      <p class="muted">On your own collection page (logged in), your whole collection is cached in the browser and shown at once, in place of Bandcamp's grid: search, sort, Albums and Tracks. <b>Refresh now</b> also reads each release's genre tags (one request per release not read yet, kept), for the Genre menu and the search. Other fans' collections get the same view, read-only (search, sorts, genres; no arranging, folders, favorites or downloads). It uses the grid or list setting above. Off: Bandcamp's own grid.</p>
       <fieldset>
         <legend class="visually-hidden">Collection view settings</legend>
         <p><label><input type="checkbox" name="showHidden"> Include your hidden items</label></p>
@@ -121,7 +121,7 @@
 
     <form class="card" data-feature="newReleasesTab">
       <h3><label><input type="checkbox" name="enabled"> New releases tab</label></h3>
-      <p class="muted">On your profile page (logged in), a "new releases" tab after Bandcamp's: releases from artists you follow, newest first, with Albums, Tracks and Name your price only. Read from your feed page; kept so the list grows past Bandcamp's 40.</p>
+      <p class="muted">On your profile page (logged in), a "new releases" tab after Bandcamp's: releases from artists you follow, newest first, with Name your price only. Read from your feed page; kept so the list grows past Bandcamp's 40.</p>
       <fieldset>
         <legend class="visually-hidden">New releases tab settings</legend>
         <p class="size"><label>Keep releases for <input type="range" name="keepDays" min="14" max="180" step="1" data-unit="days"></label> <output></output></p>

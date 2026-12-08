@@ -28,6 +28,8 @@
 (() => {
   const root = document.documentElement;
   const STATE_KEY = "collectionViewState"; // remembered sort and filters
+  const GENRES_KEY = "genres"; // { key: [genre tags] }, read by Refresh now, shared by all collections
+  const PAUSE = 500; // after each request to Bandcamp while scanning genres
   const PLAYS_KEY = "plays"; // play counts, written by the Player tab (PlayerData.addPlay)
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -48,7 +50,7 @@
 
   // ---- Fetching ------------------------------------------------------------------------------
 
-  const CACHE_VERSION = 2;
+  const CACHE_VERSION = 3; // 3: band IDs (bid), for reading genres
 
   function toItem(raw, downloadPages) {
     const sale = raw.sale_item_type && raw.sale_item_id ? `${raw.sale_item_type}${raw.sale_item_id}` : null;
@@ -57,6 +59,7 @@
       type: raw.tralbum_type === "t" ? "t" : "a",
       t: raw.item_title ?? raw.album_title ?? "",
       a: raw.band_name ?? "",
+      bid: raw.band_id ? String(raw.band_id) : "",
       u: raw.item_url ?? "",
       art: raw.item_art_id ?? null,
       b: raw.purchased ? Date.parse(raw.purchased) : null,
@@ -97,7 +100,9 @@
     pageCounts: null,
     cache: null,
     fetching: false,
-    filters: { text: "", sort: "custom", albums: true, tracks: true, hidden: "all", folder: "all", favorites: false },
+    own: true, // your own collection; another fan's is shown read-only
+    filters: { text: "", sort: "custom", albums: true, tracks: true, hidden: "all", folder: "all", favorites: false, genre: "" },
+    genres: {}, // key → genre tags, from GENRES_KEY
     marks: {}, // shared marks: { key: { l, f } }
     downloading: false, // Download mode is on
     downloaded: {}, // { key: { f: format, at: ms } }
@@ -215,7 +220,7 @@
   let matched = [];
   let drawn = 0;
 
-  const useFolders = () => Boolean(state.settings?.useFolders);
+  const useFolders = () => state.own && Boolean(state.settings?.useFolders);
 
   function inFolder(key) {
     const f = state.filters.folder;
@@ -282,13 +287,17 @@
   function applyView({ keep = false } = {}) {
     if (!ui || !state.cache) return;
     const f = state.filters;
-    const showHidden = state.settings.showHidden;
+    const showHidden = state.settings.showHidden && state.own;
     const needle = f.text.toLowerCase();
+    // The text search also finds genre tags; the Genre menu keeps one genre.
+    const tagged = (key) => (state.genres[key] ?? []).join(" ").toLowerCase().includes(needle);
+    const hasGenre = (key) => (state.genres[key] ?? []).some((g) => g.toLowerCase() === f.genre);
     matched = sortedEntries(f.sort).filter(({ item, text }) =>
       (item.type === "t" ? f.tracks : f.albums) &&
       (showHidden ? (f.hidden === "all" || (f.hidden === "hidden") === item.h) : !item.h) &&
-      (!needle || text.includes(needle)) &&
-      (!f.favorites || isFavorite(item.k)) &&
+      (!needle || text.includes(needle) || tagged(item.k)) &&
+      (!f.genre || hasGenre(item.k)) &&
+      (!f.favorites || (state.own && isFavorite(item.k))) &&
       inFolder(item.k));
     if (keep && drawn) {
       const list = matched.slice(0, Math.min(drawn, matched.length));
@@ -312,6 +321,131 @@
     ui.hiddenFilter.hidden = !showHidden;
   }
 
+  // ---- Genres -----------------------------------------------------------------------------------
+  // Each release's genre tags, as on its page, from the release details the extension keeps
+  // (background/releases.js): one request per release not read before, so Refresh now reads
+  // them when asked, with a pause after each request, and keeps a small index (GENRES_KEY)
+  // shared by every collection shown here.
+
+  let scanning = null; // { stopped }
+
+  function genreCounts() {
+    const showHidden = state.settings.showHidden && state.own;
+    const counts = new Map(); // lower case → { name, n }
+    for (const item of state.cache?.items ?? []) {
+      if (item.h && !showHidden) continue;
+      for (const name of new Set(state.genres[item.k] ?? [])) {
+        const id = name.toLowerCase();
+        const c = counts.get(id) ?? counts.set(id, { name, n: 0 }).get(id);
+        c.n += 1;
+      }
+    }
+    // Alphabetical, accents ignored (sortKey), like the Artist and Title sorts.
+    return [...counts.entries()].sort((a, b) => cmp(sortKey(a[0]), sortKey(b[0])) || cmp(a[0], b[0]));
+  }
+
+  function showGenres() {
+    if (!ui || !state.cache) return;
+    const list = genreCounts();
+    const current = state.filters.genre;
+    const options = [["", "All genres"]];
+    for (const [id, { name, n }] of list) options.push([id, `${name} (${n.toLocaleString()})`]);
+    if (current && !list.some(([id]) => id === current)) options.push([current, current]);
+    ui.genre.replaceChildren(...options.map(([value, text]) => {
+      const o = el("option", null, text);
+      o.value = value;
+      return o;
+    }));
+    ui.genre.value = current;
+    if (!scanning && !state.fetching) showStatus();
+  }
+
+  const genresLeft = () => state.cache?.items.filter((i) => !state.genres[i.k]).length ?? 0;
+
+  // Refresh now: caches the collection again, then reads the genres not read yet. While it
+  // reads genres, the button stops it (what's read is kept; the next Refresh goes on).
+  async function refreshNow() {
+    if (scanning) {
+      scanning.stopped = true;
+      ui.refresh.disabled = true;
+      return;
+    }
+    await refreshCache(true);
+    await scanGenres();
+  }
+
+  let genresTimer = null;
+  function showGenresSoon() {
+    clearTimeout(genresTimer);
+    genresTimer = setTimeout(showGenres, 300);
+  }
+
+  async function saveGenres(found) {
+    if (!Object.keys(found).length) return;
+    // Merged with the stored index: another tab may be scanning too.
+    const { [GENRES_KEY]: stored = {} } = await browser.storage.local.get(GENRES_KEY);
+    await browser.storage.local.set({ [GENRES_KEY]: Object.assign(stored, found) });
+  }
+
+  const ask = (message) => browser.runtime.sendMessage(message).then((answer) => {
+    if (answer?.error) throw new Error(answer.error);
+    return answer;
+  });
+
+  async function readGenres(item) {
+    let bandId = item.bid;
+    try {
+      return await ask({ type: "release:get", key: item.k, bandId, tags: true });
+    } catch (err) {
+      if (bandId || !item.u) throw err;
+      // No band ID known: read it from the release's page.
+      bandId = (await ask({ type: "release:bandId", url: item.u })).bandId;
+      const answer = await ask({ type: "release:get", key: item.k, bandId, tags: true });
+      return { ...answer, network: true };
+    }
+  }
+
+  async function scanGenres() {
+    const todo = state.cache?.items.filter((i) => !state.genres[i.k]) ?? [];
+    if (scanning || !todo.length || state.fetching) return;
+    const run = scanning = { stopped: false };
+    ui.refresh.textContent = "Stop reading genres";
+    ui.refresh.disabled = false;
+    ui.progress.hidden = false;
+    ui.progress.max = todo.length;
+    let done = 0;
+    let failed = 0;
+    let found = {};
+    for (const item of todo) {
+      if (run.stopped) break;
+      let network = false;
+      try {
+        const answer = await readGenres(item);
+        network = answer.network;
+        found[item.k] = answer.entry.tags ?? [];
+        state.genres[item.k] = found[item.k];
+      } catch {
+        failed += 1;
+      }
+      done += 1;
+      ui.progress.value = done;
+      showStatus(`Reading genres… ${done.toLocaleString()} of ${todo.length.toLocaleString()}`);
+      if (done % 25 === 0) {
+        await saveGenres(found);
+        found = {};
+        showGenresSoon();
+      }
+      if (network && !run.stopped) await sleep(PAUSE);
+    }
+    await saveGenres(found);
+    scanning = null;
+    ui.refresh.textContent = "Refresh now";
+    ui.refresh.disabled = false;
+    ui.progress.hidden = true;
+    showGenres();
+    showMessage(failed ? `Couldn't read the genres of ${failed.toLocaleString()} release${failed === 1 ? "" : "s"}; Refresh now tries them again.` : "");
+  }
+
   function ago(ms) {
     const minutes = Math.round((Date.now() - ms) / 60000);
     if (minutes < 1) return "just now";
@@ -327,7 +461,9 @@
     }
     if (!state.cache) return;
     const hidden = state.cache.items.filter((i) => i.h).length;
-    ui.status.textContent = `${state.cache.items.length.toLocaleString()} items${hidden ? ` (${hidden.toLocaleString()} hidden)` : ""} · updated ${ago(state.cache.fetched)}`;
+    const left = genresLeft();
+    ui.status.textContent = `${state.cache.items.length.toLocaleString()} items${hidden ? ` (${hidden.toLocaleString()} hidden)` : ""} · updated ${ago(state.cache.fetched)}`
+      + (left ? ` · genres of ${left.toLocaleString()} not read yet (Refresh now reads them)` : "");
   }
 
   function layoutAttributes() {
@@ -340,8 +476,9 @@
   // ---- Controls --------------------------------------------------------------------------------
 
   function saveFilters() {
-    const { sort, albums, tracks, hidden, folder, favorites } = state.filters;
-    browser.storage.local.set({ [STATE_KEY]: { sort, albums, tracks, hidden, folder, favorites, format: state.format } });
+    if (!state.own) return; // another fan's collection: your own settings stay as they are
+    const { sort, albums, tracks, hidden, folder, favorites, genre } = state.filters;
+    browser.storage.local.set({ [STATE_KEY]: { sort, albums, tracks, hidden, folder, favorites, genre, format: state.format } });
   }
 
   function buildUi(container) {
@@ -349,12 +486,13 @@
     box.setAttribute("aria-label", "Collection, toolkit view");
 
     const bar = el("div", "bct-cv-bar");
-    const title = el("strong", null, "Toolkit view");
+    const title = el("strong", null, state.own ? "Toolkit view" : "Toolkit view (read-only)");
     const status = el("span", "bct-cv-status");
     status.setAttribute("aria-live", "polite");
     const refresh = el("button", "bct-cv-button", "Refresh now");
     refresh.type = "button";
-    refresh.addEventListener("click", () => refreshCache(true));
+    refresh.title = "Caches the collection again, then reads the genre tags of releases not read yet (one request each; you can stop and go on later).";
+    refresh.addEventListener("click", refreshNow);
     const progress = el("progress", "bct-cv-progress");
     progress.hidden = true;
     const hubNote = el("span", "bct-cv-muted", "Switch views in the extension's hub (toolbar button).");
@@ -363,14 +501,16 @@
     const controls = el("div", "bct-cv-controls");
     const search = el("input", "bct-cv-search");
     search.type = "search";
-    search.placeholder = "Search your collection…";
-    search.setAttribute("aria-label", "Search your collection");
+    const whose = state.own ? "your collection" : "this collection";
+    search.placeholder = `Search ${whose} (titles, artists, genres)…`;
+    search.setAttribute("aria-label", `Search ${whose}`);
     search.addEventListener("input", () => { state.filters.text = search.value.trim(); applyView(); });
 
     const sortLabel = el("label", null, "Sort ");
     const sort = el("select");
     sort.name = "sort";
     for (const [value, text] of [["custom", "Custom order"], ["bought", "Date bought, newest"], ["boughtOld", "Date bought, oldest"], ["played", "Most played"], ["playedLeast", "Least played"], ["artist", "Artist"], ["title", "Title"]]) {
+      if (value === "custom" && !state.own) continue; // your own arrangement only
       const o = el("option", null, text);
       o.value = value;
       sort.append(o);
@@ -439,7 +579,16 @@
     download.setAttribute("aria-pressed", "false");
     download.addEventListener("click", () => setDownloading(!state.downloading));
 
-    controls.append(search, sortLabel, kinds, hiddenFilter, favWrap, arrange, download, count);
+    // Genres: a menu of the tags read so far (by Refresh now), with counts.
+    const genreLabel = el("label", null, "Genre ");
+    const genre = el("select");
+    genre.name = "genre";
+    genre.addEventListener("change", () => { state.filters.genre = genre.value; saveFilters(); applyView(); });
+    genreLabel.append(genre);
+
+    controls.append(search, sortLabel, kinds, hiddenFilter, genreLabel);
+    if (state.own) controls.append(favWrap, arrange, download);
+    controls.append(count);
 
     // Shown in Download mode: format, quick selections, start, progress and results.
     const dlBar = el("div", "bct-cv-dlbar");
@@ -543,8 +692,9 @@
     // development, Firefox runs the new version in tabs already open): replace it.
     for (const old of document.querySelectorAll(".bct-cv, .bct-cv-foldermenu, .bct-cv-ghost")) old.remove();
     container.prepend(box);
+    box.classList.toggle("bct-cv-readonly", !state.own);
     ui = {
-      root: box, status, progress, refresh, count, message, empty, grid, hiddenFilter, arrange, sort, selection, selectionMoves, folderBar, favCount,
+      root: box, status, progress, refresh, count, message, empty, grid, hiddenFilter, arrange, sort, selection, selectionMoves, folderBar, favCount, genre,
       download, dlStart, dlRun, dlProgress, dlLine, dlResults, format, dlNone: dlPicks.querySelector('[data-pick="none"]'),
     };
   }
@@ -1166,28 +1316,30 @@
 
   // ---- Cache ------------------------------------------------------------------------------------
 
-  const cacheKey = () => `collection:${state.fanId}`;
+  // Another fan's collection is kept apart from yours (cleared with fan profiles in the hub).
+  const cacheKey = () => `${state.own ? "collection" : "othercollection"}:${state.fanId}`;
 
   // Fetches everything again when the page's counts differ from those at the last fetch (a
   // purchase, an item hidden or removed), or when asked to. The old cache shows meanwhile.
   async function refreshCache(force) {
-    if (state.fetching) return;
+    if (state.fetching || scanning) return;
     const same = state.cache?.v === CACHE_VERSION && JSON.stringify(state.cache.pageCounts) === JSON.stringify(state.pageCounts);
     if (!force && same) return;
     state.fetching = true;
     ui.refresh.disabled = true;
     ui.progress.hidden = false;
-    const expected = (state.pageCounts.visible ?? 0) + (state.pageCounts.hidden ?? 0);
+    const expected = (state.pageCounts.visible ?? 0) + (state.own ? state.pageCounts.hidden ?? 0 : 0);
+    const whose = state.own ? "your collection" : "this collection";
     ui.progress.max = expected || 1;
     let loaded = 0;
     const onBatch = (n) => {
       loaded += n;
       ui.progress.value = Math.min(loaded, ui.progress.max);
-      showStatus(`Caching your collection… ${loaded.toLocaleString()} of about ${expected.toLocaleString()}`);
+      showStatus(`Caching ${whose}… ${loaded.toLocaleString()} of about ${expected.toLocaleString()}`);
     };
     try {
       const visible = await fetchAll("collection_items", state.fanId, onBatch);
-      const hidden = await fetchAll("hidden_items", state.fanId, onBatch).catch(() => []);
+      const hidden = state.own ? await fetchAll("hidden_items", state.fanId, onBatch).catch(() => []) : [];
       const seen = new Set();
       const items = [...visible, ...hidden.map((i) => ({ ...i, h: true }))]
         .filter((i) => !seen.has(i.k) && seen.add(i.k))
@@ -1197,12 +1349,13 @@
       showMessage("");
       render();
     } catch (err) {
-      showMessage(`Couldn't cache your collection: ${err.message}. ${state.cache ? "Showing the last cached copy." : "Bandcamp's grid is shown instead."}`);
+      showMessage(`Couldn't cache ${whose}: ${err.message}. ${state.cache ? "Showing the last cached copy." : "Bandcamp's grid is shown instead."}`);
     } finally {
       state.fetching = false;
       ui.refresh.disabled = false;
       ui.progress.hidden = true;
       showStatus();
+      showGenres();
     }
   }
 
@@ -1212,13 +1365,22 @@
   async function start() {
     const container = document.getElementById("collection-grid");
     const blob = pageData();
-    // Only your own collection, logged in.
-    if (!container || !blob.fan_data?.is_own_page || !blob.fan_data?.fan_id) return;
+    // Your own collection (logged in), or another fan's, read-only.
+    if (!container || !blob.fan_data?.fan_id) return;
     started = true;
+    state.own = Boolean(blob.fan_data.is_own_page);
     state.fanId = blob.fan_data.fan_id;
     state.pageCounts = { visible: blob.collection_data?.item_count ?? null, hidden: blob.hidden_data?.item_count ?? null };
-    const stored = await browser.storage.local.get([cacheKey(), STATE_KEY, orderKey(), foldersKey(), downloadedKey(), PLAYS_KEY]);
+    const stored = await browser.storage.local.get([cacheKey(), STATE_KEY, orderKey(), foldersKey(), downloadedKey(), PLAYS_KEY, GENRES_KEY]);
     state.plays = stored[PLAYS_KEY] ?? {};
+    state.genres = stored[GENRES_KEY] ?? {};
+    // Genres read in another tab (or cleared in the hub).
+    browser.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local" || !changes[GENRES_KEY]) return;
+      state.genres = { ...(changes[GENRES_KEY].newValue ?? {}), ...(scanning ? state.genres : {}) };
+      showGenresSoon();
+      if (state.filters.genre || state.filters.text) applyView({ keep: true });
+    });
     state.downloaded = stored[downloadedKey()] ?? {};
     if (stored[STATE_KEY]?.format) state.format = stored[STATE_KEY].format;
     state.cache = stored[cacheKey()] ?? null;
@@ -1254,7 +1416,8 @@
       state.order = CollectionOrder.merge(keys, state.cache.items.map((i) => i.k));
       applyView({ keep: true });
     });
-    Object.assign(state.filters, stored[STATE_KEY] ?? {});
+    if (state.own) Object.assign(state.filters, stored[STATE_KEY] ?? {});
+    else state.filters.sort = "bought";
     buildUi(container);
     render();
     if (state.cache) showStatus();
@@ -1269,6 +1432,7 @@
     root.toggleAttribute("data-bct-cview-ready", Boolean(state.settings.enabled && state.cache));
     layoutAttributes();
     if (state.cache) drawAll();
+    showGenres();
   }
 
   Toolkit.load().then((all) => { state.layout = all.collectionLayout; });

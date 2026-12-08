@@ -8,7 +8,7 @@
   const URL_ = browser.runtime.getURL("player/player.html");
   const KEY = "player:state";
   // Commands that start or continue sound and so need the Player tab.
-  const NEEDS_HOST = new Set(["play", "enqueue", "toggle", "resume", "next", "prev", "seek", "jump"]);
+  const NEEDS_HOST = new Set(["play", "playList", "enqueue", "toggle", "resume", "next", "prev", "seek", "jump"]);
   let ready = null; // resolves when a newly opened Player tab says it's ready
 
   async function host() {
@@ -61,12 +61,13 @@
         return { ok: true };
       }
       // Read the track list while the Player tab opens, instead of after.
+      const first = command === "playList" ? message.list?.[message.at]?.url : null;
       const reading = !message.release && message.url && (command === "play" || command === "enqueue")
         ? readRelease(message.url).catch(() => null)
-        : null;
+        : first ? readRelease(first).catch(() => null) : null;
       where = await openHost(sender?.tab);
       const release = await reading;
-      if (release) message = { ...message, release };
+      if (release) message = command === "playList" ? { ...message, first: release } : { ...message, release };
     }
     return browser.runtime.sendMessage({ ...message, type: "player:do" });
   }

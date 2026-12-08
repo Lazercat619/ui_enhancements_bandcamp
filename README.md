@@ -10,10 +10,11 @@ small fixes to Bandcamp's own behavior are on.
   you press **Redeem code**.
 - **Collection and wishlist layout** (`bandcamp.com/<fan>`): grid or list view, cover size,
   full window width, and hiding "appears in N other collections" and favorite tracks.
-- **Collection toolkit view** (your own `bandcamp.com/<you>`, logged in; the profile page then
+- **Collection toolkit view** (your own `bandcamp.com/<you>`, logged in, and other fans' collections read-only; the profile page then
   uses the full window width): your whole collection,
   hidden items included, cached in the browser and shown at once in place of Bandcamp's grid,
-  with search, sorting (including Most played and Least played, by plays in the extension's player), Albums/Tracks checkboxes and a hidden-items filter (Bandcamp's "hidden
+  with search (titles, artists and genre tags), a Genre menu (Refresh now also reads each release's tags, once),
+  sorting (including Most played and Least played, by plays in the extension's player), Albums/Tracks checkboxes and a hidden-items filter (Bandcamp's "hidden
   items" and "not seeing a purchase?" links are removed). The wishlist tab shows each item's current price, as in the new releases tab
   (read as items come into view, kept 30 days). Searches ignore
   spaces before and after the text, in the toolkit view and in Bandcamp's own collection search. Uses the grid or
@@ -48,9 +49,10 @@ small fixes to Bandcamp's own behavior are on.
   price ("Name your price", "$1 or more"…), **New** marks for releases newer than any the tab
   had when you last opened it, an **owned** mark, and a **♡ heart** on each cover (bottom right) that adds the
   release to your Bandcamp wishlist, or removes it when the heart is filled; the page's
-  wishlist tab (count and items) follows without a reload. **Albums**, **Tracks**, **Name your price
-  only** and an artist filter box. Clicking a release opens its page, and clicking an artist
-  opens their discography, each in a new tab. Read from your
+  wishlist tab (count and items) follows without a reload. **Name your price
+  only** and an artist filter box. Clicking a title or an artist opens the release's page in a
+  new tab; with the player on, clicking a cover plays its featured track in the bar (previous/next:
+  the releases before and after it in the tab). Read from your
   feed page and its newest stories, since Bandcamp's own list can be days behind (as soon as
   your profile page loads, again when you click the tab, or **Refresh**); visiting the feed adds its releases
   too. Kept for 60 days (a hub setting), so the list grows past the 40 Bandcamp shows.
@@ -77,7 +79,8 @@ small fixes to Bandcamp's own behavior are on.
   adds the release to the end of the queue; it shows only when something is queued and this
   release isn't in the queue yet. On your collection page (Bandcamp's grid or the toolkit view)
   a click on a cover plays that release in the bar (a ▶ shows on hover); the title opens
-  its page in a new tab. On artists' music pages, each cover (Bandcamp's grid or the table) gets
+  its page in a new tab. On the wishlist tab, a cover plays only that item's featured track, and
+  previous/next go to the items before and after it on the wishlist. On artists' music pages, each cover (Bandcamp's grid or the table) gets
   a ▶ on hover that plays the release in the bar; the rest of the cover still opens its page. The bar has previous, play/pause, next, a seek bar,
   volume, a queue panel and close (which stops the music). The audio plays in a pinned
   "Player" tab: the first Play shows it for a moment, then switches back. Plays Bandcamp's

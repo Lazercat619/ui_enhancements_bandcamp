@@ -54,7 +54,7 @@
   async function fresh(r) {
     const old = state.queue[r];
     if (old.tracks.some((t) => t.file) && Date.now() - (fileTimes.get(old.key) ?? 0) < STALE) return old;
-    const read = await readRelease(old.url);
+    const read = PlayerData.onlyPicked(await readRelease(old.url), old.pick);
     fileTimes.set(read.key, Date.now());
     state.queue[r] = read;
     return read;
@@ -117,6 +117,19 @@
       state = { ...(state ?? {}), queue: [r], at: { r: 0, t: track }, volume: state?.volume ?? 1 };
       audio.volume = state.volume;
       await playAt({ r: 0, t: track });
+    },
+    // One track of each release in `list` (PlayerData.pickedStub), starting at index `at`; `first`:
+    // that release already read (by the background while this tab opened).
+    async playList({ list, at = 0, first = null }) {
+      const queue = list.map(PlayerData.pickedStub);
+      if (!queue[at]) return;
+      if (first) {
+        queue[at] = PlayerData.onlyPicked(first, queue[at].pick);
+        fileTimes.set(queue[at].key, Date.now());
+      }
+      state = { ...(state ?? {}), queue, at: { r: at, t: 0 }, volume: state?.volume ?? 1 };
+      audio.volume = state.volume;
+      await playAt({ r: at, t: 0 });
     },
     async enqueue({ url, release: given }) {
       const r = given ?? (await readRelease(url));

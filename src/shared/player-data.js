@@ -36,6 +36,7 @@
     return {
       key: `${type}${data.id}`,
       url: data.url || pageUrl,
+      featured: data.featured_track_id ?? null, // the track Bandcamp's own player starts with
       title: data.current?.title ?? tracks[0]?.title ?? "",
       artist: data.artist ?? "",
       art: data.art_id ? `https://f4.bcbits.com/img/a${String(data.art_id).padStart(10, "0")}_2.jpg` : null,
@@ -77,7 +78,8 @@
         t = queue[r].tracks.length;
         continue;
       }
-      if (playable(queue[r], t)) return { r, t };
+      // As in next(): a release not read yet counts as playable.
+      if (playable(queue[r], t) || !queue[r].tracks.some((x) => "file" in x)) return { r, t };
     }
   }
 
@@ -85,6 +87,26 @@
   function firstPlayable(release, t = 0) {
     for (let i = t; i < (release?.tracks.length ?? 0); i++) if (playable(release, i)) return i;
     return null;
+  }
+
+  // A list of releases to play one track of each (the wishlist and the new releases tab: each
+  // item's featured track), { url, key, title, artist, art, pick: track id or "featured" (the
+  // release's own featured track, known once its page is read) }, as queue entries not read yet:
+  // the Player tab reads each when it gets there and keeps only that track (onlyPicked).
+  function pickedStub(item) {
+    return {
+      key: item.key ?? null, url: item.url, title: item.title ?? "", artist: item.artist ?? "", art: item.art ?? null,
+      pick: item.pick != null ? String(item.pick) : null,
+      tracks: [{ n: 1, title: item.trackTitle || item.title || "", id: item.pick ?? null, d: 0 }],
+    };
+  }
+  function onlyPicked(release, pick) {
+    if (pick == null) return release;
+    const id = pick === "featured" ? release.featured : pick;
+    const found = id != null ? release.tracks.filter((t) => String(t.id) === String(id)) : [];
+    // Not found: the first track that can be streamed (or the first track).
+    const fallback = release.tracks.filter((t) => t.file).slice(0, 1);
+    return { ...release, pick: String(pick), tracks: found.length ? found : fallback.length ? fallback : release.tracks.slice(0, 1) };
   }
 
   // Where the position is now: the stored position moves on with the clock while playing.
@@ -111,5 +133,5 @@
     return { ...plays, [key]: { n: (plays?.[key]?.n ?? 0) + 1, at: now } };
   }
 
-  globalThis.PlayerData = { releaseFromHtml, releaseFromTralbum, next, previous, firstPlayable, positionNow, time, PLAYS_KEY, playedEnough, addPlay };
+  globalThis.PlayerData = { releaseFromHtml, releaseFromTralbum, next, previous, firstPlayable, positionNow, time, pickedStub, onlyPicked, PLAYS_KEY, playedEnough, addPlay };
 })();

@@ -257,6 +257,9 @@ html.bct-cv-dragging-now, html.bct-cv-dragging-now * { cursor: grabbing !importa
 .bct-cv-star:focus-visible,
 .bct-cv-star[aria-pressed="true"] { opacity: 1; }
 .bct-cv-star[aria-pressed="true"] { color: #e0a800; }
+/* Another fan's collection (read-only): no favorites, selection or moves. */
+.bct-cv-readonly .bct-cv-star, .bct-cv-readonly .bct-cv-tools { display: none !important; }
+
 /* Bandcamp underlines every button on hover (button:hover); not these icon buttons. */
 .bct-cv-star:hover { color: #e0a800; text-decoration: none; }
 .bct-cv-move:hover { text-decoration: none; }

@@ -169,6 +169,17 @@ await test("releases: tracks say whether they can be streamed", async () => {
   eq(r.tracks.map((t) => t.s), [false, true, true]);
 });
 
+await test("releases: genre tags, without place tags", () => {
+  // Tags as Bandcamp's album-details answer gives them (checked 2026-12-08); places have isloc.
+  const r = Releases.fromApi({ type: "a", tracks: [], tags: [
+    { name: "ambient", norm_name: "ambient", isloc: false },
+    { name: "Brooklyn", norm_name: "brooklyn", isloc: true, loc_id: 2047144689 },
+    { name: "drone", norm_name: "drone" },
+  ] });
+  eq(r.tags, ["ambient", "drone"]);
+  eq(Releases.fromApi({ type: "a", tracks: [] }).tags, []);
+});
+
 await test("content scripts: only the features that are on are registered", async () => {
   const R = ContentScripts.registrations;
   const off = Object.fromEntries(Object.keys(ContentScripts.FEATURES).map((id) => [id, { enabled: false }]));
@@ -209,6 +220,31 @@ await test("player: reads a release page's tracks", () => {
     [2, "Two", null, "https://x.bandcamp.com/track/two"],
   ]);
   eq(PlayerData.releaseFromHtml("<p>no data</p>", "https://x"), null);
+});
+
+await test("player: the wishlist plays each item's featured track, one after another", () => {
+  const list = [
+    { url: "https://a.bandcamp.com/album/x", key: "a1", title: "X", artist: "A", pick: "11" },
+    { url: "https://b.bandcamp.com/album/y", key: "a2", title: "Y", artist: "B", pick: "22" },
+    { url: "https://c.bandcamp.com/track/z", key: "t3", title: "Z", artist: "C", pick: "33" },
+  ];
+  const queue = list.map(PlayerData.pickedStub);
+  eq(queue[1].tracks.length, 1);
+  // Not read yet: Next and Previous still move one item along.
+  eq(PlayerData.next(queue, { r: 0, t: 0 }), { r: 1, t: 0 });
+  eq(PlayerData.previous(queue, { r: 2, t: 0 }), { r: 1, t: 0 });
+  eq(PlayerData.previous(queue, { r: 0, t: 0 }), null);
+  // Once read, only the featured track is kept (the first track if it isn't on the page).
+  const read = { key: "a2", url: list[1].url, tracks: [{ id: 21, file: "f21" }, { id: 22, file: "f22" }, { id: 23, file: "f23" }] };
+  queue[1] = PlayerData.onlyPicked(read, queue[1].pick);
+  eq(queue[1].tracks.map((t) => t.id), [22]);
+  eq(PlayerData.onlyPicked(read, "99").tracks.map((t) => t.id), [21]);
+  eq(PlayerData.onlyPicked(read, null).tracks.length, 3);
+  // "featured": the release's own featured track, from its page (new releases tab).
+  eq(PlayerData.onlyPicked({ ...read, featured: 23 }, "featured").tracks.map((t) => t.id), [23]);
+  eq(PlayerData.onlyPicked({ ...read, tracks: [{ id: 1, file: null }, ...read.tracks] }, "featured").tracks.map((t) => t.id), [21]);
+  eq(PlayerData.next(queue, { r: 1, t: 0 }), { r: 2, t: 0 });
+  eq(PlayerData.previous(queue, { r: 2, t: 0 }), { r: 1, t: 0 });
 });
 
 await test("player: counts a play after 30 s, or half of a short track", () => {
