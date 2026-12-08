@@ -18,10 +18,16 @@
   let settings = null;
   let notFan = false;
 
-  // Bandcamp's top bar and footer are components with their own (shadow) DOM, which the page's
-  // stylesheets don't reach: their pictures (your avatar) get the turn-back rule put inside.
-  const SHADOW_HOSTS = "menu-bar, page-footer";
-  const TURN_BACK = "img, picture, video, canvas { filter: contrast(1.14) invert(1) hue-rotate(180deg); }";
+  // Bandcamp's top bar, footer and a profile's playlists tab are components with their own
+  // (shadow) DOM, which the page's stylesheets don't reach: their pictures (your avatar, the
+  // playlists' cover strips) get the turn-back rule put inside. So do the playlist cards' titles
+  // (Bandcamp's CardItem .title), whose emoji would otherwise show inverted: the title is turned
+  // back as a whole and given the light grey the layer makes of dark text, so only the emoji's
+  // colours change.
+  const SHADOW_HOSTS = "menu-bar, page-footer, collection-playlists-tab";
+  const TURN_BACK = `img, picture, video, canvas, [style*="background-image"] { filter: contrast(1.14) invert(1) hue-rotate(180deg); }
+    :is(picture, [style*="background-image"]) img { filter: none; }
+    .card-item .title { filter: contrast(1.14) invert(1) hue-rotate(180deg); color: #d6d6d6 !important; }`;
   function fixShadows() {
     const on = root.hasAttribute("data-bct-dark");
     for (const host of document.querySelectorAll(SHADOW_HOSTS)) {
@@ -47,9 +53,81 @@
       root.append(layer);
     }
     fixShadows();
+    if (on && document.body) wrapEmoji(document.body);
   };
-  // The components fill their shadow DOM once Bandcamp's script has run.
+
+  // Emoji are text, so the layer inverts them along with it; each run of emoji in the page is
+  // wrapped in a span that's turned back (dark-mode.css), as pictures are. Only characters shown
+  // as colour emoji: those that are by default, or asked to be (U+FE0F), with their modifiers,
+  // joins and flags; not ©, ™, ★ and the like, which are drawn in the text's colour. Bandcamp's
+  // components with their own DOM aren't reached (the playlists' titles are turned back whole,
+  // above). Wrapped as the page changes too, while dark mode is on.
+  const EMOJI = /(?:[\u{1F1E6}-\u{1F1FF}]{2}|(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}️)(?:\p{Emoji_Modifier}|️|⃣|[\u{E0020}-\u{E007F}]|‍(?:\p{Emoji_Presentation}|\p{Extended_Pictographic})️?)*)+/gu;
+  const SKIP = "script, style, noscript, textarea, input, select, option, [contenteditable], .bct-emoji, svg";
+  const hasEmoji = (text) => {
+    EMOJI.lastIndex = 0;
+    return EMOJI.test(text);
+  };
+  function wrapText(node) {
+    const parent = node.parentElement;
+    if (!parent || parent.closest(SKIP) || !hasEmoji(node.nodeValue)) return;
+    const text = node.nodeValue;
+    const parts = document.createDocumentFragment();
+    let at = 0;
+    for (const match of text.matchAll(EMOJI)) {
+      if (match.index > at) parts.append(text.slice(at, match.index));
+      const span = document.createElement("span");
+      span.className = "bct-emoji";
+      span.textContent = match[0];
+      parts.append(span);
+      at = match.index + match[0].length;
+    }
+    if (at < text.length) parts.append(text.slice(at));
+    node.replaceWith(parts);
+  }
+  function wrapEmoji(scope) {
+    if (!root.hasAttribute("data-bct-dark") || !scope) return;
+    if (scope.nodeType === Node.TEXT_NODE) {
+      wrapText(scope);
+      return;
+    }
+    if (scope.nodeType !== Node.ELEMENT_NODE || scope.closest(SKIP)) return;
+    const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT, {
+      acceptNode: (node) => (hasEmoji(node.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP),
+    });
+    const found = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) found.push(node);
+    for (const node of found) wrapText(node);
+  }
+  // Text added or changed since the last frame, wrapped together.
+  let pending = new Set();
+  let wrapQueued = false;
+  new MutationObserver((records) => {
+    if (!root.hasAttribute("data-bct-dark")) return;
+    for (const record of records) {
+      if (record.type === "characterData") pending.add(record.target);
+      else for (const node of record.addedNodes) if (!node.classList?.contains("bct-emoji")) pending.add(node);
+    }
+    if (wrapQueued || !pending.size) return;
+    wrapQueued = true;
+    requestAnimationFrame(() => {
+      wrapQueued = false;
+      const batch = pending;
+      pending = new Set();
+      for (const node of batch) if (node.isConnected) wrapEmoji(node);
+    });
+  }).observe(root, { childList: true, subtree: true, characterData: true });
+  document.addEventListener("DOMContentLoaded", () => wrapEmoji(document.body));
+
+  // The components fill their shadow DOM once Bandcamp's script has run; the playlists tab is
+  // only drawn when it's opened, so new ones are looked for as the page changes (once a frame).
   document.addEventListener("DOMContentLoaded", fixShadows);
+  let queued = false;
+  new MutationObserver(() => {
+    if (queued || !root.hasAttribute("data-bct-dark")) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; fixShadows(); });
+  }).observe(root, { childList: true, subtree: true });
   window.addEventListener("load", () => { fixShadows(); setTimeout(fixShadows, 1000); setTimeout(fixShadows, 4000); });
 
   Toolkit.follow("darkMode", (s) => { settings = s; apply(); });

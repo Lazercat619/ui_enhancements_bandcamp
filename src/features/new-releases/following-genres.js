@@ -220,6 +220,78 @@
       timer = setTimeout(search, 150);
     });
     Object.assign(bar, { input, status });
+    placeManage();
+    // Bandcamp may draw the button later, anywhere on the page (it isn't in the genres' box).
+    let queued = false; // once a frame at most: the lists change by the hundred
+    new MutationObserver(() => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; placeManage(); });
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+
+  // Bandcamp's genre visibility control ("Genres you follow are: [public]", which it places over
+  // the top of the list) and its "manage genres" button (your own profile): both moved to the
+  // search row's right end, the button under the control. Both only show on your own page, so
+  // their markup couldn't be checked: they're found by their text, anywhere on the page, and
+  // moved, not copied (their own click and change handling comes with them).
+  function textElement(pattern, skip = null) {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode: (node) => (pattern.test(node.nodeValue) && !skip?.contains(node) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP),
+    });
+    return walker.nextNode()?.parentElement ?? null;
+  }
+
+  let side = null; // the column at the search row's right end
+  let manage = null;
+  let visibility = null;
+  function placeManage() {
+    if (!bar) return;
+    // Already in place: nothing to look for (this runs as the page changes).
+    if (manage?.isConnected && visibility?.isConnected && side?.contains(manage) && side.contains(visibility)) return;
+    if (!side) {
+      side = el("div", "bct-fg-side");
+      bar.append(side);
+      // Lined up with the "new releases" tab above, as the window and the row change.
+      new ResizeObserver(alignSide).observe(bar);
+      document.querySelector('li[data-tab="following-genres"]')?.addEventListener("click", () => requestAnimationFrame(alignSide));
+    }
+    if (!visibility?.isConnected) {
+      const label = textElement(/^\s*genres you follow are:?\s*$/i, side);
+      // The label's box holds its menu too ("public"); without one, the label's own parent.
+      visibility = label ? label.closest("[class*='visibility']") ?? label.parentElement : null;
+      if (visibility && !side.contains(visibility)) {
+        visibility.classList.add("bct-fg-visibility");
+        side.prepend(visibility);
+      }
+    }
+    if (!manage?.isConnected || !side.contains(manage)) {
+      const text = textElement(/^\s*manage genres\s*$/i, side);
+      const found = text ? text.closest("button, a, [role='button']") ?? text : manage;
+      if (found) {
+        manage = found;
+        manage.classList.add("bct-fg-manage");
+        side.append(manage);
+      }
+    }
+    alignSide();
+  }
+
+  // The column starts where the "new releases" tab's text does (new-releases.js draws that tab;
+  // its place depends on the widths of the tabs before it). Without it: the row's right end.
+  function alignSide() {
+    if (!side) return;
+    const tab = document.querySelector("li.bct-nr-tab .tab-title");
+    const target = tab?.getBoundingClientRect();
+    if (!target?.width) {
+      side.style.marginLeft = "";
+      side.classList.remove("bct-fg-side-aligned");
+      return;
+    }
+    side.classList.add("bct-fg-side-aligned");
+    side.style.marginLeft = "0px";
+    const natural = side.getBoundingClientRect().left;
+    side.style.marginLeft = `${Math.max(0, Math.round(target.left - natural))}px`;
   }
 
   // Everyone, or the matches of the box, in place of Bandcamp's list and its "view all".

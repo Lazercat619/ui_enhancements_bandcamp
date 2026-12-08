@@ -1435,6 +1435,40 @@
     showGenres();
   }
 
+  // The playlists tab is a component with its own (shadow) DOM, which the page's stylesheets
+  // don't reach; inside, Bandcamp caps its grid at 1,656 px (a centred .page-wrapper, checked
+  // 2026-12-08). With the toolkit view on, a rule put inside lifts the cap, so the playlists
+  // fill the widened tab like the other tabs (the boxes around it: collection-view.css). The
+  // tab is drawn when it's opened, so it's looked for as the page changes (once a frame).
+  // Also: each card's title and track count / duration as wide as its picture. Bandcamp puts its
+  // "…" menu beside them (a flex row), which narrows them; the menu is moved to the top right
+  // corner of that text instead, on the date's line (which keeps clear of it).
+  const PLAYLISTS_WIDE = `.page-wrapper { max-width: none !important; }
+    .card-item .header { position: relative !important; }
+    .card-item .header > a { flex: 1 1 100% !important; width: 100% !important; }
+    .card-item .header > .header-action { position: absolute !important; top: 0; right: 0; z-index: 1; margin: 0 !important; }
+    .card-item .header:has(> .header-action) .date { padding-right: 36px; }`;
+  function widenPlaylists() {
+    const on = root.hasAttribute("data-bct-cview");
+    for (const host of document.querySelectorAll("collection-playlists-tab")) {
+      const shadow = host.shadowRoot;
+      if (!shadow) continue;
+      let style = shadow.querySelector("style[data-bct-cview]");
+      if (on && !style) {
+        style = document.createElement("style");
+        style.dataset.bctCview = "";
+        style.textContent = PLAYLISTS_WIDE;
+        shadow.append(style);
+      } else if (!on && style) style.remove();
+    }
+  }
+  let widenQueued = false;
+  new MutationObserver(() => {
+    if (widenQueued) return;
+    widenQueued = true;
+    requestAnimationFrame(() => { widenQueued = false; widenPlaylists(); });
+  }).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-bct-cview"] });
+
   Toolkit.load().then((all) => { state.layout = all.collectionLayout; });
   Toolkit.watch((all) => {
     state.layout = all.collectionLayout;

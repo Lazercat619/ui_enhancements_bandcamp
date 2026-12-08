@@ -151,6 +151,28 @@ html[data-bct-fav-artists] .bct-fa-star:hover { color: #e0a800; text-decoration:
    matches replace Bandcamp's list and "view all" button. */
 .bct-fs-bar { display: none; }
 html[data-bct-following-search] .bct-fs-bar { display: flex; align-items: center; gap: 12px; margin: 0 0 16px; }
+/* Bandcamp's genre visibility control and "manage genres" button, moved into the genres' search
+   row (following-genres.js): a column under the "new releases" tab (or at the row's right end),
+   the button under the control, both in
+   the row's flow rather than over the list. */
+html[data-bct-following-search] .bct-fg-side { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+/* The button about a quarter less tall than Bandcamp's (44 px in its stylesheet's look): 33 px,
+   its text centred. */
+html[data-bct-following-search] .bct-fg-side > .bct-fg-manage {
+  height: 33px !important; min-height: 0 !important; box-sizing: border-box !important;
+  padding-top: 0 !important; padding-bottom: 0 !important; line-height: 1 !important;
+  display: inline-flex !important; align-items: center; justify-content: center;
+}
+/* Lined up with the "new releases" tab above (the script sets the left margin): left-aligned. */
+html[data-bct-following-search] .bct-fg-side.bct-fg-side-aligned { align-items: flex-start; }
+html[data-bct-following-search] .bct-fg-side > .bct-fg-visibility,
+html[data-bct-following-search] .bct-fg-side > .bct-fg-manage {
+  position: static !important; float: none !important; margin: 0 !important; inset: auto !important; transform: none !important;
+}
+/* No gap between the sub-tabs (artists & labels, fans, genres) and the search row: Bandcamp
+   puts 14 px under the sub-tabs and 16 px above each tab's contents. */
+html[data-bct-following-search] .follow-grid .following-tabs-wrapper { padding-bottom: 0 !important; }
+html[data-bct-following-search] :is(#following-bands-container, #following-genres-container) > .inner { margin-top: 0 !important; }
 .bct-fs-search { width: 280px; max-width: 100%; padding: 5px 8px; border: 1px solid #ccc; border-radius: 4px; font: inherit; font-size: 14px; }
 .bct-fs-status { color: #777; font-size: 13px; }
 .bct-fs-results { display: none; }

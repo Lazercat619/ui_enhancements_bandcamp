@@ -349,6 +349,15 @@ html[data-bct-cview] .fan-container ol.collection-grid {
   max-width: none !important;
 }
 
+/* The playlists tab (Bandcamp's collection-playlists-tab component): the boxes around it fill
+   the widened tab too; its own width cap, inside, is lifted by collection-view.js. */
+html[data-bct-cview] .fan-container :has(collection-playlists-tab),
+html[data-bct-cview] .fan-container collection-playlists-tab {
+  width: auto !important;
+  max-width: none !important;
+}
+html[data-bct-cview] .fan-container collection-playlists-tab { display: block; }
+
 /* Prices on the wishlist tab (wishlist-prices.js), worded and coloured as in the new releases tab. */
 html:not([data-bct-cview]) .bct-wl-price { display: none; }
 .bct-wl-price { color: #777; font-size: 12px; margin: 2px 0 4px; }
