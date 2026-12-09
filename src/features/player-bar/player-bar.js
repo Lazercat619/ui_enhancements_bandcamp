@@ -343,9 +343,18 @@
   }
   for (const type of ["mousedown", "pointerdown", "click"]) document.addEventListener(type, routeBandcampControls, true);
 
-  // Your collection page: Bandcamp's own grid plays a cover in its page player; with the bar on,
-  // a click on a cover plays that release in the bar instead. (The collection toolkit view does
+  // Collection pages: Bandcamp's own grid plays a cover in its page player; with the bar on, a
+  // click on a cover plays that release in the bar instead: on your own collection the whole
+  // release, on another fan's one track, as on the wishlist (data-trackid: the track the fan
+  // set as their favorite, else the release's featured one). (The collection toolkit view does
   // the same for its own covers, in collection-view.js.)
+  const otherFan = () => {
+    try {
+      return JSON.parse(document.getElementById("pagedata")?.dataset.blob || "{}").fan_data?.is_own_page === false;
+    } catch {
+      return false;
+    }
+  };
   function routeCollectionCover(event) {
     if (!enabled || (event.button ?? 0) !== 0) return;
     const art = event.target.closest?.(".collection-item-art-container a.track_play_auxiliary, .collection-item-art-container .item_link_play");
@@ -357,6 +366,7 @@
     event.stopImmediatePropagation();
     if (event.type !== "click") return;
     if (li.closest("#wishlist-items")) playWishlist(li);
+    else if (otherFan() && li.closest("#collection-items")) playWishlist(li, "#collection-items");
     else playUrl(url);
   }
 
@@ -390,8 +400,9 @@
     }
     send("playList", { list, at });
   }
-  function playWishlist(li) {
-    const items = [...li.closest("#wishlist-items").querySelectorAll("li.collection-item-container")];
+  // The wishlist, or another fan's collection grid (container): one track per item.
+  function playWishlist(li, container = "#wishlist-items") {
+    const items = [...li.closest(container).querySelectorAll("li.collection-item-container")];
     const list = [];
     let at = -1;
     for (const x of items) {

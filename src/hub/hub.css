@@ -3,6 +3,9 @@
 .card h3 { font-size: 1.05rem; margin: 0.5rem 0 0; }
 .card h3 label { display: flex; gap: 0.5rem; align-items: center; cursor: pointer; }
 .card > p.muted { margin: 0.1rem 0 0.5rem; }
+/* A feature's explanation as a list (Custom user profile layout). */
+.card > ul.muted { margin: 0.1rem 0 0.5rem; padding-left: 1.25rem; }
+.card > ul.muted li { margin: 0.15rem 0; }
 fieldset { border: 0; margin: 0; padding: 0; }
 fieldset:disabled { opacity: 0.5; }
 fieldset p { margin: 0.4rem 0; }

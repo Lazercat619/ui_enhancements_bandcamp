@@ -20,8 +20,6 @@
     // collectionView, so the stored settings carry over.
     collectionView: {
       enabled: false, // the toolkit view in place of Bandcamp's collection grid, and the rest
-      showHidden: true, // include your hidden items
-      useFolders: false, // folders to organize the collection (toolkit view only)
     },
     newReleasesTab: {
       enabled: false, // a "new releases" tab on your profile page: always as collectionView
@@ -52,7 +50,7 @@
     discographyTable: {
       enabled: false,
       view: "table", // "table" or "bandcamp", switched on the artist's page
-      delay: 1000, // ms between requests while scanning
+      delay: 500, // ms between requests while scanning
     },
   };
 
@@ -66,7 +64,7 @@
     all.newReleasesTab.enabled = all.collectionView.enabled;
     // The scan's wait between releases: 0.25 to 3 s (the hub's slider); a longer one saved
     // before the slider changed (it went to 10 s) counts as 3 s.
-    all.discographyTable.delay = Math.min(3000, Math.max(250, Number(all.discographyTable.delay) || 1000));
+    all.discographyTable.delay = Math.min(3000, Math.max(250, Number(all.discographyTable.delay) || 500));
     return all;
   }
 

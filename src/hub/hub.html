@@ -35,7 +35,13 @@
 
     <form class="card" data-feature="collectionLayout">
       <h3><label><input type="checkbox" name="enabled"> Collection and wishlist</label></h3>
-      <p class="muted">Fan pages, like bandcamp.com/<i>yourname</i>.</p>
+      <p class="muted">How collections and wishlists look on fan pages (bandcamp.com/<i>name</i>):</p>
+      <ul class="muted">
+        <li><b>Grid or list,</b> with the cover size you choose.</li>
+        <li><b>Full width:</b> use the whole window instead of Bandcamp's narrow column.</li>
+        <li><b>Less clutter:</b> hide "appears in other collections", the favorite track menu, and the download and hide menus.</li>
+        <li><b>Also used by</b> the custom profile layout's collection view.</li>
+      </ul>
       <fieldset>
         <legend class="visually-hidden">Collection layout settings</legend>
         <p class="row">View:
@@ -53,45 +59,76 @@
 
     <form class="card" data-feature="player">
       <h3><label><input type="checkbox" name="enabled"> Persistent music player</label></h3>
-      <p class="muted">A slim player at the bottom of Bandcamp's pages that keeps playing while you move between pages. Bandcamp's own play buttons (on album, track and artist pages, your collection and the music feed) play through it, and album pages get <b>+ Add Album to Queue</b>. The music plays in a pinned "Player" tab, which opens in front for a moment the first time and closes when you close the player. It plays the same 128 kbps streams as Bandcamp's own player.</p>
+      <p class="muted">A slim player at the bottom of Bandcamp's pages:</p>
+      <ul class="muted">
+        <li><b>Keeps playing</b> while you move between pages.</li>
+        <li><b>Bandcamp's play buttons</b> on album, track and artist pages, collections and the feed play through it.</li>
+        <li><b>+ Add Album to Queue</b> on album pages.</li>
+        <li><b>Player tab:</b> the music plays in a pinned tab, which closes with the player or the last Bandcamp tab.</li>
+        <li><b>Same streams</b> as Bandcamp's own player (128 kbps).</li>
+      </ul>
       <fieldset>
         <legend class="visually-hidden">Player settings</legend>
-        <label><input type="checkbox" name="continueQueue"> Play the next featured track automatically when previewing albums album on discography, wishlist, or new releases pages </label>
+        <label><input type="checkbox" name="continueQueue"> Play the next featured track automatically when listening to albums on discography, wishlist, or new releases pages </label>
       </fieldset>
     </form>
 
     <form class="card" data-feature="darkMode">
       <h3><label><input type="checkbox" name="enabled"> Dark mode</label></h3>
-      <p class="muted">Every page of bandcamp.com (the feed, profiles and collections, playlists, Discover, gift cards, radio…) and Bandcamp Daily turns dark, and so do Code Sifter and this page. Artists' own pages keep their colors, the discography table included. Pictures and emoji keep their colors.</p>
+      <p class="muted">Bandcamp turns dark:</p>
+      <ul class="muted">
+        <li><b>bandcamp.com:</b> the feed, profiles and collections, playlists, Discover, gift cards, radio…</li>
+        <li><b>Also:</b> Bandcamp Daily, Code Sifter and this page.</li>
+        <li><b>Kept as they are:</b> artists' own pages (the discography table included), pictures and emoji.</li>
+      </ul>
     </form>
 
     <form class="card" data-feature="supporterCards">
       <h3><label><input type="checkbox" name="enabled"> Custom album page layout</label></h3>
-      <p class="muted">Turns on the extension's changes to album and track pages: the tags right under the title and artist; the track list right under the player, above the buy section, with the total length under it; on releases you own, a Download button to the format choice and a ☆ after “You own this” to mark it a favorite (the same favorites as the discography table and your collection); and resting the pointer on a fan's icon in "supported by" adds their numbers to Bandcamp's hover box: collection size, items in common with you, artists they follow, followers, and whether you follow them. Each fan's profile is loaded once and kept until you clear it under Cached data.</p>
+      <p class="muted">Album and track pages, reworked:</p>
+      <ul class="muted">
+        <li><b>Tags</b> right under the title and artist.</li>
+        <li><b>Track list</b> right under the player, above the buy section, with the total length.</li>
+        <li><b>Releases you own:</b> a Download button to the format choice, and a ☆ to mark it a favorite.</li>
+        <li><b>Hover cards:</b> a fan's icon in "supported by" shows their collection size, items in common, artists followed, followers, and whether you follow them.</li>
+      </ul>
       <fieldset hidden></fieldset>
     </form>
 
     <form class="card" data-feature="discographyTable">
       <h3><label><input type="checkbox" name="enabled"> Custom artist discography layout</label></h3>
-      <p class="muted">Turns on the extension's changes to artists' discography pages. So far: on artists' music pages, like <i>artist</i>.bandcamp.com/music, a switch above the releases chooses Bandcamp's layout or a table you can sort and filter; <b>Scan releases</b> fills in each release's details.</p>
+      <p class="muted">Artists' music pages (<i>artist</i>.bandcamp.com/music), reworked:</p>
+      <ul class="muted">
+        <li><b>Layout switch:</b> Bandcamp's grid or a table you can sort and filter.</li>
+        <li><b>Scan releases</b> fills in each release's details: type, tracks, duration, price, release date, physical formats.</li>
+        <li><b>Your marks:</b> owned, wishlisted (♡ to change it), listened and favorites.</li>
+        <li><b>Artist's colors:</b> the table follows the page's own colors.</li>
+      </ul>
       <fieldset>
         <legend class="visually-hidden">Discography table settings</legend>
         <p class="row">Layout:
           <label><input type="radio" name="view" value="table"> Table</label>
           <label><input type="radio" name="view" value="bandcamp"> Bandcamp's</label>
         </p>
-        <p class="size"><label>Wait between releases while scanning <input type="range" name="delay" min="250" max="3000" step="250" data-unit="ms"></label> <output></output></p>
+        <p class="size"><label>Delay between items while scanning <input type="range" name="delay" min="250" max="3000" step="250" data-unit="ms"></label> <output></output></p>
       </fieldset>
     </form>
 
     <form class="card" data-feature="collectionView">
       <h3><label><input type="checkbox" name="enabled"> Custom user profile layout</label></h3>
-      <p class="muted">Turns on the extension's changes to fans' profile pages: the toolkit view of collections, a "new releases" tab (releases from artists you follow, newest first, read from your feed and kept so the list grows past Bandcamp's 40), the following tab's favorite stars and search, full-width wishlist with prices, and playlists. On your own collection page (logged in), your whole collection is cached in the browser and shown at once, in place of Bandcamp's grid: search, sort, Albums and Tracks. <b>Refresh now</b> also reads each release's genre tags (one request per release not read yet, kept), for the Genre menu. Other fans' collections get the same view, read-only (search, sorts, genres; no arranging, folders, favorites or downloads), once you press <b>Cache collection</b> on their page, with a ♡ on each cover to add it to your own wishlist. In the followers and following tabs, resting the pointer on a fan's picture shows their numbers (collection size, items in common, artists followed, followers). On another fan's artists &amp; labels tab, an artist's picture shows their main genre, number of releases, and how many are in your collection and theirs (if cached). It uses the grid or list setting above. Off: Bandcamp's own grid.</p>
+      <p class="muted">Bandcamp's profile pages, reworked:</p>
+      <ul class="muted">
+        <li><b>Your collection:</b> cached in the browser and shown all at once, with search, sorts, Albums / Tracks, favorites and folders.</li>
+        <li><b>Genres and release dates:</b> read by <b>Refresh now</b> (one request per release, kept), for the Genre menu and the Release date sort.</li>
+        <li><b>Other fans' collections:</b> the same view, read-only, after <b>Cache collection</b>; a ♡ on each cover adds it to your wishlist, each item's tracks, length and price, and <b>Name your price only</b> (both read with the genres).</li>
+        <li><b>New releases tab:</b> releases from artists you follow, newest first, kept past Bandcamp's 40.</li>
+        <li><b>Following tab:</b> favorite stars and a search.</li>
+        <li><b>Hover cards:</b> a fan's numbers on their picture in followers and following; on another fan's artists &amp; labels, an artist's genre, releases and how many you both own.</li>
+        <li><b>Wishlist and playlists:</b> full width, with prices on the wishlist.</li>
+      </ul>
+      <p class="muted">Uses the grid or list setting above. Off: Bandcamp's own pages.</p>
       <fieldset>
         <legend class="visually-hidden">Collection view settings</legend>
-        <p><label><input type="checkbox" name="showHidden"> Include your hidden items</label></p>
-        <p><label><input type="checkbox" name="useFolders"> Use folders</label>
-          <span class="muted">Organize your collection into folders, only in this view. Bandcamp doesn't see them.</span></p>
         <!-- The new releases tab's own setting (data-feature: saved there). -->
         <p class="size"><label>Keep new releases for <input type="range" name="keepDays" data-feature="newReleasesTab" min="14" max="180" step="1" data-unit="days"></label> <output></output></p>
       </fieldset>
@@ -99,7 +136,13 @@
 
     <form class="card" data-feature="feedFilters">
       <h3><label><input type="checkbox" name="enabled"> Custom music feed layout</label></h3>
-      <p class="muted">On your feed, a bar above the stories to show only the kinds you want (new releases, fans' purchases, listening suggestions…), name your price only, and no preorders. Each album's track list is shown beside its cover (loaded as you scroll, one album at a time, kept until you clear it under Cached data). Resting the pointer on a fan's name or picture shows their numbers, as on album pages: collection size, items in common with you, artists they follow, followers, and whether you follow them. The choices are made on the feed itself. The stories use the full width, and the sidebar (New Releases, Recommended Fans) is hidden; your new releases are in your profile's new releases tab.</p>
+      <p class="muted">Your music feed, reworked:</p>
+      <ul class="muted">
+        <li><b>Filter bar:</b> show only the kinds of stories you want, name your price only, no preorders.</li>
+        <li><b>Track lists</b> beside each album's cover (loaded as you scroll, kept).</li>
+        <li><b>Hover cards:</b> a fan's name or picture shows their numbers, as on album pages.</li>
+        <li><b>Full width:</b> the sidebar is hidden; your new releases are in your profile's new releases tab.</li>
+      </ul>
       <fieldset>
         <legend class="visually-hidden">Music feed filter settings</legend>
         <p><label><input type="checkbox" name="prices"> A price label on each release ("Name your price", "$1 or more")</label></p>

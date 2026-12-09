@@ -64,6 +64,9 @@ html[data-bct-cview-ready] #collection-search { display: none !important; }
 .bct-cv-artist { color: #555; }
 /* Another fan's collection: "appears in N collections". */
 .bct-cv-collected { color: #888; font-size: 11px; margin-top: 2px; }
+/* Another fan's collection: total length and price. */
+.bct-cv-facts { color: #888; font-size: 11px; margin-top: 2px; }
+.bct-cv-facts[hidden] { display: none; }
 /* Hidden with the collection layout's "Hide “appears in other collections”" (collection-layout.js sets the attribute). */
 html[data-bct-collection-no-collected-by] .bct-cv-collected { display: none; }
 .bct-cv-mark {
