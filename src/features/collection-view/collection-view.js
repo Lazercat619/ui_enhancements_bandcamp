@@ -133,6 +133,7 @@
     facts: {}, // key → { d, p }: length and price, from FACTS_KEY
     marks: {}, // shared marks: { key: { l, f } }
     downloading: false, // Download mode is on
+    queueing: false, // Queue mode is on (docs/plan-queue-albums.md)
     downloaded: {}, // { key: { f: format, at: ms } }
     format: "mp3-320",
     genreOrder: "name", // the genre menu: "name" (A–Z) or "count" (most items first)
@@ -307,8 +308,8 @@
     }
     const pick = e.li.querySelector(".bct-cv-pick");
     pick.checked = state.selected.has(e.item.k);
-    pick.disabled = state.downloading && !e.item.d;
-    pick.title = pick.disabled ? "No download for this item" : "";
+    pick.disabled = (state.downloading && !e.item.d) || (state.queueing && !e.item.u);
+    pick.title = !pick.disabled ? "" : state.queueing ? "No page for this item" : "No download for this item";
     const done = state.downloaded[e.item.k];
     const dl = e.li.querySelector(".bct-cv-dlmark");
     dl.hidden = !done;
@@ -787,7 +788,18 @@
     // Albums / Tracks right after the search (then Name your price only, on another fan's collection); Genre right after Sort, then Favorites (your own collection only).
     // Albums / Tracks right after the search; Genre right after Sort, then Favorites (your own collection only).
     controls.append(search, kinds, ...(state.own ? [] : [nypWrap]), sortLabel, genreLabel, genreOrder, ...(state.own ? [favWrap] : []), hiddenFilter);
-    if (state.own) controls.append(arrange, download);
+    // Queue mode: pick several items and play them, or add them to the player's queue. Shown only
+    // while the player is on (CSS: html[data-bct-player-on]).
+    const queueing = el("button", "bct-cv-button bct-cv-queue", "Queue albums");
+    queueing.type = "button";
+    queueing.setAttribute("aria-pressed", "false");
+    queueing.addEventListener("click", () => setQueueing(!state.queueing));
+    // The three modes side by side, wrapping to the next line together.
+    if (state.own) {
+      const modes = el("span", "bct-cv-modes");
+      modes.append(arrange, queueing, download);
+      controls.append(modes);
+    }
     controls.append(count);
 
     // Shown in Download mode: format, quick selections, start, progress and results.
@@ -826,6 +838,35 @@
     dlRun.append(dlProgress, dlLine, dlCancel);
     const dlResults = el("ul", "bct-cv-dlresults");
     dlBar.append(formatLabel, dlPicks, dlStart, el("span", "bct-cv-muted", "Selected items will be downloaded one at a time into a folder named 'Bandcamp' in your browser's download folder."), dlRun, dlResults);
+
+    // Shown in Queue mode: quick selections, Shuffle, Play selected, Add selected to queue, result.
+    const qBar = el("div", "bct-cv-qbar");
+    const qPicks = el("span", "bct-cv-selmoves");
+    for (const [action, text] of [["shown", "Select all shown"], ["none", "Select none"]]) {
+      const button = el("button", "bct-cv-button", text);
+      button.type = "button";
+      button.dataset.pick = action;
+      button.title = action === "shown" ? "Everything shown: the current folder, search and filters" : "";
+      button.addEventListener("click", () => selectForQueue(action));
+      qPicks.append(button);
+    }
+    const qShuffleWrap = el("label", "bct-cv-qshuffle");
+    const qShuffle = el("input");
+    qShuffle.type = "checkbox";
+    qShuffle.name = "shuffle";
+    qShuffleWrap.title = "Put the selected items in random order instead of the order shown";
+    qShuffleWrap.append(qShuffle, " Shuffle");
+    const qPlay = el("button", "bct-cv-button", "Play selected (0)");
+    qPlay.type = "button";
+    qPlay.title = "Clear the player's queue and play the selected items, one after another";
+    qPlay.addEventListener("click", () => queueSelected(true));
+    const qAdd = el("button", "bct-cv-button", "Add selected to queue (0)");
+    qAdd.type = "button";
+    qAdd.title = "Add the selected items to the end of the player's queue (ones already in it are skipped)";
+    qAdd.addEventListener("click", () => queueSelected(false));
+    const qResult = el("span", "bct-cv-qresult");
+    qResult.setAttribute("aria-live", "polite");
+    qBar.append(qPicks, qShuffleWrap, qPlay, qAdd, qResult);
 
     // Shown while arranging: what's selected, moves for the selection, file export and import.
     const arrangeBar = el("div", "bct-cv-arrangebar");
@@ -887,7 +928,7 @@
     folderBar.setAttribute("aria-label", "Folders");
     folderBar.addEventListener("click", onFolderBarClick);
 
-    box.append(bar, controls, folderBar, arrangeBar, dlBar, message, empty, grid, more);
+    box.append(bar, controls, folderBar, arrangeBar, dlBar, qBar, message, empty, grid, more);
     // A view left by an earlier version of the extension (after an update or a reload during
     // development, Firefox runs the new version in tabs already open): replace it.
     for (const old of document.querySelectorAll(".bct-cv, .bct-cv-foldermenu, .bct-cv-ghost")) old.remove();
@@ -896,6 +937,7 @@
     ui = {
       root: box, status, progress, refresh, count, message, empty, grid, hiddenFilter, arrange, sort, selection, selectionMoves, folderBar, favCount, genre, genreOrder,
       download, dlStart, dlRun, dlProgress, dlLine, dlResults, format, dlNone: dlPicks.querySelector('[data-pick="none"]'),
+      queueing, qPlay, qAdd, qShuffle, qResult, qNone: qPicks.querySelector('[data-pick="none"]'),
     };
     showGenreOrder();
   }
@@ -911,6 +953,7 @@
 
   function setArranging(on) {
     if (on && state.downloading) setDownloading(false);
+    if (on && state.queueing) setQueueing(false);
     state.arranging = on;
     ui.root.classList.toggle("bct-cv-arranging", on);
     ui.arrange.setAttribute("aria-pressed", String(on));
@@ -929,6 +972,10 @@
     ui.dlStart.textContent = `Download selected (${n.toLocaleString()})`;
     ui.dlStart.disabled = !n || Boolean(job);
     ui.dlNone.hidden = !n;
+    ui.qPlay.textContent = `Play selected (${n.toLocaleString()})`;
+    ui.qAdd.textContent = `Add selected to queue (${n.toLocaleString()})`;
+    ui.qPlay.disabled = ui.qAdd.disabled = !n;
+    ui.qNone.hidden = !n;
     ui.selection.textContent = n ? `${n.toLocaleString()} selected` : "";
     ui.selectionMoves.hidden = !n;
   }
@@ -1052,7 +1099,7 @@
     }
     // With the player on, a click on a cover plays the release in the bar (not while arranging
     // or downloading, where it selects). The title still opens the release's page.
-    if (!state.arranging && !state.downloading && event.target.closest(".bct-cv-cover")
+    if (!state.arranging && !state.downloading && !state.queueing && event.target.closest(".bct-cv-cover")
         && document.documentElement.hasAttribute("data-bct-player-on") && event.button === 0) {
       event.preventDefault();
       const key = event.target.closest("li").dataset.key;
@@ -1075,11 +1122,15 @@
       // playing: pause or resume).
       const item = state.cache?.items?.find((x) => x.k === key);
       const url = item?.u || event.target.closest("a")?.href;
-      if (url) document.dispatchEvent(new CustomEvent("bct-player-play", { detail: { url } }));
+      if (url) {
+        document.dispatchEvent(new CustomEvent("bct-player-play", {
+          detail: { url, key, title: item?.t ?? "", artist: item?.a ?? "", art: item?.art ? artUrl(item.art, false) : null },
+        }));
+      }
       return;
     }
     // While arranging, a click on an item selects it instead of opening it (not after a drag).
-    if ((state.arranging || state.downloading) && event.target.closest("a")) {
+    if ((state.arranging || state.downloading || state.queueing) && event.target.closest("a")) {
       if (Date.now() - dragEndedAt < 300) {
         event.preventDefault();
         return;
@@ -1238,6 +1289,81 @@
     drag = null;
   }
 
+  // ---- Queue mode (docs/plan-queue-albums.md) ------------------------------------------------------
+  // Pick items and play them in the extension's player, or add them to the end of its queue. The
+  // player reads each release's page only when its turn comes, so nothing is fetched here.
+
+  const QUEUE_MAX = 500; // items sent at once, so the player's stored state stays small
+
+  function setQueueing(on) {
+    if (on && job) return; // a bulk download is running
+    if (on && state.arranging) setArranging(false);
+    if (on && state.downloading) setDownloading(false);
+    state.queueing = on;
+    ui.root.classList.toggle("bct-cv-queueing", on);
+    ui.queueing.setAttribute("aria-pressed", String(on));
+    ui.queueing.textContent = on ? "Done queueing" : "Queue albums";
+    ui.qResult.textContent = "";
+    if (!on) clearSelection();
+    applyView({ keep: true });
+  }
+
+  function selectForQueue(action) {
+    if (action === "none") {
+      clearSelection();
+      return;
+    }
+    for (const e of matched) if (e.item.u) state.selected.add(e.item.k);
+    applyView({ keep: true });
+  }
+
+  const itemsWord = (items) => {
+    const albums = items.every((x) => x.type !== "t");
+    return `${items.length.toLocaleString()} ${albums ? (items.length === 1 ? "album" : "albums") : (items.length === 1 ? "item" : "items")}`;
+  };
+
+  // The selected items in the order shown (or shuffled), at most QUEUE_MAX.
+  function queueList() {
+    let items = matched.filter(({ item }) => item.u && state.selected.has(item.k)).map(({ item }) => item);
+    if (ui.qShuffle.checked) {
+      for (let i = items.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [items[i], items[j]] = [items[j], items[i]];
+      }
+    }
+    const all = items.length;
+    items = items.slice(0, QUEUE_MAX);
+    const list = items.map((x) => ({ url: x.u, key: x.k, title: x.t, artist: x.a, art: x.art ? artUrl(x.art, false) : null, pick: null }));
+    return { items, list, cut: all - items.length, all };
+  }
+
+  function queueSelected(play) {
+    const { items, list, cut, all } = queueList();
+    if (!list.length) return;
+    const over = cut ? ` (the first ${QUEUE_MAX.toLocaleString()} of ${all.toLocaleString()} selected)` : "";
+    if (play) {
+      document.dispatchEvent(new CustomEvent("bct-player-list", { detail: { list, at: 0, replace: true } }));
+      ui.qResult.textContent = `Playing ${itemsWord(items)}${over}.`;
+      return;
+    }
+    ui.qResult.textContent = "Adding…";
+    ui.qAdd.disabled = true;
+    const done = (event) => {
+      document.removeEventListener("bct-player-enqueued", done);
+      showSelection();
+      const { added = 0, skipped = 0, error = null } = event.detail ?? {};
+      if (error) {
+        ui.qResult.textContent = `Couldn't add them: ${error}`;
+        return;
+      }
+      const addedText = added ? `Added ${itemsWord(items.slice(0, added))} to the queue` : "Nothing added";
+      const skippedText = skipped ? `; ${skipped.toLocaleString()} ${skipped === 1 ? "was" : "were"} already in it` : "";
+      ui.qResult.textContent = `${addedText}${skippedText}${over}.`;
+    };
+    document.addEventListener("bct-player-enqueued", done);
+    document.dispatchEvent(new CustomEvent("bct-player-enqueue-list", { detail: { list } }));
+  }
+
   // ---- Bulk download -------------------------------------------------------------------------------
 
   const downloadedKey = () => `downloaded:${state.fanId}`;
@@ -1251,6 +1377,7 @@
   function setDownloading(on) {
     if (job && !on) return; // finish or cancel first
     if (on && state.arranging) setArranging(false);
+    if (on && state.queueing) setQueueing(false);
     state.downloading = on;
     ui.root.classList.toggle("bct-cv-downloading", on);
     ui.download.setAttribute("aria-pressed", String(on));

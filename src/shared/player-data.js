@@ -109,6 +109,72 @@
     return { ...release, pick: String(pick), tracks: found.length ? found : fallback.length ? fallback : release.tracks.slice(0, 1) };
   }
 
+  // Same release page? (Host and path; a trailing slash or a query doesn't count.)
+  function samePage(a, b) {
+    try {
+      const x = new URL(a);
+      const y = new URL(b);
+      return x.host === y.host && x.pathname.replace(/\/$/, "") === y.pathname.replace(/\/$/, "");
+    } catch {
+      return false;
+    }
+  }
+
+  // Not read yet: a stub (pickedStub) whose tracks have no stream addresses, not even null ones.
+  const isRead = (release) => Boolean(release?.tracks?.some((t) => "file" in t));
+
+  // A queue entry for something to add (docs/plan-queue-albums.md): a release already read (an
+  // album page's, with its tracks) goes in as it is; anything else becomes a stub, whole release
+  // when its pick is null.
+  const entryFor = (item) => (isRead(item) ? item : pickedStub(item));
+
+  // Is `entry` the release `item` names? By key when both have one, else by page address.
+  function sameRelease(entry, item) {
+    if (entry?.key && item?.key) return entry.key === item.key;
+    return Boolean(entry?.url && item?.url && samePage(entry.url, item.url));
+  }
+
+  // `entries` (queue entries, entryFor) added to the end of `queue`, without the ones already in
+  // it or repeated in `entries`. Returns { queue (a new array), added, skipped }.
+  function appendNew(queue, entries) {
+    const out = [...(queue ?? [])];
+    let added = 0;
+    let skipped = 0;
+    for (const entry of entries) {
+      if (out.some((x) => sameRelease(x, entry))) skipped += 1;
+      else {
+        out.push(entry);
+        added += 1;
+      }
+    }
+    return { queue: out, added, skipped };
+  }
+
+  // What a play button does while the player has a queue (docs/plan-queue-albums.md, "Play
+  // while a queue is playing"). `clicked`: { key, url, track (index in the release's tracks),
+  // trackId, pick (one-track lists: a track id, or "featured") }. Returns "toggle" (it's the
+  // release playing now, at the same track or none given), "replace" (clear the queue and play
+  // it), { jump: { r, t } } (it's in the queue: play it there), or "ask" (the queue has more than
+  // one release and this isn't one of them).
+  function playDecision(queue, at, clicked) {
+    if (!queue?.length) return "replace";
+    const r = queue.findIndex((x) => sameRelease(x, clicked));
+    if (r < 0) return queue.length > 1 ? "ask" : "replace";
+    const release = queue[r];
+    let t = null;
+    if (release.pick != null) t = 0; // one track of it is queued: that one
+    else if (clicked.track != null) t = clicked.track;
+    else if (isRead(release)) {
+      const id = clicked.trackId ?? (clicked.pick === "featured" ? release.featured : clicked.pick);
+      if (id != null) {
+        const found = release.tracks.findIndex((x) => String(x.id) === String(id));
+        if (found >= 0) t = found;
+      }
+    }
+    if (r === at?.r) return t == null || t === at.t ? "toggle" : { jump: { r, t } };
+    return { jump: { r, t: t ?? 0 } };
+  }
+
   // Where the position is now: the stored position moves on with the clock while playing.
   function positionNow(state, now = Date.now()) {
     if (!state) return 0;
@@ -133,5 +199,8 @@
     return { ...plays, [key]: { n: (plays?.[key]?.n ?? 0) + 1, at: now } };
   }
 
-  globalThis.PlayerData = { releaseFromHtml, releaseFromTralbum, next, previous, firstPlayable, positionNow, time, pickedStub, onlyPicked, PLAYS_KEY, playedEnough, addPlay };
+  globalThis.PlayerData = {
+    releaseFromHtml, releaseFromTralbum, next, previous, firstPlayable, positionNow, time, pickedStub, onlyPicked, PLAYS_KEY, playedEnough, addPlay,
+    samePage, isRead, entryFor, appendNew, playDecision,
+  };
 })();

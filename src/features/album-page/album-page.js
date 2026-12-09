@@ -317,7 +317,7 @@
     star.textContent = on ? "★" : "☆";
     star.classList.toggle("bct-on", on);
     star.setAttribute("aria-pressed", String(on));
-    star.title = on ? "A favorite (click to unmark)" : "Mark as a favorite";
+    star.title = on ? "Unmark as favorite album" : "Mark as a favorite album";
   }
 
   function showStar() {

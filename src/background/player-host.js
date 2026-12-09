@@ -8,7 +8,7 @@
   const URL_ = browser.runtime.getURL("player/player.html");
   const KEY = "player:state";
   // Commands that start or continue sound and so need the Player tab.
-  const NEEDS_HOST = new Set(["play", "playList", "enqueue", "toggle", "resume", "next", "prev", "seek", "jump"]);
+  const NEEDS_HOST = new Set(["play", "playList", "enqueueList", "toggle", "resume", "next", "prev", "seek", "jump"]);
   let ready = null; // resolves when a newly opened Player tab says it's ready
 
   async function host() {
@@ -36,9 +36,30 @@
     return PlayerData.releaseFromHtml(await response.text(), url);
   }
 
+  // Adding to a queue kept from a closed Player tab: nothing needs to sound, so the stored queue
+  // grows without opening the tab (docs/plan-queue-albums.md). An item without a title is read
+  // now, as the Player tab does; one that can't be read is left out.
+  async function enqueueStored(state, list) {
+    const entries = [];
+    for (const item of list ?? []) {
+      if (PlayerData.isRead(item) || item.title) entries.push(PlayerData.entryFor(item));
+      else {
+        const read = await readRelease(item.url).catch(() => null);
+        if (read) entries.push(PlayerData.onlyPicked(read, item.pick ?? null));
+      }
+    }
+    const { queue, added, skipped } = PlayerData.appendNew(state.queue, entries);
+    await browser.storage.local.set({ [KEY]: { ...state, queue, updated: Date.now() } });
+    return { ok: true, added, skipped };
+  }
+
   async function command(message, sender) {
     const { command } = message;
     let where = await host();
+    if (!where && command === "enqueueList") {
+      const { [KEY]: state } = await browser.storage.local.get(KEY);
+      if (state?.queue?.length) return enqueueStored(state, message.list);
+    }
     if (!where) {
       if (!NEEDS_HOST.has(command)) {
         // No Player tab: change the stored state only.
@@ -61,13 +82,14 @@
         return { ok: true };
       }
       // Read the track list while the Player tab opens, instead of after.
-      const first = command === "playList" ? message.list?.[message.at]?.url : null;
-      const reading = !message.release && message.url && (command === "play" || command === "enqueue")
+      const first = command === "playList" ? message.list?.[message.at]?.url
+        : command === "enqueueList" && message.list?.[0] && !PlayerData.isRead(message.list[0]) ? message.list[0].url : null;
+      const reading = !message.release && message.url && command === "play"
         ? readRelease(message.url).catch(() => null)
         : first ? readRelease(first).catch(() => null) : null;
       where = await openHost(sender?.tab);
       const release = await reading;
-      if (release) message = command === "playList" ? { ...message, first: release } : { ...message, release };
+      if (release) message = command === "play" ? { ...message, release } : { ...message, first: release };
     }
     return browser.runtime.sendMessage({ ...message, type: "player:do" });
   }

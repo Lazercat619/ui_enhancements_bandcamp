@@ -249,6 +249,51 @@ await test("player: the wishlist plays each item's featured track, one after ano
   eq(PlayerData.previous(queue, { r: 2, t: 0 }), { r: 1, t: 0 });
 });
 
+await test("player: adds albums to the end of the queue, skipping ones already in it", () => {
+  const read = { key: "a1", url: "https://a.bandcamp.com/album/x", tracks: [{ id: 11, file: "f11" }, { id: 12, file: null }] };
+  eq(PlayerData.entryFor(read), read); // a release already read goes in as it is
+  const stub = PlayerData.entryFor({ url: "https://b.bandcamp.com/album/y", key: "a2", title: "Y", artist: "B", pick: null });
+  eq([stub.pick, PlayerData.isRead(stub)], [null, false]);
+  // Empty queue: everything goes in, repeats in the list once.
+  let r = PlayerData.appendNew([], [read, stub, PlayerData.entryFor({ url: "https://b.bandcamp.com/album/y/", key: null })]);
+  eq([r.queue.map((x) => x.key), r.added, r.skipped], [["a1", "a2"], 2, 1]);
+  // Already in the queue: by key, or by address when the key isn't known.
+  const more = [{ url: "https://other.bandcamp.com/album/z", key: "a1" }, { url: "https://b.bandcamp.com/album/y?from=feed" }, { url: "https://c.bandcamp.com/track/w", key: "t3" }];
+  const before = r.queue;
+  r = PlayerData.appendNew(before, more.map(PlayerData.entryFor));
+  eq([r.queue.map((x) => x.key), r.added, r.skipped], [["a1", "a2", "t3"], 1, 2]);
+  eq(before.length, 2); // the queue given isn't changed
+  // A whole-release stub is read when its turn comes: Next goes into it, then on.
+  const queue = [read, stub, PlayerData.entryFor({ url: "https://c.bandcamp.com/album/v", key: "a4" })];
+  eq(PlayerData.next(queue, { r: 0, t: 0 }), { r: 1, t: 0 });
+  eq(PlayerData.next(queue, { r: 1, t: 0 }), { r: 2, t: 0 });
+  eq(PlayerData.previous(queue, { r: 1, t: 0 }), { r: 0, t: 0 });
+  eq(PlayerData.onlyPicked({ ...read, tracks: [...read.tracks, { id: 13, file: "f13" }] }, stub.pick).tracks.length, 3);
+});
+
+await test("player: a play button while a queue plays: toggle, replace, jump or ask", () => {
+  const album = (key, files, extra = {}) => ({ key, url: `https://x.bandcamp.com/album/${key}`, tracks: files.map((f, i) => ({ id: Number(`${key.slice(1)}${i}`), file: f })), ...extra });
+  const one = [album("a1", ["f", "f", "f"])];
+  const at = { r: 0, t: 1 };
+  // Nothing queued, or one release: the new one replaces it.
+  eq(PlayerData.playDecision([], null, { key: "a9" }), "replace");
+  eq(PlayerData.playDecision(one, at, { key: "a9" }), "replace");
+  // The release playing now: toggle at the same track or none given, else jump to the track.
+  eq(PlayerData.playDecision(one, at, { key: "a1" }), "toggle");
+  eq(PlayerData.playDecision(one, at, { key: "a1", track: 1 }), "toggle");
+  eq(PlayerData.playDecision(one, at, { key: "a1", track: 2 }), { jump: { r: 0, t: 2 } });
+  eq(PlayerData.playDecision(one, at, { url: "https://x.bandcamp.com/album/a1/", trackId: 10 }), { jump: { r: 0, t: 0 } });
+  // Several queued: one not in it asks; one in it jumps there, by key or address.
+  const queue = [...one, album("a2", ["f", "f"], { featured: 21 }), PlayerData.entryFor({ url: "https://y.bandcamp.com/album/s", key: "a3" }),
+    PlayerData.entryFor({ url: "https://z.bandcamp.com/track/w", key: "t4", pick: "featured" })];
+  eq(PlayerData.playDecision(queue, at, { key: "a9", url: "https://q.bandcamp.com/album/n" }), "ask");
+  eq(PlayerData.playDecision(queue, at, { key: "a2" }), { jump: { r: 1, t: 0 } });
+  eq(PlayerData.playDecision(queue, at, { key: "a2", pick: "featured" }), { jump: { r: 1, t: 1 } });
+  eq(PlayerData.playDecision(queue, at, { url: "https://y.bandcamp.com/album/s", track: 3 }), { jump: { r: 2, t: 3 } });
+  eq(PlayerData.playDecision(queue, at, { key: "t4", trackId: 77 }), { jump: { r: 3, t: 0 } }); // one track of it queued
+  eq(PlayerData.playDecision(queue, { r: 3, t: 0 }, { key: "t4", pick: "88" }), "toggle");
+});
+
 await test("player: counts a play after 30 s, or half of a short track", () => {
   eq(PlayerData.playedEnough(29, 300), false);
   eq(PlayerData.playedEnough(30, 300), true);

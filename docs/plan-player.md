@@ -130,6 +130,8 @@ None for now.
   Bandcamp's collection player); clicking the playing one pauses/resumes. Live-checked on both.
   Music feed (2026-12-07): a story's play button plays the release in the bar, from the featured
   track; with the feed layout, a click on a track in its list plays that track. Live-checked.
+  Since 2026-12-08 (the user): the cover plays the featured track only, and Previous / Next go to
+  the stories before and after it, one featured track each, as on the wishlist (live-checked).
   Discography covers (2026-12-07): a round ▶ on each cover on hover, in Bandcamp's grid and the
   table's cover column, plays the release in the bar (⏸ on the one playing; again to pause). The
   rest of the cover opens the page as before. Live-checked on both.

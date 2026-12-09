@@ -131,12 +131,37 @@
       audio.volume = state.volume;
       await playAt({ r: at, t: 0 });
     },
-    async enqueue({ url, release: given }) {
-      const r = given ?? (await readRelease(url));
-      if (given) fileTimes.set(r.key, Date.now());
-      if (!state?.queue?.length) return commands.play({ release: r });
-      state.queue.push(r);
-      await save();
+    // Add to the end of the queue (docs/plan-queue-albums.md): `list` of releases already read (an
+    // album page's) or items to read when their turn comes ({ url, key, title, artist, art, pick };
+    // pick null: the whole release). Already in the queue: skipped. An item without a title (a
+    // cover that knows only its address) is read now, so the queue panel can name it. Empty
+    // queue: plays them. `first`: list[0] read by the background while this tab opened.
+    async enqueueList({ list = [], first = null }) {
+      const entries = [];
+      for (const [i, item] of list.entries()) {
+        if (PlayerData.isRead(item)) {
+          fileTimes.set(item.key, Date.now());
+          entries.push(item);
+        } else if (i === 0 && first) {
+          fileTimes.set(first.key, Date.now());
+          entries.push(PlayerData.onlyPicked(first, item.pick ?? null));
+        } else if (!item.title) {
+          const read = PlayerData.onlyPicked(await readRelease(item.url), item.pick ?? null);
+          fileTimes.set(read.key, Date.now());
+          entries.push(read);
+        } else entries.push(PlayerData.entryFor(item));
+      }
+      const empty = !state?.queue?.length;
+      const { queue, added, skipped } = PlayerData.appendNew(empty ? [] : state.queue, entries);
+      if (!empty) {
+        state.queue = queue;
+        await save();
+      } else if (queue.length) {
+        state = { ...(state ?? {}), queue, at: { r: 0, t: 0 }, volume: state?.volume ?? 1 };
+        audio.volume = state.volume;
+        await playAt({ r: 0, t: 0 });
+      }
+      return { added, skipped };
     },
     async toggle() {
       if (!state?.queue?.length) return;
@@ -274,7 +299,7 @@
     const run = commands[message.command];
     if (!run) return Promise.resolve({ error: "unknown command" });
     return loaded.then(() => run(message)).then(
-      () => ({ ok: true, playing: !audio.paused }),
+      (result) => ({ ok: true, playing: !audio.paused, ...(result && typeof result === "object" && "added" in result ? result : {}) }),
       async (err) => {
         if (state) {
           state.error = err.message;

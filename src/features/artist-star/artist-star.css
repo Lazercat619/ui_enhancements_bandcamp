@@ -1,0 +1,28 @@
+/* The favorite star on the artist's picture in artists' pages' sidebar (artist-star.js): on the
+   picture's bottom-right corner, the same look as the following tab's stars. Its link holds just
+   the picture, so the star's corner is the picture's. */
+html[data-bct-artist-star] .bio-pic a.popupImage { position: relative; display: inline-block; vertical-align: top; }
+html[data-bct-artist-star] .bio-pic a.popupImage img.band-photo { display: block; }
+.bct-artist-star { display: none; }
+html[data-bct-artist-star] .bct-artist-star {
+  display: flex; align-items: center; justify-content: center;
+  position: absolute; right: 4px; bottom: 4px; width: 26px; height: 26px; padding: 0; margin: 0; box-sizing: border-box;
+  min-width: 0; min-height: 0;
+  border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.92); color: #555; cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+/* The star is drawn (an SVG mask), not a text glyph, so it sits in the middle of the circle:
+   outlined when not a favorite, filled when it is. */
+html[data-bct-artist-star] .bct-artist-star::before {
+  content: ""; width: 16px; height: 16px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linejoin='round' d='M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linejoin='round' d='M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+html[data-bct-artist-star] .bct-artist-star[aria-pressed="true"]::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath stroke='black' stroke-width='2' stroke-linejoin='round' d='M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath stroke='black' stroke-width='2' stroke-linejoin='round' d='M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z'/%3E%3C/svg%3E");
+}
+html[data-bct-artist-star] .bct-artist-star[aria-pressed="true"] { color: #e0a800; }
+/* Bandcamp underlines every button on hover (button:hover); not this icon. */
+html[data-bct-artist-star] .bct-artist-star:hover { color: #e0a800; text-decoration: none; }
+html[data-bct-artist-star] .bct-artist-star:focus-visible { outline: 2px solid #1da0c3; outline-offset: 1px; }

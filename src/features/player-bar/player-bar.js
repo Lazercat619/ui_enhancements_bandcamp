@@ -92,6 +92,18 @@
     .queue .n { width: 20px; text-align: right; color: #888; flex: none; }
     .queue .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .queue .d { color: #888; flex: none; font-variant-numeric: tabular-nums; }
+    .queue li.wait .t { color: #888; font-style: italic; }
+    .ask { position: fixed; left: 50%; bottom: 56px; transform: translateX(-50%); z-index: 2147483001; box-sizing: border-box; max-width: calc(100vw - 24px);
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 12px;
+      background: #fff; color: #222; border: 1px solid #ddd; border-radius: 6px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+      font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    .ask p { margin: 0; }
+    .ask button { width: auto; height: auto; padding: 5px 10px; border-radius: 4px; border: 1px solid #bbb; font-size: 13px; }
+    .ask button.primary { background: #1da0c3; border-color: #1da0c3; color: #fff !important; }
+    @media (prefers-color-scheme: dark) {
+      .ask { background: #2a2a2d; color: #eee; border-color: #444; }
+      .ask button { border-color: #666; }
+    }
   `;
 
   function build() {
@@ -204,6 +216,15 @@
       const head = el("h3");
       head.append(el("span", null, `${r.artist} · ${r.title}`), button("", `Remove ${r.title} from the queue`, "✕", () => send("remove", { r: ri })));
       const list = el("ol");
+      // A whole release added from the collection or a cover: its tracks are read when it plays.
+      if (!PlayerData.isRead(r) && r.pick == null) {
+        const li = el("li", ri === state.at.r ? "now wait" : "wait");
+        li.append(el("span", "n", ""), el("span", "t", "Tracks load when it plays"));
+        li.addEventListener("click", () => send("jump", { r: ri, t: 0 }));
+        list.append(li);
+        parts.push(head, list);
+        return;
+      }
       r.tracks.forEach((t, ti) => {
         const li = el("li", ri === state.at.r && ti === state.at.t ? "now" : t.file === null ? "off" : "");
         li.append(el("span", "n", String(t.n)), el("span", "t", t.title), el("span", "d", PlayerData.time(t.d)));
@@ -237,10 +258,81 @@
     if (where) {
       const row = el("div", "bct-pb bct-pb-row");
       const kind = release.key.startsWith("t") ? "Track" : "Album";
-      row.append(button("bct-pb-add", `Add this ${kind.toLowerCase()} to the end of the player's queue`, `+ Add ${kind} to Queue`, () => send("enqueue", { release: pageRelease() })));
+      row.append(button("bct-pb-add", `Add this ${kind.toLowerCase()} to the end of the player's queue`, `+ Add ${kind} to Queue`, () => addToQueue(pageRelease())));
       where.after(row);
     }
     showPagePlaying();
+  }
+
+  // ---- Play while a queue is playing (docs/plan-queue-albums.md) ----
+  // Every play button goes through startPlaying: the release playing now pauses or resumes; one
+  // already in the queue plays there; with one release queued (or none) the new one replaces it;
+  // with more, a prompt asks whether to clear the queue and play it or add it to the end.
+
+  // Adds `entry` (a release already read, or { url, key, title, artist, art, pick }) to the end of
+  // the queue. Resolves with the Player tab's answer: { added, skipped }.
+  const addToQueue = (entry) => send("enqueueList", { list: [entry] });
+
+  // `clicked`: what PlayerData.playDecision needs; replace(): plays it as play buttons always
+  // have (clearing the queue); entry: what "Add to end of queue" adds.
+  function startPlaying(clicked, replace, entry) {
+    const decision = PlayerData.playDecision(state?.queue, state?.at, clicked);
+    if (decision === "toggle") send("toggle");
+    else if (decision === "replace") replace();
+    else if (decision.jump) send("jump", decision.jump);
+    else ask(replace, entry);
+  }
+
+  let closeAsk = () => {};
+  function ask(replace, entry) {
+    if (!ui) return replace();
+    closeAsk();
+    const back = document.activeElement;
+    const box = el("div", "ask");
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", "Play now or add to the queue");
+    const n = state.queue.length;
+    const kind = state.queue.every((r) => r.key?.startsWith("a")) ? "albums" : "releases";
+    const text = el("p", null, `Your queue has ${n.toLocaleString()} ${kind}.`);
+    let timer = null;
+    const close = (restore) => {
+      clearTimeout(timer);
+      box.remove();
+      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("pointerdown", onOutside, true);
+      closeAsk = () => {};
+      if (restore && back?.isConnected) back.focus?.();
+    };
+    const onKey = (event) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      close(true);
+    };
+    const onOutside = (event) => { if (!event.composedPath().includes(box)) close(false); };
+    const clear = button("primary", "Clear the queue and play this now", "Clear queue and play", () => { close(true); replace(); });
+    const add = button("", "Add this to the end of the queue", "Add to end of queue", async () => {
+      clear.disabled = add.disabled = true;
+      const answer = await addToQueue(entry);
+      if (!box.isConnected) return;
+      const note = answer?.added ? "Added to the end of the queue." : answer?.skipped ? "Already in the queue." : null;
+      if (!note) return close(true);
+      text.textContent = note;
+      clear.remove();
+      add.remove();
+      cancel.textContent = "OK";
+      cancel.title = "Close";
+      cancel.setAttribute("aria-label", "Close");
+      cancel.focus();
+      timer = setTimeout(() => close(true), 2500);
+    });
+    const cancel = button("", "Cancel", "Cancel", () => close(true));
+    box.append(text, clear, add, cancel);
+    ui.host.shadowRoot.append(box);
+    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("pointerdown", onOutside, true);
+    closeAsk = () => close(false);
+    clear.focus();
   }
 
   // ---- Bandcamp's own play buttons play in the bar ----
@@ -308,16 +400,9 @@
     if (!release || !release.tracks.some((t) => t.file)) return; // nothing to stream: leave it to Bandcamp
     event.preventDefault();
     event.stopImmediatePropagation();
-    const now = pagePlaying(release);
-    if (big) {
-      if (now >= 0) send("toggle");
-      else send("play", { release, track: 0 });
-      return;
-    }
-    const index = trackIndexOfRow(row, release);
-    if (index < 0 || !release.tracks[index].file) return;
-    if (now === index) send("toggle");
-    else send("play", { release, track: index });
+    const index = big ? null : trackIndexOfRow(row, release);
+    if (!big && (index < 0 || !release.tracks[index].file)) return;
+    startPlaying({ key: release.key, url: release.url, track: index }, () => send("play", { release, track: index ?? 0 }), release);
   }, true);
 
   // Bandcamp's previous/next buttons and progress bar beside the big button drive the bar too,
@@ -387,18 +472,17 @@
       pick: li.dataset.trackid || null,
     };
   }
-  // A list of releases from another script (the new releases tab): { list, at } as for playList.
+  // A list of releases from another script (the new releases tab): { list, at } as for playList;
+  // replace: clear the queue and play, without asking (the collection view's Play selected).
   document.addEventListener("bct-player-list", (event) => {
-    const { list, at } = event.detail ?? {};
-    if (enabled && list?.[at]) playList(list, at);
+    const { list, at, replace = false } = event.detail ?? {};
+    if (enabled && list?.[at]) playList(list, at, replace);
   });
-  function playList(list, at) {
-    const r = state?.queue?.[state.at?.r];
-    if (r && r.url && samePage(r.url, list[at].url) && String(r.pick ?? "") === String(list[at].pick ?? "")) {
-      send("toggle");
-      return;
-    }
-    send("playList", { list, at });
+  function playList(list, at, force = false) {
+    const play = () => send("playList", { list, at });
+    if (force) return play();
+    const item = list[at];
+    startPlaying({ key: item.key ?? null, url: item.url, pick: item.pick ?? null }, play, item);
   }
   // The wishlist, or another fan's collection grid (container): one track per item.
   function playWishlist(li, container = "#wishlist-items") {
@@ -439,15 +523,7 @@
     showCoversPlaying();
   }
 
-  function samePage(a, b) {
-    try {
-      const x = new URL(a);
-      const y = new URL(b);
-      return x.host === y.host && x.pathname.replace(/\/$/, "") === y.pathname.replace(/\/$/, "");
-    } catch {
-      return false;
-    }
-  }
+  const samePage = PlayerData.samePage;
 
   // The cover of the release playing in the bar shows a pause icon, and in the feed's track lists the
   // track in the bar is marked (bold, by feed-layout.css).
@@ -487,38 +563,81 @@
   }
 
   // Play a release by its page address: pause or resume if it's the one already playing. With
-  // `track` (an index) or `trackId`, that track: in the release already playing, it jumps there.
-  function playUrl(url, { track = null, trackId = null } = {}) {
-    const r = state?.queue?.[state.at?.r];
-    const same = r && r.url && samePage(r.url, url);
-    if (same) {
-      const index = track ?? (trackId != null ? r.tracks.findIndex((t) => String(t.id) === String(trackId)) : -1);
-      if (index == null || index < 0 || index === state.at.t) send("toggle");
-      else send("jump", { r: state.at.r, t: index });
-      return;
-    }
-    send("play", { url, track: track ?? 0, trackId });
+  // `track` (an index) or `trackId`, that track: in a release already queued, it jumps there.
+  // key, title, artist, art: what's known of it, for the queue if it's added to the end.
+  function playUrl(url, { track = null, trackId = null, key = null, title = "", artist = "", art = null } = {}) {
+    startPlaying({ key, url, track, trackId }, () => send("play", { url, track: track ?? 0, trackId }), { url, key, title, artist, art, pick: null });
   }
+  // The collection view's Add selected to queue: { list } of items to add to the end; the
+  // answer ({ added, skipped } or { error }) comes back as "bct-player-enqueued".
+  document.addEventListener("bct-player-enqueue-list", async (event) => {
+    const list = event.detail?.list;
+    const answer = !enabled ? { error: "the player is off" }
+      : !list?.length ? { added: 0, skipped: 0 }
+      : (await send("enqueueList", { list })) ?? { error: "no answer from the player" };
+    document.dispatchEvent(new CustomEvent("bct-player-enqueued", { detail: { added: answer.added ?? 0, skipped: answer.skipped ?? 0, error: answer.error ?? null } }));
+  });
   // For other scripts in this page: the collection toolkit view, the feed's track lists.
   document.addEventListener("bct-player-play", (event) => {
     const d = event.detail;
-    if (d?.url && enabled) playUrl(d.url, { track: d.track ?? null, trackId: d.trackId ?? null });
+    if (d?.url && enabled) playUrl(d.url, { track: d.track ?? null, trackId: d.trackId ?? null, key: d.key ?? null, title: d.title ?? "", artist: d.artist ?? "", art: d.art ?? null });
   });
 
-  // The music feed: a story's play button (on its cover) plays that release in the bar, from the
-  // track Bandcamp would have played, instead of the feed's own player.
+  // The music feed: a story's play button (on its cover) plays that release's featured track in
+  // the bar (the one Bandcamp's feed player plays), not the whole release, instead of the feed's
+  // own player. As on the wishlist, Previous / Next go to the stories shown before and after it,
+  // one featured track each (a release in several stories once). (A track in the feed layout's
+  // track lists still plays the whole release from that track: feed-layout.js.)
+  function feedItem(story) {
+    const art = story.querySelector(".tralbum-art-container.track_play_auxiliary");
+    const link = story.querySelector(".item-link")?.href;
+    if (!art || !link) return null;
+    const url = new URL(link);
+    url.search = "";
+    const innards = story.querySelector(".story-innards")?.dataset ?? {};
+    const type = innards.tralbumtype;
+    const text = (selector) => story.querySelector(selector)?.textContent.replace(/\s+/g, " ").trim() ?? "";
+    return {
+      url: url.href,
+      key: (type === "a" || type === "t") && innards.tralbumid ? `${type}${innards.tralbumid}` : story.dataset.storyTralbumKey || null,
+      title: text(".collection-item-title"),
+      artist: text(".collection-item-artist").replace(/^by\s+/i, ""),
+      art: art.querySelector("img")?.src || null,
+      pick: art.dataset.trackid || innards.trackid || "featured",
+      trackTitle: text(".fav-track-title"),
+    };
+  }
+  function playFeed(story) {
+    const list = [];
+    const seen = new Set();
+    let at = -1;
+    for (const li of document.querySelectorAll("li.story")) {
+      if (li !== story && !li.getClientRects().length) continue; // hidden (the feed filters)
+      const item = feedItem(li);
+      if (!item) continue;
+      const id = item.key ?? item.url;
+      if (seen.has(id)) {
+        if (li === story) at = list.findIndex((x) => (x.key ?? x.url) === id);
+        continue;
+      }
+      seen.add(id);
+      if (li === story) at = list.length;
+      list.push(item);
+    }
+    if (at < 0) return;
+    // At most 250 stories on each side, so a long feed isn't sent to the player whole.
+    const from = Math.max(0, at - 250);
+    playList(list.slice(from, at + 251), at - from);
+  }
   function routeFeedPlay(event) {
     if (!enabled || (event.button ?? 0) !== 0) return;
     const art = event.target.closest?.("li.story .tralbum-art-container.track_play_auxiliary");
     if (!art) return;
     const story = art.closest("li.story");
-    const link = story.querySelector(".item-link")?.href;
-    if (!link) return;
-    const url = new URL(link);
-    url.search = "";
+    if (!story.querySelector(".item-link")?.href) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    if (event.type === "click") playUrl(url.href, { trackId: art.dataset.trackid ?? story.querySelector(".story-innards")?.dataset.trackid ?? null });
+    if (event.type === "click") playFeed(story);
   }
   for (const type of ["mousedown", "pointerdown", "click"]) document.addEventListener(type, routeFeedPlay, true);
 

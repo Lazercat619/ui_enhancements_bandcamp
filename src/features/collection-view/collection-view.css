@@ -27,6 +27,8 @@ html[data-bct-cview-ready] #collection-search { display: none !important; }
   gap: 8px 14px;
   margin: 0 0 10px;
 }
+/* Arrange items, Queue albums, Bulk download: kept together on one line. */
+.bct-cv-modes { display: inline-flex; gap: 8px; flex-wrap: nowrap; }
 .bct-cv-bar { padding: 8px 10px; background: #f4f6f7; border-radius: 4px; }
 .bct-cv-muted, .bct-cv-status { color: #777; }
 .bct-cv-progress { width: 160px; }
@@ -320,11 +322,11 @@ html.bct-cv-dragging-now, html.bct-cv-dragging-now * { cursor: grabbing !importa
   background: #eef7fa;
   border-radius: 4px;
 }
-.bct-cv-download[aria-pressed="true"] { background: #1da0c3; border-color: #1da0c3; color: #fff; }
+.bct-cv-download[aria-pressed="true"], .bct-cv-queue[aria-pressed="true"] { background: #1da0c3; border-color: #1da0c3; color: #fff; }
 .bct-cv-primary { background: #1da0c3; border-color: #1da0c3; color: #fff; }
 .bct-cv-primary:disabled { opacity: 0.5; cursor: default; }
-.bct-cv-downloading .bct-cv-item { position: relative; }
-.bct-cv-downloading .bct-cv-tools {
+.bct-cv-downloading .bct-cv-item, .bct-cv-queueing .bct-cv-item { position: relative; }
+.bct-cv-downloading .bct-cv-tools, .bct-cv-queueing .bct-cv-tools {
   display: flex;
   position: absolute;
   top: 4px;
@@ -333,10 +335,12 @@ html.bct-cv-dragging-now, html.bct-cv-dragging-now * { cursor: grabbing !importa
   background: rgba(255, 255, 255, 0.92);
   border-radius: 4px;
 }
-.bct-cv-downloading .bct-cv-move { display: none; }
-.bct-cv-downloading .bct-cv-pick:disabled { cursor: not-allowed; }
-.bct-cv-downloading .bct-cv-item:has(.bct-cv-pick:disabled) .bct-cv-cover { opacity: 0.45; }
-.bct-cv-downloading .bct-cv-item:has(.bct-cv-pick:checked) .bct-cv-cover { outline: 3px solid #1da0c3; outline-offset: -3px; }
+.bct-cv-downloading .bct-cv-move, .bct-cv-queueing .bct-cv-move { display: none; }
+.bct-cv-downloading .bct-cv-pick:disabled, .bct-cv-queueing .bct-cv-pick:disabled { cursor: not-allowed; }
+.bct-cv-downloading .bct-cv-item:has(.bct-cv-pick:disabled) .bct-cv-cover,
+.bct-cv-queueing .bct-cv-item:has(.bct-cv-pick:disabled) .bct-cv-cover { opacity: 0.45; }
+.bct-cv-downloading .bct-cv-item:has(.bct-cv-pick:checked) .bct-cv-cover,
+.bct-cv-queueing .bct-cv-item:has(.bct-cv-pick:checked) .bct-cv-cover { outline: 3px solid #1da0c3; outline-offset: -3px; }
 .bct-cv-dlrun { display: flex; align-items: center; gap: 10px; flex-basis: 100%; }
 .bct-cv-dlrun[hidden] { display: none; }
 .bct-cv-dlrun progress { width: 200px; }
@@ -354,6 +358,24 @@ html.bct-cv-dragging-now, html.bct-cv-dragging-now * { cursor: grabbing !importa
 .bct-cv:not(.bct-cv-downloading) .bct-cv-dlmark { display: none; }
 .bct-cv-dlbar .bct-cv-button[hidden] { display: none; }
 
+/* Queue mode (docs/plan-queue-albums.md): the selection checkbox, a bar with selections,
+   Shuffle, Play selected and Add selected to queue. Only while the player is on. */
+.bct-cv-qbar { display: none; }
+.bct-cv-queueing .bct-cv-qbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  background: #eef7fa;
+  border-radius: 4px;
+}
+.bct-cv-qbar .bct-cv-button[hidden] { display: none; }
+.bct-cv-qshuffle { cursor: pointer; white-space: nowrap; }
+.bct-cv-qresult { min-width: 0; }
+html:not([data-bct-player-on]) .bct-cv-queue, html:not([data-bct-player-on]) .bct-cv-qbar { display: none !important; }
+
 /* Player: a play icon on the cover on hover, while the player is on (a click plays it in the bar). */
 .bct-cv-play {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
@@ -367,8 +389,8 @@ html.bct-cv-dragging-now, html.bct-cv-dragging-now * { cursor: grabbing !importa
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 5v14l11-7z'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 5v14l11-7z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
-html[data-bct-player-on] .bct-cv:not(.bct-cv-arranging):not(.bct-cv-downloading) .bct-cv-cover:hover .bct-cv-play { display: flex; }
-html[data-bct-player-on] .bct-cv:not(.bct-cv-arranging):not(.bct-cv-downloading) .bct-cv-cover { cursor: pointer; }
+html[data-bct-player-on] .bct-cv:not(.bct-cv-arranging):not(.bct-cv-downloading):not(.bct-cv-queueing) .bct-cv-cover:hover .bct-cv-play { display: flex; }
+html[data-bct-player-on] .bct-cv:not(.bct-cv-arranging):not(.bct-cv-downloading):not(.bct-cv-queueing) .bct-cv-cover { cursor: pointer; }
 
 /* With the toolkit view on and "Use the full window width" (data-bct-cview-wide, set by
    collection-view.js), the profile page uses the full window width (Bandcamp centres it at
