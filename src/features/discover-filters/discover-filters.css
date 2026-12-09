@@ -1,0 +1,53 @@
+/* Discover filters (discover-filters.js). Results filtered out get data-bct-dc-hidden; every
+   rule needs data-bct-discover on <html>, so turning the feature off undoes them all. */
+html[data-bct-discover] li.results-grid-item[data-bct-dc-hidden] { display: none !important; }
+
+/* Stays in view while scrolling, under what Bandcamp keeps at the top (discover-filters.js
+   pinnedBottom sets --bct-dc-top); under Bandcamp's bars too, should they ever overlap. */
+html[data-bct-discover] .bct-dc {
+  position: sticky;
+  top: var(--bct-dc-top, 0px);
+  z-index: 5;
+  margin: 0 0 14px;
+  padding: 8px 10px;
+  background: #f4f6f7;
+  border: 1px solid #e2e6e8;
+  border-radius: 4px;
+  box-sizing: border-box;
+  width: 100%;
+  font-size: 13px;
+  color: #333;
+  line-height: 1.6;
+}
+html[data-bct-discover] .bct-dc button,
+html[data-bct-discover] .bct-dc input { font: inherit; color: inherit; }
+html[data-bct-discover] .bct-dc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; }
+html[data-bct-discover] .bct-dc label { cursor: pointer; white-space: nowrap; }
+html[data-bct-discover] .bct-dc-count { color: #666; }
+html[data-bct-discover] .bct-dc-button { border: 1px solid #ccc; border-radius: 4px; background: #fff; padding: 0 8px; cursor: pointer; }
+html[data-bct-discover] .bct-dc-button[hidden] { display: none; }
+
+/* The Listened box in the top-left corner of each cover (discover-filters.js addBox), as on the
+   feed: on a light square; always shown when ticked, otherwise on hover or focus (always on touch
+   screens). Above the card's link, which covers the whole card. */
+html[data-bct-discover] li.results-grid-item .image-container { position: relative; }
+html[data-bct-discover] .bct-dc-listened {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  z-index: 3;
+  display: block;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  border-radius: 4px;
+  accent-color: #2a8b2a;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+  opacity: 0;
+}
+html[data-bct-discover] li.results-grid-item:hover .bct-dc-listened,
+html[data-bct-discover] .bct-dc-listened:is(:focus-visible, :checked) { opacity: 1; }
+@media (hover: none) { html[data-bct-discover] .bct-dc-listened { opacity: 1; } }

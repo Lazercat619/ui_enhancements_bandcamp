@@ -1,6 +1,8 @@
 // Artist cards (supporter-cards.js, on another fan's "artists & labels" tab): an artist's or
 // label's name, location, main genre (the one set on their account) and releases, read once and
-// kept per artist until cleared in the hub (Cached data → Other fans and artists).
+// kept per artist until cleared in the hub (Cached data → Other fans and artists), or until it and
+// your last visit to their discography are older than the hub's keep setting (cache-expiry.js,
+// by the site's `host`).
 // - api/mobile/24/band_details { band_id }: name, location and the discography (checked
 //   2026-12-08: release keys, for counting what's in a collection).
 // - An artist account whose releases are credited to LABEL_ARTISTS other artists or more counts
@@ -123,7 +125,9 @@
     // One artist at a time.
     const run = queue.then(async () => {
       const artist = await fetchArtist(bandId, url);
-      await browser.storage.local.set({ [id]: { v: VERSION, at: Date.now(), artist } });
+      let host = null;
+      try { host = new URL(url).hostname; } catch { /* no address: goes by when it was read */ }
+      await browser.storage.local.set({ [id]: { v: VERSION, at: Date.now(), host, artist } });
       return artist;
     });
     queue = run.catch(() => {});

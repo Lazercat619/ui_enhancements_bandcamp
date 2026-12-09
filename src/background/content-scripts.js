@@ -12,6 +12,7 @@
 
   // For each feature: where it runs, the shared files it uses (lib), its own scripts and styles,
   // and scripts that must run in the page's own context (main: at document_start or idle).
+  // `when`: for scripts that aren't a feature of their own, which features' settings load them.
   const FEATURES = {
     collectionLayout: { sites: [BANDCAMP], js: ["features/collection-layout/collection-layout.js"], css: ["features/collection-layout/collection-layout.css"] },
     collectionView: {
@@ -24,11 +25,25 @@
     },
     feedFilters: {
       sites: [BANDCAMP],
-      lib: ["shared/release-format.js", "shared/marks.js"],
+      lib: ["shared/release-format.js", "shared/marks.js", "shared/disliked.js"],
       // The supporter cards' hover numbers, on fans' names and pictures in the feed's stories.
       js: ["features/feed-layout/feed-layout.js", "features/feed-filters/feed-filters.js", "features/supporter-cards/supporter-cards.js"],
       css: ["features/feed-layout/feed-layout.css", "features/feed-filters/feed-filters.css", "features/supporter-cards/supporter-cards.css"],
       mainStart: ["features/feed-filters/feed-filters-main.js"],
+    },
+    discoverFilters: {
+      sites: [BANDCAMP],
+      lib: ["shared/marks.js", "shared/disliked.js"],
+      js: ["features/discover-filters/discover-rules.js", "features/discover-filters/discover-filters.js"],
+      css: ["features/discover-filters/discover-filters.css"],
+      mainStart: ["features/discover-filters/discover-filters-main.js"],
+    },
+    // The dislike button on artists' pages (artist-star.js), for the Discover and feed filters'
+    // "Hide disliked": loaded on artists' sites while either is on. With the album page or
+    // discography layout on, artist-star.js is there anyway (and shows the button too).
+    dislikeButton: {
+      when: (s) => Boolean(s.discoverFilters?.enabled || s.feedFilters?.enabled),
+      sites: [ARTISTS], lib: ["shared/disliked.js"], js: ["features/artist-star/artist-star.js"], css: ["features/artist-star/artist-star.css"],
     },
     newReleasesTab: {
       sites: [BANDCAMP],
@@ -38,7 +53,7 @@
     },
     discographyTable: {
       sites: [ARTISTS],
-      lib: ["shared/marks.js", "shared/bandcamp-frame.js", "shared/wishlist.js", "shared/release-format.js"],
+      lib: ["shared/marks.js", "shared/bandcamp-frame.js", "shared/wishlist.js", "shared/release-format.js", "shared/disliked.js"],
       js: ["features/discography-table/discography-table.js", "features/artist-star/artist-star.js"],
       css: ["features/discography-table/discography-table.css", "features/artist-star/artist-star.css"],
     },
@@ -46,17 +61,18 @@
     // the attribute it sets, so elsewhere they do nothing).
     darkMode: { sites: [BANDCAMP, ARTISTS], js: ["features/dark-mode/dark-mode.js"], css: ["features/dark-mode/dark-mode.css"] },
     // "Custom album page layout": the supporter cards and the album page's own changes.
-    supporterCards: { sites: [ARTISTS], lib: ["shared/marks.js", "shared/bandcamp-frame.js"], js: ["features/supporter-cards/supporter-cards.js", "features/album-page/album-page.js", "features/artist-star/artist-star.js"], css: ["features/supporter-cards/supporter-cards.css", "features/album-page/album-page.css", "features/artist-star/artist-star.css"] },
+    supporterCards: { sites: [ARTISTS], lib: ["shared/marks.js", "shared/bandcamp-frame.js", "shared/disliked.js"], js: ["features/supporter-cards/supporter-cards.js", "features/album-page/album-page.js", "features/artist-star/artist-star.js"], css: ["features/supporter-cards/supporter-cards.css", "features/album-page/album-page.css", "features/artist-star/artist-star.css"] },
     player: { sites: [BANDCAMP, ARTISTS], lib: ["shared/player-data.js"], js: ["features/player-bar/player-bar.js"], css: ["features/player-bar/player-bar.css"] },
   };
   const PREFIX = "bct-";
 
   const unique = (list) => [...new Set(list)];
+  const isOn = (id, settings) => (FEATURES[id].when ? FEATURES[id].when(settings) : Boolean(settings[id]?.enabled));
 
   // The registrations for the features that are on: one per site and world, files in order
   // (shared files, then the features' own), each file once.
   function registrations(settings) {
-    const on = Object.keys(FEATURES).filter((id) => settings[id]?.enabled);
+    const on = Object.keys(FEATURES).filter((id) => isOn(id, settings));
     const out = [];
     for (const [name, site] of [["bandcamp", BANDCAMP], ["artists", ARTISTS]]) {
       const here = on.map((id) => FEATURES[id]).filter((f) => f.sites.includes(site));
@@ -116,7 +132,9 @@
     const all = Object.fromEntries(Object.keys(Toolkit.FEATURES).map((id) => [id, { ...Toolkit.FEATURES[id], ...after[id] }]));
     const was = (id) => ({ ...Toolkit.FEATURES[id], ...before[id] }).enabled;
     sync(all).then(() => {
-      for (const id of Object.keys(FEATURES)) if (all[id].enabled && !was(id)) addToOpenTabs(id);
+      // Scripts loaded by other features' settings (`when`) aren't added to open tabs: they come
+      // with the tab's next load.
+      for (const id of Object.keys(FEATURES)) if (!FEATURES[id].when && all[id].enabled && !was(id)) addToOpenTabs(id);
     });
   });
 

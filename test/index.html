@@ -16,6 +16,8 @@
   <script src="../src/content/yum-main.js"></script>
   <script src="../src/features/settings.js"></script>
   <script src="../src/shared/release-format.js"></script>
+  <script src="../src/shared/disliked.js"></script>
+  <script src="../src/features/discover-filters/discover-rules.js"></script>
   <script src="../src/features/collection-view/order.js"></script>
   <script src="../src/features/collection-view/bulk-download.js"></script>
   <script src="../src/features/new-releases/new-releases-data.js"></script>
@@ -27,6 +29,7 @@
     globalThis.browser ??= { runtime: { onInstalled: { addListener() {} }, onStartup: { addListener() {} } }, storage: { onChanged: { addListener() {} } } };
   </script>
   <script src="../src/background/content-scripts.js"></script>
+  <script src="../src/background/cache-expiry.js"></script>
   <script src="../src/background/fans.js"></script>
   <script src="../src/background/artists.js"></script>
   <script src="../src/shared/player-data.js"></script>

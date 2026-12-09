@@ -31,6 +31,13 @@ feed, build a queue, and pick up where you left off.
 - A price on each release, a "listened" checkbox on each cover, and optionally each album's
   track list beside its cover.
 
+**Custom Discover page layout** (bandcamp.com/discover)
+- Filters above the results: hide what you've listened to, single tracks, and artists and labels
+  you dislike, or show only name your price releases.
+- A "listened" checkbox on each cover.
+- Dislike an artist or label with a button on their page's picture; the list is in the settings
+  page, and the music feed can hide their new releases and suggestions too.
+
 **Custom album page layout.** A tidier album page with the track list right under the player.
 Hover a fan in "supported by" to see their collection size, items in common with you and more.
 Mark albums you own as favorites.

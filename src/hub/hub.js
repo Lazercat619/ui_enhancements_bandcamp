@@ -26,7 +26,7 @@ function show(form) {
     else if (input.type === "radio") input.checked = input.value === value;
     else input.value = value;
     if (input.type === "range") {
-      input.closest(".size").querySelector("output").textContent = input.dataset.unit === "ms" ? `${value / 1000} s` : input.dataset.unit === "days" ? `${value} days` : `${value} px`;
+      input.closest(".size").querySelector("output").textContent = input.dataset.unit === "ms" ? `${value / 1000} s` : input.dataset.unit === "days" ? `${value} days` : input.dataset.unit === "months" ? `${value} month${value === 1 ? "" : "s"}` : `${value} px`;
     }
   }
   const options = form.querySelector("fieldset"); // a feature's own options, if it has any
@@ -57,10 +57,54 @@ Toolkit.watch((all) => {
   document.querySelectorAll("form[data-feature]").forEach(show);
 });
 
+// ---- Disliked artists and labels (shared/disliked.js) -----------------------------------------
+
+// A compact list: a line with the counts, opening to the names, each a link to the artist's or
+// label's page with a × to remove it at once (adding it back is one click on their page).
+const dislikedNames = new Intl.Collator(undefined, { sensitivity: "base" });
+function showDisliked(list) {
+  const entries = Object.entries(list).sort(([, a], [, b]) => dislikedNames.compare(a.name || "", b.name || ""));
+  const labels = entries.filter(([, e]) => e.label).length;
+  const artists = entries.length - labels;
+  el("disliked-summary").textContent = entries.length
+    ? [artists && plural(artists, "artist"), labels && plural(labels, "label")].filter(Boolean).join(", ")
+    : "none";
+  el("disliked-empty").hidden = entries.length > 0;
+  el("disliked-list").replaceChildren(...entries.map(([id, entry]) => {
+    const li = document.createElement("li");
+    const name = entry.name || `#${id}`;
+    const link = document.createElement(entry.url ? "a" : "span");
+    if (entry.url) {
+      link.href = entry.url;
+      link.target = "_blank";
+      link.rel = "noopener";
+    }
+    link.textContent = name;
+    li.append(link);
+    if (entry.label) {
+      const tag = document.createElement("span");
+      tag.className = "chip-tag";
+      tag.textContent = "label";
+      li.append(tag);
+    }
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "chip-remove";
+    remove.textContent = "×";
+    remove.title = `Remove ${name} from the disliked list`;
+    remove.setAttribute("aria-label", remove.title);
+    remove.addEventListener("click", () => Disliked.remove(id));
+    li.append(remove);
+    return li;
+  }));
+}
+Disliked.load().then(showDisliked);
+Disliked.watch(showDisliked);
+
 // ---- Cached data -------------------------------------------------------------------------------
 
 // Each kind of cache in the "Cached data" section, cleared on its own and read again when next
-// needed: its keys (by prefix) in storage.local, what's in it, and how much room it takes (the
+// needed (other fans' data also when older than the keep setting: background/cache-expiry.js): its keys (by prefix) in storage.local, what's in it, and how much room it takes (the
 // stored JSON's size, near enough). Genres read (key "genres"), folders, order, favorites and
 // plays aren't caches: never cleared here.
 const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;

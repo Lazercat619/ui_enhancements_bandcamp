@@ -6,19 +6,24 @@
 // price label on each release; the stories as wide as the bar, with the sidebar hidden. Filtering only hides stories
 // (data-bct-ff-hidden), so turning a filter off shows them again at once; stories Bandcamp adds
 // while you scroll are filtered as they arrive. Prices come from the page's first stories and
-// Bandcamp's own "load more" answers (feed-filters-main.js), with no extra request.
+// Bandcamp's own "load more" answers (feed-filters-main.js), with no extra request, and so do
+// the accounts (artist, label) that "Hide disliked" matches (shared/disliked.js): only new
+// releases and listening suggestions are hidden by it (decided 2026-12-09).
 // Choices are the feedFilters settings, also in the hub.
 (() => {
   if (!/^\/[^/]+\/feed\/?$/.test(location.pathname)) return;
   const root = document.documentElement;
 
-  // Kinds of story, from the class Bandcamp gives each <li class="story nr">.
+  // Kinds of story, from the class Bandcamp gives each <li class="story nr">; tip: the box's tooltip.
   const KINDS = [
-    { id: "nr", label: "New releases", types: ["nr"] },
-    // Fans' purchases and new followers (nf: "… is now following you"), one choice since 2026-12-09.
-    { id: "fp", label: "Fan activity", types: ["fp", "bp", "nf"] },
+    { id: "nr", label: "New releases", types: ["nr"],
+      tip: "New albums and tracks from the artists and labels you follow." },
+    // Fans' purchases, new followers (nf: "… is now following you") and "also bought" (np: a fan
+    // who shares your purchases bought something), one choice: nf since 2026-12-09, np too since
+    // 2026-12-09 (its own "Also bought" box removed).
+    { id: "fp", label: "Fan activity", types: ["fp", "bp", "nf", "np"],
+      tip: "What fans you follow bought (albums, tracks, whole discographies), what fans who share your purchases also bought, and fans who started following you." },
     { id: "df", label: "Listening suggestions", types: ["df"] },
-    { id: "np", label: "Also bought", types: ["np"] },
     { id: "other", label: "Other", types: [] },
   ];
   const KIND_OF = new Map(KINDS.flatMap((k) => k.types.map((t) => [t, k.id])));
@@ -39,10 +44,13 @@
   const kindOf = (li) => KIND_OF.get(storyType(li)) ?? "other";
   const keyOf = (li) => li.dataset.storyTralbumKey || "";
 
-  // Prices by release key ("a123"), from the page's first stories and later answers.
+  // Prices by release key ("a123"), from the page's first stories and later answers; and the
+  // accounts behind each release (its artist's or seller's band id, its label's id).
   const prices = new Map();
+  const accounts = new Map();
   function addPrices(entries) {
     for (const e of entries) {
+      if (/^[at]\d+$/.test(e.key ?? "") && (e.band || e.label)) accounts.set(e.key, [e.band, e.label]);
       if (!/^[at]\d+$/.test(e.key ?? "") || typeof e.price !== "number") continue;
       prices.set(e.key, {
         min: e.price, set: Boolean(e.set), free: false, currency: e.currency ?? null,
@@ -56,6 +64,7 @@
       addPrices((data.stories ?? []).map((e) => ({
         type: e.story_type, key: `${e.tralbum_type}${e.tralbum_id}`, price: e.price, set: e.is_set_price,
         currency: e.currency, preorder: e.is_preorder, purchasable: e.is_purchasable,
+        band: e.band_id ?? null, label: e.label_id ?? null,
       })));
     } catch {
       // no prices for the first stories
@@ -74,6 +83,21 @@
 
   let settings = null;
   let ui = null;
+
+  // Disliked artists and labels (shared/disliked.js), and the kinds of story they hide.
+  const DISLIKE_TYPES = new Set(["nr", "df"]);
+  let disliked = {};
+  let dislikedLoaded = false;
+  async function loadDisliked() {
+    if (dislikedLoaded) return;
+    dislikedLoaded = true;
+    disliked = await Disliked.load();
+    Disliked.watch((list) => {
+      disliked = list;
+      if (settings?.hideDisliked) apply();
+    });
+    if (settings?.hideDisliked) apply();
+  }
 
   // Listened, as in the discography table and on profiles (shared/marks.js): your own mark when
   // you set one, otherwise ticked for releases you own and have played in the extension's player.
@@ -135,6 +159,9 @@
         found = true;
       }
     }
+    // Used now: kept another six months (background/releases.js).
+    const used = keys.filter((k) => stored[`release:${k}`]);
+    if (used.length) browser.runtime.sendMessage({ type: "release:seen", keys: used }).catch(() => {});
     if (found && settings?.hideTracks) apply();
   }
   function askCounts() {
@@ -229,6 +256,7 @@
     }
     if (s.hideListened && release && isListened(key)) return true;
     if (s.hideTracks && release && isSingleTrack(key)) return true;
+    if (s.hideDisliked && release && DISLIKE_TYPES.has(storyType(li)) && Disliked.has(disliked, ...(accounts.get(key) ?? []))) return true;
     return false;
   }
 
@@ -293,13 +321,12 @@
     bar.setAttribute("aria-label", "Feed filters");
 
     const kindsRow = el("div", "bct-ff-row");
-    kindsRow.append(el("span", "bct-ff-head", "Show:"));
     const kindBoxes = new Map();
     const kindCounts = new Map();
     for (const kind of KINDS) {
       const { wrap, input } = checkbox(kind.label, !settings.kindsOff.includes(kind.id), (on) => {
         save({ kindsOff: on ? settings.kindsOff.filter((k) => k !== kind.id) : [...settings.kindsOff, kind.id] });
-      });
+      }, kind.tip);
       const n = el("span", "bct-ff-n");
       wrap.append(" ", n);
       kindBoxes.set(kind.id, { wrap, input });
@@ -308,22 +335,25 @@
     }
 
     const itemRow = el("div", "bct-ff-row");
-    const nyp = checkbox("Name your price only", settings.nyp, (on) => save({ nyp: on }),
-      "Releases with no minimum price. Free downloads look the same in the feed's data, so they're included.");
-    const pre = checkbox("Hide preorders", settings.hidePreorders, (on) => save({ hidePreorders: on }));
-    const singles = checkbox("Hide tracks", settings.hideTracks, (on) => save({ hideTracks: on }),
-      "Single tracks, and albums of only one track (each album's details are read, one at a time, while this is on).");
+    const nyp = checkbox("NYP only", settings.nyp, (on) => save({ nyp: on }),
+      "Only show 'name your price' albums");
+    const pre = checkbox("Hide preorders", settings.hidePreorders, (on) => save({ hidePreorders: on }),
+      "Show album pre-order announcements.");
+    const singles = checkbox("Hide singles", settings.hideTracks, (on) => save({ hideTracks: on }),
+      "Hides singles and albums with only one track.");
     const heard = checkbox("Hide listened", settings.hideListened, (on) => save({ hideListened: on }),
-      "Releases you've marked Listened (the discography table, profiles), or own and have played in the extension's player.");
+      "Hides releases from albums you marked as listened to.");
+    const disliking = checkbox("Hide disliked", Boolean(settings.hideDisliked), (on) => save({ hideDisliked: on }),
+      "Hides releases from artists or labels you marked as disliked.");
     const count = el("span", "bct-ff-count");
     count.setAttribute("aria-live", "polite");
     const all = el("button", "bct-ff-button", "Show all");
     all.type = "button";
     all.addEventListener("click", () => {
-      save({ kindsOff: [], nyp: false, hidePreorders: false, hideListened: false, hideTracks: false });
+      save({ kindsOff: [], nyp: false, hidePreorders: false, hideListened: false, hideTracks: false, hideDisliked: false });
       refreshBar();
     });
-    kindsRow.append(nyp.wrap, pre.wrap, singles.wrap, heard.wrap);
+    kindsRow.append(nyp.wrap, pre.wrap, singles.wrap, heard.wrap, disliking.wrap);
     itemRow.append(count, all);
 
     bar.append(kindsRow, itemRow);
@@ -331,7 +361,7 @@
     const wide = document.getElementById("dash-container");
     if (wide?.contains(list)) wide.prepend(bar);
     else list.before(bar);
-    ui = { bar, kindBoxes, kindCounts, nyp, pre, singles, heard, count, all };
+    ui = { bar, kindBoxes, kindCounts, nyp, pre, singles, heard, disliking, count, all };
     return true;
   }
 
@@ -342,6 +372,7 @@
     ui.pre.input.checked = settings.hidePreorders;
     ui.heard.input.checked = Boolean(settings.hideListened);
     ui.singles.input.checked = Boolean(settings.hideTracks);
+    ui.disliking.input.checked = Boolean(settings.hideDisliked);
     apply();
   }
 
@@ -364,6 +395,7 @@
   function start() {
     readInitialPrices();
     loadListened().catch((err) => console.warn("Feed filters: couldn't read your Listened marks:", err));
+    loadDisliked().catch((err) => console.warn("Feed filters: couldn't read your disliked artists:", err));
     if (!buildBar()) return false;
     let pending = false;
     observer = new MutationObserver(() => {

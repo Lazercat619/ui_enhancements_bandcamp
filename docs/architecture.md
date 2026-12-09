@@ -69,7 +69,8 @@ docs/                     this file, status, the feature table, and one plan per
   checkbox named after a setting is all the UI a boolean setting needs.
 - **Scripts load only while their feature is on.** `src/background/content-scripts.js` registers
   each enabled feature's files with `scripting.registerContentScripts` (shared files first, then
-  the feature's), and re-registers when settings change. A feature turned on is also injected
+  the feature's), and re-registers when settings change. An entry with `when` (the dislike button)
+  is loaded by other features' settings, and only on the next page load. A feature turned on is also injected
   into the Bandcamp tabs already open. Only Code Sifter's redeem-page scripts are in the manifest.
 - **Turning a feature on and off live**: each content script calls `Toolkit.follow(id, apply)`,
   which runs `apply(settings)` at once and whenever that feature's settings change. Features set
@@ -78,7 +79,8 @@ docs/                     this file, status, the feature table, and one plan per
   `bct-`.
 - **Page-context scripts** (`world: "MAIN"`) are used only where the page's own JavaScript must be
   reached: Code Sifter drives the redeem page's Knockout view model, the feed filters read the
-  stories from Bandcamp's own "load more" requests (an XHR hook, so no extra request), and the
+  stories from Bandcamp's own "load more" requests (an XHR hook, so no extra request), the
+  Discover filters read the results from its `discover_web` requests (a fetch hook), and the
   collection search trims spaces before Bandcamp's search runs. They pass data to the content
   script with DOM events.
 
@@ -91,12 +93,13 @@ in memory; everything lasting is in `storage.local`.
 
 | File | Messages | What it does |
 |---|---|---|
-| `releases.js` | `release:get`, `release:bandId`, `library:*`, `collection:item`, `frame:post` | Release details from the `api/mobile/24/tralbum_details` request Bandcamp's app uses (~10 KB; the release page, ~310 KB, only for physical editions). Your library (owned and wishlisted keys) from the `api/fancollection/1/` batches of 500. |
+| `releases.js` | `release:get`, `release:seen`, `release:bandId`, `library:*`, `collection:item`, `frame:post` | Release details from the `api/mobile/24/tralbum_details` request Bandcamp's app uses (~10 KB; the release page, ~310 KB, only for physical editions). Your library (owned and wishlisted keys) from the `api/fancollection/1/` batches of 500. |
 | `fans.js` | `fan:get`, `fan:wake` | A fan's numbers from their profile page (supporter cards). |
 | `artists.js` | `artist:get` | An artist's or label's name, location, genre and releases (artist cards). |
 | `player-host.js` | `player:command`, `player:ready` | Passes the player bars' commands to the Player tab, opening it when needed. |
 | `downloads.js` | `download:*` | Saves bulk downloads with the `downloads` API, under `Bandcamp/Artist - Title.ext`. |
 | `content-scripts.js` | (storage changes) | Registers the enabled features' scripts. |
+| `cache-expiry.js` | (startup, install, the keep setting changing; Bandcamp tabs' addresses) | Notes your visits to fans' profiles and artists' discographies (`visits`), and removes other fans' cached data (`fan:`, `othercollection:`, `otherfollowing:`, `otherfollowedgenres:`) and artists' details (`artist:`) read and last visited longer ago than `cachedData.keepDays`. |
 | `background.js` | `open:sifter` | The toolbar button: opens or focuses the hub. |
 
 ## Talking to Bandcamp
@@ -123,13 +126,16 @@ prefix); user data never is.
 | Key | Kind | Contents |
 |---|---|---|
 | `features` | settings | every feature's settings |
-| `release:<key>` | cache | release details (tracks, durations, price, date, physical editions) |
+| `release:<key>` | cache | release details (tracks, durations, price, date, physical editions); removed when unused for `cachedData.releaseMonths` (6 by default) |
+| `releaseSeen` | index | the day each stored release was last used (`releases.js`, the only writer; pages report what they read with `release:seen`) |
 | `library` | cache | your owned and wishlisted keys, refreshed after 6 hours |
 | `collection:<fan>`, `wishlistview:<fan>`, `othercollection:<fan>` | cache | the toolkit view's items (1.7 MB for 4,600 items) |
 | `cvmeta:<cache key>` | cache | "a cache exists" and its size, read before the cache so the toolbar draws at once |
-| `fan:<user>`, `artist:<id>`, `otherfollowing:…`, `newReleases:<fan>` | cache | other fans, artists, the new releases tab |
+| `fan:<user>`, `artist:<id>`, `otherfollowing:…`, `newReleases:<fan>` | cache | other fans, artists, the new releases tab; other fans' and artists' entries go after the hub's keep setting (14–180 days) since read and since your last visit to their page (`cache-expiry.js`) |
+| `visits` | state | when you last opened each fan's profile (`u:<username>`) and artist's discography (`h:<host>`), trimmed to the keep setting |
 | `order:<fan>`, `folders:<fan>`, `wishorder:<fan>`, `wishfolders:<fan>` | user data | custom orders and folders |
 | `marks` | user data | per release: `l` listened, `f` favorite (shared by every feature) |
+| `dislikedArtists` | user data | artists and labels you dislike, by band id (`shared/disliked.js`): the Discover and feed filters |
 | `favoriteArtists`, `plays`, `genres`, `released`, `facts` | user data / index | favorite artists; play counts; genre tags, release dates, lengths and prices read by scans |
 | `player:state` | state | the player's queue and position |
 | `…State` (e.g. `collectionViewState`) | state | remembered sorts and filters |

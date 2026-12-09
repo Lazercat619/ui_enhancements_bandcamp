@@ -659,6 +659,9 @@
     const stored = await browser.storage.local.get([...keys, "library", "plays", STATE_KEY]);
     state.plays = stored.plays ?? {};
     for (const row of state.rows) row.entry = stored[`release:${row.key}`] ?? null;
+    // Used now: kept another six months (background/releases.js).
+    const used = state.rows.filter((r) => r.entry).map((r) => r.key);
+    if (used.length) send({ type: "release:seen", keys: used }).catch(() => {});
     if (stored[STATE_KEY]?.sort) state.sort = stored[STATE_KEY].sort;
     state.marks = await Marks.load();
     if (stored.library?.fanId === state.fanId && state.fanId) {

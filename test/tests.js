@@ -48,6 +48,120 @@ await test("settings: update changes one feature and keeps the rest", async () =
   await Toolkit.update("discographyTable", { enabled: true, delay: 2500 });
   eq([data.features.collectionLayout.enabled, data.features.discographyTable.enabled, data.features.discographyTable.delay], [true, true, 2500]);
 });
+await test("settings: a saved Also bought (np) or Follows (nf) choice is dropped: both are Fan activity now", async () => {
+  fakeStorage({ features: { feedFilters: { enabled: true, kindsOff: ["np", "df", "nf"] } } });
+  eq((await Toolkit.load()).feedFilters.kindsOff, ["df"]);
+});
+await test("cache expiry: other fans' and artists' data goes once read and last visited longer ago than the keep setting", () => {
+  const day = 24 * 60 * 60 * 1000, now = 1_800_000_000_000;
+  const all = {
+    visits: { "u:visitedfan": now - 2 * day, "u:bob": now - 5 * day, "h:visited.bandcamp.com": now - 3 * day },
+    // Read long ago, but their page opened lately: kept.
+    "fan:visitedfan": { at: now - 90 * day, fan: {} },
+    "othercollection:1": { fetched: now - 90 * day, username: "Bob", items: [] }, "cvmeta:othercollection:1": { n: 0, fetched: now - 90 * day },
+    "otherfollowing:1": { fetched: now - 90 * day, username: "bob" },
+    "artist:5": { at: now - 90 * day, host: "visited.bandcamp.com", artist: {} },
+    // Read long ago, not visited lately (or written before visits were noted): gone.
+    "fan:old": { at: now - 61 * day, fan: {} },
+    "othercollection:2": { fetched: now - 90 * day, items: [] }, "cvmeta:othercollection:2": { n: 0, fetched: now - 90 * day },
+    "otherfollowedgenres:3": { fetched: now - 100 * day, username: "carol" },
+    "artist:6": { at: now - 90 * day, host: "other.bandcamp.com", artist: {} }, "artist:7": { at: now - 90 * day, artist: {} },
+    // Read lately: kept. No date: kept. Not other fans' or artists' data: never by age.
+    "fan:new": { at: now - 59 * day, fan: {} }, "fan:nodate": { fan: {} },
+    "collection:9": { fetched: now - 400 * day }, "following:9": { fetched: now - 400 * day },
+    "release:a1": { title: "x" }, "newReleases:9": { fetched: now - 400 * day }, marks: {},
+  };
+  eq(CacheExpiry.expired(all, now, 60).sort(),
+    ["artist:6", "artist:7", "cvmeta:othercollection:2", "fan:old", "othercollection:2", "otherfollowedgenres:3"]);
+  eq(CacheExpiry.expired(all, now, 180), []);
+  // At 4 days, Bob's visit (5 days ago) no longer keeps his data.
+  eq(CacheExpiry.expired(all, now, 4).includes("othercollection:1"), true);
+  eq(CacheExpiry.expired(all, now, 4).includes("fan:visitedfan"), false);
+  eq(Object.keys(CacheExpiry.trimVisits(all.visits, now, 4)).sort(), ["h:visited.bandcamp.com", "u:visitedfan"]);
+});
+await test("cache expiry: which pages count as a visit", () => {
+  const v = CacheExpiry.visitKey;
+  eq([v("https://bandcamp.com/SomeFan"), v("https://bandcamp.com/somefan/wishlist"), v("https://bandcamp.com/somefan?from=x"), v("https://bandcamp.com/")],
+    ["u:somefan", "u:somefan", "u:somefan", null]);
+  eq([v("https://neotropolisrecords.bandcamp.com/"), v("https://neotropolisrecords.bandcamp.com/music"), v("https://x.bandcamp.com/album/y"), v("https://x.bandcamp.com/merch")],
+    ["h:neotropolisrecords.bandcamp.com", "h:neotropolisrecords.bandcamp.com", null, null]);
+  eq([v("http://bandcamp.com/fan"), v("https://example.com/music"), v("not a url")], [null, null, null]);
+});
+await test("settings: other fans' and artists' data kept 60 days by default, 14 to 180, apart from the new releases tab's", async () => {
+  fakeStorage({ features: { newReleasesTab: { keepDays: 120 } } });
+  let all = await Toolkit.load();
+  eq([all.cachedData.keepDays, all.newReleasesTab.keepDays, all.cachedData.releaseMonths], [60, 120, 6]);
+  fakeStorage({ features: { cachedData: { keepDays: 400 } } });
+  eq((await Toolkit.load()).cachedData.keepDays, 180);
+  fakeStorage({ features: { cachedData: { keepDays: 3, releaseMonths: 99 } } });
+  eq([(await Toolkit.load()).cachedData.keepDays, (await Toolkit.load()).cachedData.releaseMonths], [14, 24]);
+});
+await test("release details: unused for six months go; never-dated ones start from today", () => {
+  const day = 20_000, max = Releases.MAX_UNUSED_DAYS;
+  const all = {
+    "release:a1": {}, "release:a2": {}, "release:t3": {}, "release:a4": {},
+    releaseSeen: { a1: day - max - 1, a2: day - max, t3: day - 5, gone: day - 1 },
+    collection: {}, "releaseSeen:not-a-release": 1,
+  };
+  const { remove, seen } = Releases.staleReleases(all, day);
+  eq(remove, ["release:a1"]);
+  // a4 had no day: today's. "gone" is no longer stored: dropped.
+  eq(seen, { a2: day - max, t3: day - 5, a4: day });
+  eq(max, 183);
+  // The hub's setting, in months: 6 → 183 days, 1 → 31, 24 → 732.
+  eq([Releases.monthsToDays(6), Releases.monthsToDays(1), Releases.monthsToDays(24)], [183, 31, 732]);
+  eq(Releases.staleReleases(all, day, Releases.monthsToDays(1)).remove, ["release:a1", "release:a2"]);
+});
+await test("settings: the Discover filters are off, and each filter too", async () => {
+  fakeStorage({});
+  const all = await Toolkit.load();
+  eq(all.discoverFilters, { enabled: false, hideListened: false, hideDisliked: false, hideTracks: false, nyp: false });
+  eq(all.feedFilters.hideDisliked, false);
+});
+
+// --- Disliked artists and labels (src/shared/disliked.js) ---------------------------------
+await test("disliked: a click adds an artist, another removes it; the hub's × removes one", async () => {
+  const data = fakeStorage({});
+  await Disliked.toggle({ id: 42, name: "Neotropolis Records", url: "https://neotropolisrecords.bandcamp.com", label: true });
+  await Disliked.toggle({ id: "7", name: "Someone", url: "https://someone.bandcamp.com" });
+  eq(Object.keys(data.dislikedArtists).sort(), ["42", "7"]);
+  eq([data.dislikedArtists["42"].label, data.dislikedArtists["7"].label, data.dislikedArtists["7"].url], [true, false, "https://someone.bandcamp.com"]);
+  await Disliked.toggle({ id: "7", name: "Someone" });
+  eq(Object.keys(data.dislikedArtists), ["42"]);
+  await Disliked.remove(42);
+  eq(data.dislikedArtists, {});
+});
+await test("disliked: matched by account id only", () => {
+  const list = { 42: { name: "A" } };
+  eq([Disliked.has(list, "42"), Disliked.has(list, 42), Disliked.has(list, "7", 42), Disliked.has(list, "7", null), Disliked.has(list), Disliked.has(list, "")],
+    [true, true, true, false, false, false]);
+});
+
+// --- Discover filters (src/features/discover-filters/discover-rules.js) ---------------------
+await test("discover: a result's fields, as the API gives them", () => {
+  // From /api/discover/1/discover_web, 2026-12-09 (trimmed).
+  const r = { itemId: 1985761330, itemType: "a", bandId: 43958527, albumArtist: "King Gizzard & The Lizard Wizard", bandName: "bootleg gizzard",
+    isSetPrice: false, price: { amount: 0, currency: "USD", is_money: true }, trackCount: 50, isFreeDownload: false };
+  eq(DiscoverRules.pick(r), { id: "1985761330", type: "a", band: "43958527", tracks: 50, set: false, amount: 0 });
+  eq(DiscoverRules.pick({ itemId: 5, itemType: "t" }), { id: "5", type: "t", band: "", tracks: null, set: false, amount: null });
+});
+await test("discover: each filter hides only its own results", () => {
+  const off = { hideListened: false, hideDisliked: false, hideTracks: false, nyp: false };
+  const item = (o) => ({ id: "1", type: "a", band: "9", tracks: 8, set: false, amount: 900, ...o });
+  const ctx = { isListened: (key) => key === "a2", disliked: { 9: { name: "Label", label: true } } };
+  const why = (o, s) => DiscoverRules.hiddenBy(item(o), { ...off, ...s }, ctx);
+  eq([why({}, {}), why({ id: "2" }, {}), why({ type: "t" }, {}), why({ amount: 0 }, {})], [null, null, null, null]); // all off
+  eq([why({}, { hideDisliked: true }), why({ band: "8" }, { hideDisliked: true })], ["disliked", null]);
+  eq([why({ id: "2", band: "8" }, { hideListened: true }), why({ id: "3", band: "8" }, { hideListened: true }), why({ id: "2", type: "t", band: "8" }, { hideListened: true })], ["listened", null, null]);
+  eq([why({ type: "t", band: "8" }, { hideTracks: true }), why({ tracks: 1, band: "8" }, { hideTracks: true }), why({ tracks: 2, band: "8" }, { hideTracks: true }), why({ tracks: null, band: "8" }, { hideTracks: true })],
+    ["tracks", "tracks", null, null]);
+  // Name your price: no minimum and not a set price; $1 or more, a set price, or no price known: hidden.
+  eq([why({ amount: 0, band: "8" }, { nyp: true }), why({ amount: 100, band: "8" }, { nyp: true }), why({ amount: 0, set: true, band: "8" }, { nyp: true }), why({ amount: null, band: "8" }, { nyp: true })],
+    [null, "nyp", "nyp", "nyp"]);
+  // No data (drawn before the filters started), or not a release: never hidden.
+  eq([DiscoverRules.hiddenBy(undefined, { ...off, nyp: true }, ctx), why({ type: "s" }, { nyp: true, hideDisliked: true })], [null, null]);
+});
+
 await test("settings: layout attributes follow the settings, and go when it's off", () => {
   const root = document.documentElement;
   const settings = { ...Toolkit.FEATURES.collectionLayout, enabled: true, view: "list", listSize: 72, hideCollectedBy: true };
@@ -199,6 +313,17 @@ await test("content scripts: only the features that are on are registered", asyn
   eq(regs[2].js.includes("features/player-bar/player-bar.js"), true);
   eq(regs[2].excludeMatches, ["https://bandcamp.com/*"]);
   // Every file named exists in the package.
+  // The Discover filters: their page script at document_start; with them (or the feed filters)
+  // on, the dislike button on artists' sites.
+  const discover = R({ ...off, discoverFilters: { enabled: true } });
+  eq(discover.map((r) => r.id), ["bct-bandcamp", "bct-bandcamp-main-start", "bct-artists"]);
+  eq(discover[1].js, ["features/discover-filters/discover-filters-main.js"]);
+  eq(discover[0].js.indexOf("shared/disliked.js") < discover[0].js.indexOf("features/discover-filters/discover-filters.js"), true);
+  eq(discover[2].js, ["shared/platform.js", "features/settings.js", "shared/disliked.js", "features/artist-star/artist-star.js"]);
+  eq(R({ ...off, feedFilters: { enabled: true } }).find((r) => r.id === "bct-artists")?.js.includes("features/artist-star/artist-star.js"), true);
+  // With the album page layout on too: the button's script once.
+  const both = R({ ...off, discoverFilters: { enabled: true }, supporterCards: { enabled: true } }).find((r) => r.id === "bct-artists");
+  eq(both.js.filter((f) => f.endsWith("artist-star.js")).length, 1);
   const files = [...new Set(Object.values(ContentScripts.FEATURES).flatMap((f) => [...(f.lib ?? []), ...f.js, ...(f.css ?? []), ...(f.mainStart ?? []), ...(f.mainIdle ?? [])]))];
   const missing = [];
   for (const f of files) if (!(await fetch(`../src/${f}`)).ok) missing.push(f);

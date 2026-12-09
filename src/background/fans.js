@@ -1,6 +1,7 @@
 // Supporter cards (docs/plan-supporter-cards.md): a fan's numbers from their profile page
 // (bandcamp.com/<username>), read with your Bandcamp login, one profile at a time, kept per fan
-// until cleared in the hub (Cached data → Other fans). Album pages are on the artist's address and can't read bandcamp.com themselves.
+// until cleared in the hub (Cached data → Other fans) or older than the hub's keep setting
+// (cache-expiry.js). Album pages are on the artist's address and can't read bandcamp.com themselves.
 // Message "fan:get" { username } -> { name, items, wishlist, inCommon, following, followers,
 // artists, fans, genre } (null where the page doesn't say), or { error }.
 (() => {

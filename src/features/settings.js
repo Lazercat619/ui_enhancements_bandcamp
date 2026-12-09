@@ -27,7 +27,7 @@
     },
     feedFilters: {
       enabled: false, // the filter bar on your feed
-      kindsOff: [], // kinds of story hidden: nr, fp (fan activity: purchases and new followers), df, np, other
+      kindsOff: [], // kinds of story hidden: nr, fp (fan activity: purchases, also bought, new followers), df, other
       nyp: false, // name your price only
       hidePreorders: false,
       hideListened: false, // releases you've marked Listened (shared/marks.js), or own and have played
@@ -36,10 +36,26 @@
       showTracks: false, // each album's track list beside its cover (feed-layout.js); a cover click then plays the whole album
       hideAbout: false, // hide the release's description under the track list (feed-layout.js)
       hideSupporters: false, // hide each story's "supported by" section (feed-layout.css)
+      hideDisliked: false, // new releases and listening suggestions by artists and labels you dislike (shared/disliked.js)
+    },
+    // "Custom Discover page layout" in the hub: the filter bar on bandcamp.com/discover.
+    discoverFilters: {
+      enabled: false,
+      hideListened: false, // releases you've marked Listened, or own and have played
+      hideDisliked: false, // releases sold by artists and labels you dislike (shared/disliked.js)
+      hideTracks: false, // single tracks, and albums of one track
+      nyp: false, // name your price only
     },
     player: {
       enabled: false, // the bar at the bottom of Bandcamp's pages and the play buttons
       continueQueue: true, // go on to the next release in the queue
+    },
+    // Not a page feature: how long other fans' and artists' cached data is kept since you last
+    // opened their page (background/cache-expiry.js), set under Cached data in the hub. Its own
+    // setting since 2026-12-09 (it was the new releases tab's keepDays for a day, never released).
+    cachedData: {
+      keepDays: 60, // 14 to 180 days
+      releaseMonths: 6, // release details unused this long are removed (background/releases.js), 1 to 24 months
     },
     darkMode: {
       enabled: false, // every page of bandcamp.com and Bandcamp Daily dark (not artists' pages)
@@ -69,6 +85,8 @@
     // The scan's wait between releases: 0.25 to 3 s (the hub's slider); a longer one saved
     // before the slider changed (it went to 10 s) counts as 3 s.
     all.discographyTable.delay = Math.min(3000, Math.max(250, Number(all.discographyTable.delay) || 500));
+    all.cachedData.keepDays = Math.min(180, Math.max(14, Number(all.cachedData.keepDays) || 60));
+    all.cachedData.releaseMonths = Math.min(24, Math.max(1, Math.round(Number(all.cachedData.releaseMonths) || 6)));
     // The grid's cover size: 100 to 300 px (the hub's slider); a larger one saved before the
     // slider changed (it went to 400 px) counts as 300.
     all.collectionLayout.gridSize = Math.min(300, Math.max(100, Number(all.collectionLayout.gridSize) || 180));
@@ -76,8 +94,9 @@
     // before, ticked now.
     if (saved?.feedFilters?.hideAbout === undefined && saved?.feedFilters?.showAbout === false) all.feedFilters.hideAbout = true;
     delete all.feedFilters.showAbout;
-    // "Follows" (nf) became part of "Fan activity" (fp) (2026-12-09): its own choice is dropped.
-    all.feedFilters.kindsOff = (all.feedFilters.kindsOff ?? []).filter((k) => k !== "nf");
+    // "Follows" (nf) and "Also bought" (np) became part of "Fan activity" (fp) (2026-12-09): their
+    // own choices are dropped.
+    all.feedFilters.kindsOff = (all.feedFilters.kindsOff ?? []).filter((k) => k !== "nf" && k !== "np");
     // Grid only: the hub's grid or list choice was removed (2026-12-08); a saved "list" counts as grid.
     all.collectionLayout.view = "grid";
     return all;

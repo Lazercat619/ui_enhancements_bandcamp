@@ -4,8 +4,8 @@
 // (fancollection following_bands, 500 a batch, checked 2026-12-08), when you first type, and is
 // kept in storage.local ("following:<fan id>" for yours, "otherfollowing:<fan id>" for another
 // fan's) until the page's count of artists & labels differs, or for yours a day has passed (an
-// unfollow and a follow leave the count as it was); another fan's has no age limit, kept until
-// cleared in the hub. Matches are drawn with Bandcamp's item classes in place of its list, and get the
+// unfollow and a follow leave the count as it was); another fan's is kept until cleared in the
+// hub or older than the hub's keep setting (background/cache-expiry.js). Matches are drawn with Bandcamp's item classes in place of its list, and get the
 // favorite star (favorite-artists.js). Once the list is known (stored and current when the page
 // opens, or loaded by a search), everyone is shown at once in place of Bandcamp's list and its
 // "view all" button; before that, an empty box leaves Bandcamp's list as it is.
@@ -83,7 +83,7 @@
     if (known) return known;
     const { fanId, count, key } = cacheInfo();
     const list = await loadAll(fanId);
-    await browser.storage.local.set({ [key]: { v: CACHE_VERSION, fetched: Date.now(), count, list } });
+    await browser.storage.local.set({ [key]: { v: CACHE_VERSION, fetched: Date.now(), count, list, ...(key.startsWith("other") ? { username: location.pathname.split("/")[1] ?? "" } : {}) } });
     return withKeys(list);
   }
 

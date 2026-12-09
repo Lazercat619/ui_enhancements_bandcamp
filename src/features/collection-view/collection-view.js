@@ -551,6 +551,9 @@
           if (state.released[k] == null) dates[k] = state.released[k] = entry.release ?? 0;
           if (state.facts[k]?.n == null) facts[k] = state.facts[k] = factsOf(entry);
         }
+        // Used now: kept another six months (background/releases.js).
+        const used = chunk.filter((k) => stored[`release:${k}`]);
+        if (used.length) ask({ type: "release:seen", keys: used }).catch(() => {});
       }
       await saveGenres({}, dates, facts);
       if (!state.own || WISH) applyView();
@@ -675,7 +678,7 @@
       const hidden = state.cache.items.filter((i) => i.h).length;
       const left = genresLeft();
       ui.status.textContent = `${state.cache.items.length.toLocaleString()} items${hidden ? ` (${hidden.toLocaleString()} hidden)` : ""} · updated ${ago(state.cache.fetched)}`
-        + (left ? ` · genres of ${left.toLocaleString()} items not read yet` : "");
+        + (left ? ` · details for ${left.toLocaleString()} items not read yet` : "");
     }
 
     function layoutAttributes() {
@@ -698,7 +701,7 @@
     function showGenreOrder() {
       const byCount = state.genreOrder === "count";
       ui.genreOrder.textContent = byCount ? "Count" : "A–Z";
-      ui.genreOrder.title = byCount ? "Genres with the most items first (click for A–Z)" : "Genres A–Z (click for the most items first)";
+      ui.genreOrder.title = byCount ? "Sets Genre dropdown sorting by total count" : "Sets Genre dropdown sorting alphabetically";
       ui.genreOrder.setAttribute("aria-label", byCount ? "Genre order: most items first" : "Genre order: A to Z");
     }
 
@@ -718,7 +721,7 @@
       status.setAttribute("aria-live", "polite");
       const refresh = el("button", "bct-cv-button", "Refresh now");
       refresh.type = "button";
-      refresh.title = `Caches the ${WISH ? "wishlist" : "collection"} again, then reads the genre tags of releases not read yet (one request each; you can stop and go on later).`;
+      refresh.title = `Caches the ${WISH ? "wishlist" : "collection"} again, then reads the details tags of releases not read yet.`;
       refresh.addEventListener("click", refreshNow);
       const progress = el("progress", "bct-cv-progress");
       progress.hidden = true;
@@ -802,8 +805,8 @@
       nyp.name = "nyp";
       nyp.checked = state.filters.nyp;
       nyp.addEventListener("change", () => { state.filters.nyp = nyp.checked; applyView(); });
-      nypWrap.title = "Releases whose price is name your price (or free), read with the genres: releases not read yet are left out";
-      nypWrap.append(nyp, " Name your price");
+      nypWrap.title = "Releases with $0 minimum price.";
+      nypWrap.append(nyp, " NYP only");
 
       const arrange = el("button", "bct-cv-button bct-cv-arrange", "Arrange items");
       arrange.type = "button";
@@ -1821,6 +1824,9 @@
           .filter((i) => !seen.has(i.k) && seen.add(i.k))
           .sort((a, b) => (b.b ?? 0) - (a.b ?? 0));
         state.cache = { v: cacheVersion(), fanId: state.fanId, fetched: Date.now(), pageCounts: state.pageCounts, items };
+        // Another fan's: their address, so the cache goes by your last visit to their page
+        // (background/cache-expiry.js).
+        if (!state.own) state.cache.username = location.pathname.split("/")[1] ?? "";
         await browser.storage.local.set({ [cacheKey()]: state.cache });
         saveMeta();
         if (WISH && state.me) state.wishlist = new Set(items.map((i) => i.k));

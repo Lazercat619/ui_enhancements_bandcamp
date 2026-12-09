@@ -33,23 +33,14 @@
     <h2 id="h-layouts">Page layouts</h2>
     <p class="muted">Changes show right away in open Bandcamp tabs.</p>
 
-    <form class="card" data-feature="collectionLayout">
-      <h3><label><input type="checkbox" name="enabled"> Collection and wishlist</label></h3>
-      <p class="muted">How collections and wishlists look on fan pages (bandcamp.com/<i>name</i>):</p>
+    <form class="card" data-feature="darkMode">
+      <h3><label><input type="checkbox" name="enabled"> Dark mode</label></h3>
+      <p class="muted">Bandcamp turns dark:</p>
       <ul class="muted">
-        <li><b>Cover size</b> of your choice.</li>
-        <li><b>Full width:</b> use the whole window instead of Bandcamp's narrow column.</li>
-        <li><b>Less clutter:</b> hide "appears in other collections", the favorite track menu, and the download and hide menus.</li>
-        <li><b>Also used by</b> the custom profile layout's collection view.</li>
+        <li><b>bandcamp.com:</b> the feed, profiles and collections, playlists, Discover, gift cards, radio…</li>
+        <li><b>Also:</b> Bandcamp Daily, Code Sifter and this page.</li>
+        <li><b>Kept as they are:</b> artists' own pages (the discography table included), pictures and emoji.</li>
       </ul>
-      <fieldset>
-        <legend class="visually-hidden">Collection layout settings</legend>
-        <p class="size"><label>Cover size <input type="range" name="gridSize" min="100" max="300" step="10"></label> <output></output></p>
-        <p><label><input type="checkbox" name="fullWidth"> Use the full window width</label></p>
-        <p><label><input type="checkbox" name="hideCollectedBy"> Hide “appears in other collections”</label></p>
-        <p><label><input type="checkbox" name="hideFavoriteTrack"> Hide set favorite track menu</label></p>
-        <p><label><input type="checkbox" name="hideItemMenus"> Hide the “download” and “hide album” menus</label></p>
-      </fieldset>
     </form>
 
     <form class="card" data-feature="player">
@@ -67,16 +58,6 @@
         <legend class="visually-hidden">Player settings</legend>
         <label><input type="checkbox" name="continueQueue"> Play the next featured track automatically when listening to albums on discography, wishlist, or new releases pages </label>
       </fieldset>
-    </form>
-
-    <form class="card" data-feature="darkMode">
-      <h3><label><input type="checkbox" name="enabled"> Dark mode</label></h3>
-      <p class="muted">Bandcamp turns dark:</p>
-      <ul class="muted">
-        <li><b>bandcamp.com:</b> the feed, profiles and collections, playlists, Discover, gift cards, radio…</li>
-        <li><b>Also:</b> Bandcamp Daily, Code Sifter and this page.</li>
-        <li><b>Kept as they are:</b> artists' own pages (the discography table included), pictures and emoji.</li>
-      </ul>
     </form>
 
     <form class="card" data-feature="supporterCards">
@@ -108,7 +89,6 @@
           <label><input type="radio" name="view" value="table"> Table</label>
           <label><input type="radio" name="view" value="bandcamp"> Bandcamp's</label>
         </p>
-        <p class="size"><label>Delay between items while scanning <input type="range" name="delay" min="250" max="3000" step="250" data-unit="ms"></label> <output></output></p>
       </fieldset>
     </form>
 
@@ -125,19 +105,15 @@
         <li><b>Hover cards:</b> a fan's numbers on their picture in followers and following; on another fan's artists &amp; labels, an artist's genre, releases and how many you both own.</li>
         <li><b>Playlists:</b> full width.</li>
       </ul>
-      <p class="muted">Uses the cover size above. Off: Bandcamp's own pages.</p>
-      <fieldset>
-        <legend class="visually-hidden">Collection view settings</legend>
-        <!-- The new releases tab's own setting (data-feature: saved there). -->
-        <p class="size"><label>Keep new releases for <input type="range" name="keepDays" data-feature="newReleasesTab" min="14" max="180" step="1" data-unit="days"></label> <output></output></p>
-      </fieldset>
+      <p class="muted">Uses the cover size from "Collection and wishlist" below. Off: Bandcamp's own pages.</p>
+      <fieldset hidden></fieldset>
     </form>
 
     <form class="card" data-feature="feedFilters">
       <h3><label><input type="checkbox" name="enabled"> Custom music feed layout</label></h3>
       <p class="muted">Your music feed, reworked:</p>
       <ul class="muted">
-        <li><b>Filter bar:</b> show only the kinds of stories you want, name your price only, no preorders, no single tracks, none you've listened to.</li>
+        <li><b>Filter bar:</b> show only the kinds of stories you want, name your price only, no preorders, no single tracks, none you've listened to, no new releases or suggestions from artists and labels you dislike (see the Discover page below).</li>
         <li><b>Track lists</b> beside each album's cover, if you choose (loaded as you scroll, kept).</li>
         <li><b>Hover cards:</b> a fan's name or picture shows their numbers, as on album pages.</li>
         <li><b>Full width:</b> the sidebar is hidden; your new releases are in your profile's new releases tab.</li>
@@ -148,6 +124,50 @@
         <p><label><input type="checkbox" name="showTracks"> Show each album's track list beside its cover; a click on the cover then plays the whole album from the first track (otherwise its featured track)</label></p>
         <p><label><input type="checkbox" name="hideAbout"> Hide album description</label></p>
         <p><label><input type="checkbox" name="hideSupporters"> Hide the "supported by" section (the fans who bought each album)</label></p>
+      </fieldset>
+    </form>
+
+    <form class="card" data-feature="discoverFilters">
+      <h3><label><input type="checkbox" name="enabled"> Custom Discover page layout</label></h3>
+      <p class="muted">Bandcamp's Discover page (bandcamp.com/discover), with a filter bar above the results. Bandcamp's own choices (genre, sort, format, location) stay as you set them there.</p>
+      <ul class="muted">
+        <li><b>Listened box</b> in the top-left corner of each cover (on hover), the same marks as the feed and the discography table.</li>
+        <li><b>Hide listened:</b> releases you've marked Listened, or own and have played in the extension's player.</li>
+        <li><b>Hide disliked artists and labels:</b> mark them with the ⊘ button on the picture on their album, track or discography page. A label hides everything it sells; an artist's release sold by a label's account still shows.</li>
+        <li><b>Hide single tracks</b>, and albums of one track.</li>
+        <li><b>Name your price only.</b></li>
+      </ul>
+      <fieldset>
+        <legend class="visually-hidden">Discover filter settings</legend>
+        <p><label><input type="checkbox" name="hideListened"> Hide listened</label></p>
+        <p><label><input type="checkbox" name="hideDisliked"> Hide disliked artists and labels</label></p>
+        <p><label><input type="checkbox" name="hideTracks"> Hide single tracks</label></p>
+        <p><label><input type="checkbox" name="nyp"> Name your price only</label></p>
+      </fieldset>
+      <!-- Outside the fieldset: the list can be edited with the feature off. hub.js draws it. -->
+      <details class="disliked" id="disliked">
+        <summary>Disliked: <span id="disliked-summary">none</span></summary>
+        <p class="muted" id="disliked-empty">None yet: use the ⊘ button on an artist's or label's picture, on their album, track or discography page (shown while the Discover or music feed layout is on).</p>
+        <ul class="chips" id="disliked-list"></ul>
+      </details>
+    </form>
+
+    <form class="card" data-feature="collectionLayout">
+      <h3><label><input type="checkbox" name="enabled"> Collection and wishlist</label></h3>
+      <p class="muted">How collections and wishlists look on fan pages (bandcamp.com/<i>name</i>):</p>
+      <ul class="muted">
+        <li><b>Cover size</b> of your choice.</li>
+        <li><b>Full width:</b> use the whole window instead of Bandcamp's narrow column.</li>
+        <li><b>Less clutter:</b> hide "appears in other collections", the favorite track menu, and the download and hide menus.</li>
+        <li><b>Also used by</b> the custom profile layout's collection view.</li>
+      </ul>
+      <fieldset>
+        <legend class="visually-hidden">Collection layout settings</legend>
+        <p class="size"><label>Cover size <input type="range" name="gridSize" min="100" max="300" step="10"></label> <output></output></p>
+        <p><label><input type="checkbox" name="fullWidth"> Use the full window width</label></p>
+        <p><label><input type="checkbox" name="hideCollectedBy"> Hide “appears in other collections”</label></p>
+        <p><label><input type="checkbox" name="hideFavoriteTrack"> Hide set favorite track menu</label></p>
+        <p><label><input type="checkbox" name="hideItemMenus"> Hide the “download” and “hide album” menus</label></p>
       </fieldset>
     </form>
 
@@ -163,7 +183,7 @@
       </div>
       <div class="cache-row">
         <div><b>Release details</b>
-          <span class="muted">Each release's tracks, prices and dates, read by the discography table's Scan releases, and used for prices and the player.</span>
+          <span class="muted">Each release's tracks, lengths, prices and dates, kept once read: by the discography layout's Scan releases, the profile layout's Refresh now, and, as you scroll, the new releases tab, wishlist prices and the music feed's track lists and Hide tracks filter. A release not used for the time set below is removed.</span>
           <span class="cache-status" data-cache-status="release:"></span></div>
         <button type="button" data-clear-cache="release:">Clear cache</button>
       </div>
@@ -173,12 +193,39 @@
           <span class="cache-status" data-cache-status="fan:"></span></div>
         <button type="button" data-clear-cache="fan:">Clear cache</button>
       </div>
+      <!-- How long unused release details are kept (cachedData.releaseMonths, background/releases.js). -->
+      <form class="cache-row" data-feature="cachedData">
+        <div><b id="keep-release-title">Keep unused release details for</b>
+          <span class="muted">A release's details are removed once nothing has used them for this long (counted from when a page last showed or used them). They're read from Bandcamp again if needed.</span></div>
+        <p class="size"><input type="range" name="releaseMonths" min="1" max="24" step="1" data-unit="months" aria-labelledby="keep-release-title"> <output></output></p>
+      </form>
+      <!-- How long the new releases tab keeps releases (newReleasesTab.keepDays). Usable with the
+           profile layout off. -->
+      <form class="cache-row" data-feature="newReleasesTab">
+        <div><b id="keep-releases-title">Keep new releases for</b>
+          <span class="muted">How far back your profile's new releases tab goes: releases published longer ago leave its list.</span></div>
+        <p class="size"><input type="range" name="keepDays" min="14" max="180" step="1" data-unit="days" aria-labelledby="keep-releases-title"> <output></output></p>
+      </form>
+      <!-- How long other fans' and artists' data is kept (cachedData.keepDays, background/cache-expiry.js). -->
+      <form class="cache-row" data-feature="cachedData">
+        <div><b id="keep-others-title">Keep other fans' and artists' data for</b>
+          <span class="muted">Other fans' profiles, cached collections and followed artists and genres, and artists' details for the hover cards, are kept this long since you last opened that fan's page or that artist's discography. After that they're read from Bandcamp again when needed.</span></div>
+        <p class="size"><input type="range" name="keepDays" min="14" max="180" step="1" data-unit="days" aria-labelledby="keep-others-title"> <output></output></p>
+      </form>
+      <!-- The scans' pause: the discography table's setting (discographyTable.delay), also read by
+           the profile's Refresh now. A form, so hub.js saves it; usable with that layout off. -->
+      <form class="cache-row" data-feature="discographyTable">
+        <div><b id="delay-title">Delay between items while scanning</b>
+          <span class="muted">The pause after each release read from Bandcamp, by the discography layout's Scan releases and the profile layout's Refresh now (genres and release dates). Longer is gentler on Bandcamp.</span></div>
+        <p class="size"><input type="range" name="delay" min="250" max="3000" step="250" data-unit="ms" aria-labelledby="delay-title"> <output></output></p>
+      </form>
     </section>
 
   </section>
 </main>
 <script src="../shared/platform.js"></script>
 <script src="../features/settings.js"></script>
+<script src="../shared/disliked.js"></script>
 <script type="module" src="hub.js"></script>
 </body>
 </html>
