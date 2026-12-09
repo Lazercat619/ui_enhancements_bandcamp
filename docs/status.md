@@ -5,17 +5,18 @@ Last updated 2026-12-09. Read this first when resuming, after `architecture.md`.
 ## Now
 
 - **UI Enhancements for Bandcamp**, add-on ID `ui-enhancements-bandcamp@lazercat619`, version
-  0.3.11. Not published on addons.mozilla.org yet.
+  0.3.12. Not published on addons.mozilla.org yet.
 - Branch `develop`, pushed to GitHub; not merged into `main`.
 - Every feature in the hub is built and checked live on desktop Firefox; `features.md` lists
   each one with what was tested and what wasn't.
-- Tests: `python test/run.py` (82 pass), `python test/smoke.py` (passes), `npm run lint`
+- Tests: `python test/run.py` (87 pass), `python test/smoke.py` (passes), `npm run lint`
   (3 known warnings in the bundled tesseract files).
 
 ## Features
 
 | Feature | State |
 | --- | --- |
+| Edit playlists | built 2026-12-09 (Subsonic; generating a login from the extension itself not checked live yet) |
 | Discover filters | built 2026-12-09 (with disliked artists and labels, also on the feed) |
 | Collection cache | built; syncing order, folders, favorites and Listened between devices is later |
 | Discography details | built |

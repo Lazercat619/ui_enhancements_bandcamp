@@ -21,7 +21,9 @@ first, then `docs/features.md` (what's built and how each part was tested) and `
 - **Off means untouched**: a layout feature that's off changes nothing on the page, and its
   scripts aren't even loaded.
 - **Never act for the user without asking**: Code Sifter never redeems a code by itself; nothing
-  is bought, followed or wishlisted except by an explicit click.
+  is bought, followed or wishlisted except by an explicit click. Playlists change only from the
+  extension's own buttons, each change backed up first; a Subsonic login is made only when you
+  turn on Edit playlists and have none, and never regenerated.
 
 ## Layout of the repository
 
@@ -97,6 +99,7 @@ in memory; everything lasting is in `storage.local`.
 | `fans.js` | `fan:get`, `fan:wake` | A fan's numbers from their profile page (supporter cards). |
 | `artists.js` | `artist:get` | An artist's or label's name, location, genre and releases (artist cards). |
 | `player-host.js` | `player:command`, `player:ready` | Passes the player bars' commands to the Player tab, opening it when needed. |
+| `playlists.js` | `playlist:*` | Edit playlists through Bandcamp's Subsonic server: reads (or, from the hub's switch, makes) your Subsonic login, lists, reads, saves (one whole-list replace, sent as `songId[]`, read back), adds, deletes and restores playlists, and checks ownership (Subsonic answers only for your collection). Keeps a backup before each change. Uses `shared/md5.js` for Subsonic's token. |
 | `downloads.js` | `download:*` | Saves bulk downloads with the `downloads` API, under `Bandcamp/Artist - Title.ext`. |
 | `content-scripts.js` | (storage changes) | Registers the enabled features' scripts. |
 | `cache-expiry.js` | (startup, install, the keep setting changing; Bandcamp tabs' addresses) | Notes your visits to fans' profiles and artists' discographies (`visits`), and removes other fans' cached data (`fan:`, `othercollection:`, `otherfollowing:`, `otherfollowedgenres:`) and artists' details (`artist:`) read and last visited longer ago than `cachedData.keepDays`. |
@@ -138,6 +141,8 @@ prefix); user data never is.
 | `dislikedArtists` | user data | artists and labels you dislike, by band id (`shared/disliked.js`): the Discover and feed filters |
 | `favoriteArtists`, `plays`, `genres`, `released`, `facts` | user data / index | favorite artists; play counts; genre tags, release dates, lengths and prices read by scans |
 | `player:state` | state | the player's queue and position |
+| `playlistBackup:<playlist id>` | user data | each playlist as it was before the extension's latest change to it (one per playlist), restored from the hub |
+| `subsonicLogin` (storage.session) | secret | your Subsonic login, in memory only (gone when Firefox closes; content scripts can't read storage.session) |
 | `…State` (e.g. `collectionViewState`) | state | remembered sorts and filters |
 
 ## The persistent player

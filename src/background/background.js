@@ -19,4 +19,5 @@ browser.action.onClicked.addListener(() => openPage(HUB));
 
 Platform.onMessage((message) => {
   if (message?.type === "open:sifter") return openPage(SIFTER);
+  if (message?.type === "open:hub") return openPage(HUB); // e.g. "Set up in the extension's settings" on a playlist page
 });

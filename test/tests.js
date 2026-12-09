@@ -330,6 +330,54 @@ await test("content scripts: only the features that are on are registered", asyn
   eq(missing, []);
 });
 
+// --- Edit playlists (src/shared/md5.js, src/background/playlists.js) ----------------------------
+await test("md5: the RFC 1321 test suite, and UTF-8 text", () => {
+  // RFC 1321, appendix A.5.
+  eq(Md5.hex(""), "d41d8cd98f00b204e9800998ecf8427e");
+  eq(Md5.hex("a"), "0cc175b9c0f1b6a831c399e269772661");
+  eq(Md5.hex("abc"), "900150983cd24fb0d6963f7d28e17f72");
+  eq(Md5.hex("message digest"), "f96b697d7cb7938d525a2f31aaf161d0");
+  eq(Md5.hex("abcdefghijklmnopqrstuvwxyz"), "c3fcd3d76192e4007dfb496cca67e13b");
+  eq(Md5.hex("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"), "d174ab98d277d9f5a5611c2c9f419d9f");
+  eq(Md5.hex("12345678901234567890123456789012345678901234567890123456789012345678901234567890"), "57edf4a22be3c955ac49da2e2107b67a");
+  // Across a block boundary (55, 56 and 64 bytes), and text that isn't ASCII (UTF-8, as Subsonic hashes).
+  eq(Md5.hex("a".repeat(55)), "ef1772b6dff9a122358552954ad0df65");
+  eq(Md5.hex("a".repeat(56)), "3b0c8ac703f828b04c6c197006d17218");
+  eq(Md5.hex("a".repeat(64)), "014842d480b571495a4a0363793f7367");
+  eq(Md5.hex("é"), "66ddcd97cfdeabb2f6fb8a999b4bc76f"); // hashlib.md5("é".encode()) in Python
+});
+await test("playlists: the crumbs of Bandcamp's settings page", () => {
+  const crumbs = { "api/subsonic_credentials/1/generate": "|api/subsonic_credentials/1/generate|1796853431|Bgmw9oxLPw/YpHIVDKAjFKVrFMU=" };
+  const html = `<head><meta id="js-crumbs-data" data-crumbs="${JSON.stringify(crumbs).replace(/&/g, "&amp;").replace(/"/g, "&quot;")}"></head>`;
+  eq(Playlists.crumbsOf(html), crumbs);
+  eq(Playlists.crumbsOf("<html>no crumbs</html>"), {});
+});
+await test("playlists: a request's form sends lists as name[] and Subsonic's salted token", () => {
+  const body = Playlists.form([["playlistId", "pl:1"], ["songId[]", "t:1"], ["songId[]", "t:2"], ["songId[]", "t:1"]], { username: "U", password: "sesame" }, "c19b2d");
+  eq(body.getAll("songId[]"), ["t:1", "t:2", "t:1"]); // the whole list, in order, duplicates kept
+  eq(body.getAll("songId"), []); // never the repeated plain name: Bandcamp keeps only its last value
+  eq([body.get("u"), body.get("t"), body.get("s"), body.get("f")], ["U", Md5.hex("sesamec19b2d"), "c19b2d", "json"]);
+  eq(body.has("p"), false); // the password itself never goes out
+});
+await test("playlists: a backup's note says what the edit changes", () => {
+  const d = Playlists.describeEdit;
+  eq(d(["t:1", "t:2", "t:3"], ["t:1", "t:3"]), "before removing 1 track");
+  eq(d(["t:1", "t:2"], ["t:2", "t:1"]), "before reordering");
+  eq(d(["t:1"], ["t:1", "t:2", "t:3"]), "before adding 2 tracks");
+  eq(d(["t:1", "t:2", "t:3"], ["t:3", "t:1"], { renamed: true }), "before removing 1 track, reordering and renaming");
+  eq(d(["t:1", "t:2", "t:3"], ["t:1", "t:3", "t:4"]), "before removing 1 track and adding 1 track"); // the rest kept its order
+  eq(d(["t:1", "t:1"], ["t:1"]), "before removing 1 track"); // a duplicate removed
+  eq(d(["t:1"], ["t:1"], { described: true }), "before changing the description");
+});
+await test("playlists: what Bandcamp stored differently from what was sent", () => {
+  const saved = (ids, name = "Mix", comment = "") => ({ playlist: { name, comment }, songs: ids.map((id) => ({ id })) });
+  eq(Playlists.differences({ songIds: ["t:1", "t:2"], name: "Mix", comment: "" }, saved(["t:1", "t:2"])), []);
+  // Bandcamp's bug: the list cut to its last track.
+  eq(Playlists.differences({ songIds: ["t:1", "t:2", "t:3"] }, saved(["t:3"])), ["it has 1 track where 3 were sent"]);
+  eq(Playlists.differences({ songIds: ["t:1", "t:2"] }, saved(["t:2", "t:1"])), ["its tracks are in another order"]);
+  eq(Playlists.differences({ name: "New", comment: "x" }, saved([], "Old", "")), ["its name differs", "its description differs"]);
+});
+
 await test("player: reads a release page's tracks", () => {
   const tralbum = { id: 7, item_type: "album", url: "https://x.bandcamp.com/album/y", artist: "X", art_id: 362401019,
     current: { title: "Y" },

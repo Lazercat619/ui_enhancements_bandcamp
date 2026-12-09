@@ -93,6 +93,8 @@
     .queue .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .queue .d { color: #888; flex: none; font-variant-numeric: tabular-nums; }
     .queue li.wait .t { color: #888; font-style: italic; }
+    .queue .tools { display: flex; justify-content: flex-end; padding: 0 12px 4px; }
+    .queue .tools button { width: auto; height: auto; padding: 3px 10px; border-radius: 4px; border: 1px solid #bbb; font-size: 12px; }
     .ask { position: fixed; left: 50%; bottom: 56px; transform: translateX(-50%); z-index: 2147483001; box-sizing: border-box; max-width: calc(100vw - 24px);
       display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 12px;
       background: #fff; color: #222; border: 1px solid #ddd; border-radius: 6px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
@@ -209,9 +211,34 @@
     ui.elapsed.textContent = PlayerData.time(pos);
   }
 
+  // Edit playlists on (html[data-bct-playlists], features/playlists/): "Save as playlist" at the
+  // top of the queue. The playlists feature opens its menu ("bct-playlist-add"), which reads each
+  // release's tracks you own: whole releases as they are, one-track entries as that track.
+  function queueItems() {
+    return (state?.queue ?? []).filter((r) => r.key).map((r) => {
+      if (r.pick == null) return { key: r.key, url: r.url, title: r.title };
+      const id = PlayerData.isRead(r) || r.pick !== "featured" ? r.tracks[0]?.id : null;
+      return id != null ? { key: r.key, url: r.url, title: r.title, trackIds: [id] } : { key: r.key, url: r.url, title: r.title, pick: "featured" };
+    });
+  }
+  function saveQueue(save) {
+    const box = save.getBoundingClientRect();
+    ui.queue.hidden = true; // it's above the menu's layer
+    const day = new Date().toLocaleDateString(undefined, { dateStyle: "medium" });
+    document.dispatchEvent(new CustomEvent("bct-playlist-add", {
+      detail: { items: queueItems(), anchor: { left: box.left, right: box.right, top: box.top, bottom: box.bottom }, what: "the queue", defaultName: `Queue, ${day}` },
+    }));
+  }
+
   function drawQueue() {
     if (!ui || ui.queue.hidden || !state) return;
     const parts = [];
+    if (root.hasAttribute("data-bct-playlists") && state.queue.length) {
+      const tools = el("div", "tools");
+      const save = button("", "Save the queue as a playlist, or add it to one (tracks you own)", "Save as playlist", () => saveQueue(save));
+      tools.append(save);
+      parts.push(tools);
+    }
     state.queue.forEach((r, ri) => {
       const head = el("h3");
       head.append(el("span", null, `${r.artist} · ${r.title}`), button("", `Remove ${r.title} from the queue`, "✕", () => send("remove", { r: ri })));
@@ -249,13 +276,24 @@
     }
   }
 
+  // Is this page's release yours? Bandcamp's page data says so for your login (data-tralbum
+  // is_purchased: true on releases you own and on tracks of albums you own; checked 2026-12-09).
+  function pageOwned() {
+    try {
+      return JSON.parse(document.querySelector("script[data-tralbum]")?.dataset.tralbum || "null")?.is_purchased === true;
+    } catch {
+      return false;
+    }
+  }
+
   function addPlayButtons() {
     if (!enabled) return;
     const release = pageRelease();
     if (!release || !release.tracks.some((t) => t.file)) return;
     for (const old of document.querySelectorAll(".bct-pb")) old.remove(); // from an earlier version
     const where = document.querySelector(".inline_player");
-    if (where) {
+    // "+ Add Album to Queue" only on releases you own (asked 2026-12-09).
+    if (where && pageOwned()) {
       const row = el("div", "bct-pb bct-pb-row");
       const kind = release.key.startsWith("t") ? "Track" : "Album";
       row.append(button("bct-pb-add", `Add this ${kind.toLowerCase()} to the end of the player's queue`, `+ Add ${kind} to Queue`, () => addToQueue(pageRelease())));
@@ -340,9 +378,15 @@
   // track pages play through the bar instead of Bandcamp's page player, so the music carries on
   // from page to page. Caught before Bandcamp's own handlers.
 
+  // A track row's track: by its title link, else by the row's place in the list. Not by the
+  // row's rel="tracknum=N": that's its place (1, 2, 3…), not the track's number, which can skip
+  // (seen 2026-12-09: an album numbered 1–7, 9–15 has rows 1–14).
   function trackIndexOfRow(row, release) {
-    const n = Number((row?.getAttribute("rel") || "").match(/tracknum=(\d+)/)?.[1]);
-    return release.tracks.findIndex((t) => t.n === n);
+    const href = row?.querySelector(".title a")?.href;
+    const byLink = href ? release.tracks.findIndex((t) => t.link === href) : -1;
+    if (byLink >= 0) return byLink;
+    const place = [...document.querySelectorAll("#track_table tr.track_row_view")].indexOf(row);
+    return place < release.tracks.length ? place : -1;
   }
 
   // Is this page's release, and which of its tracks, playing in the bar?

@@ -193,6 +193,15 @@
       star.setAttribute("aria-label", `Favorite: ${item.t}`);
       star.title = "Favorite";
       cover.append(star);
+      // Your collection, with Edit playlists on: a ＋ in the bottom-left corner adds the release to
+      // a playlist (the playlists feature opens its menu: "bct-playlist-add"). Hidden by CSS otherwise.
+      if (state.own && !WISH) {
+        const plist = el("button", "bct-cv-plist", "＋");
+        plist.type = "button";
+        plist.title = "Add to playlist";
+        plist.setAttribute("aria-label", `Add to playlist: ${item.t}`);
+        cover.append(plist);
+      }
       // Another fan's collection, logged in: a heart in the same corner adds it to your wishlist.
       // Your wishlist: the same heart, filled, to remove it.
       if ((!state.own || WISH) && state.me) {
@@ -925,12 +934,15 @@
       const help = el("span", "bct-cv-muted", "Drag items (the mouse wheel and Page Up/Down scroll meanwhile; Esc cancels), or use ⤒ # ⤓ on an item. Tick several to move them together.");
       const selection = el("span", "bct-cv-selection");
       const selectionMoves = el("span", "bct-cv-selmoves");
-      for (const [action, text] of [["top", "Move to top"], ["position", "Move to position…"], ["bottom", "Move to bottom"], ["folder", "Move to folder…"], ["favorite", "★ Favorite"], ["unfavorite", "☆ Unfavorite"], ["clear", "Clear selection"]]) {
-        const button = el("button", "bct-cv-button", text);
+      // "Add to playlist…": your collection only, shown while Edit playlists is on (CSS).
+      const selectionActions = [["top", "Move to top"], ["position", "Move to position…"], ["bottom", "Move to bottom"], ["folder", "Move to folder…"], ["favorite", "★ Favorite"], ["unfavorite", "☆ Unfavorite"], ...(WISH ? [] : [["playlist", "Add to playlist…"]]), ["clear", "Clear selection"]];
+      for (const [action, text] of selectionActions) {
+        const button = el("button", `bct-cv-button${action === "playlist" ? " bct-cv-plist-sel" : ""}`, text);
         button.type = "button";
         button.dataset.action = action;
         button.addEventListener("click", () => {
           if (action === "clear") clearSelection();
+          else if (action === "playlist") addToPlaylist(button, matched.filter(({ item }) => state.selected.has(item.k)).map(({ item }) => item));
           else if (action === "folder") openFolderMenu(button, [...state.selected]);
           else if (action === "favorite" || action === "unfavorite") setFavorites([...state.selected], action === "favorite");
           else moveCommand(action, [...state.selected]);
@@ -1146,6 +1158,14 @@
         toggleWishlist(heart);
         return;
       }
+      const plist = event.target.closest(".bct-cv-plist");
+      if (plist) {
+        event.preventDefault();
+        event.stopPropagation();
+        const item = state.cache?.items?.find((x) => x.k === plist.closest("li").dataset.key);
+        if (item) addToPlaylist(plist, [item]);
+        return;
+      }
       const star = event.target.closest(".bct-cv-star");
       if (star) {
         event.preventDefault();
@@ -1242,7 +1262,7 @@
     function onPointerDown(event) {
       if (!state.arranging || event.button !== 0 || event.pointerType === "touch") return;
       const li = event.target.closest("li.bct-cv-item");
-      if (!li || event.target.closest(".bct-cv-tools, .bct-cv-star")) return;
+      if (!li || event.target.closest(".bct-cv-tools, .bct-cv-star, .bct-cv-plist")) return;
       event.preventDefault(); // no text selection
       press = { li, x: event.clientX, y: event.clientY, id: event.pointerId };
       document.addEventListener("pointermove", onPointerMove, true);
@@ -1693,6 +1713,20 @@
       await saveFolders(CollectionOrder.assign(state.folders, keys, id), id ? `Moved ${what(keys)} to "${name}".` : `Took ${what(keys)} out of their folder.`);
     }
 
+    // Edit playlists (features/playlists/): its menu adds these items, in this order, to a playlist.
+    function addToPlaylist(anchor, items) {
+      if (!items.length) return showMessage("Select some items first.");
+      const box = anchor.getBoundingClientRect();
+      document.dispatchEvent(new CustomEvent("bct-playlist-add", {
+        detail: {
+          items: items.map((item) => ({ key: item.k, title: item.t })),
+          anchor: { left: box.left, right: box.right, top: box.top, bottom: box.bottom },
+          what: items.length === 1 ? `“${items[0].t}”` : `${items.length.toLocaleString()} releases`,
+          defaultName: items.length === 1 ? items[0].t : "",
+        },
+      }));
+    }
+
     // A small menu of folders under `anchor`: choose one, Not in a folder, or a new folder.
     let folderMenu = null;
     function closeFolderMenu() {
@@ -1814,7 +1848,7 @@
       const onBatch = (n) => {
         loaded += n;
         ui.progress.value = Math.min(loaded, ui.progress.max);
-        showStatus(`Caching ${whose}… ${loaded.toLocaleString()} of about ${expected.toLocaleString()}`);
+        showStatus(`Scanning ${whose}… ${loaded.toLocaleString()} of about ${expected.toLocaleString()}`);
       };
       try {
         const visible = await fetchAll(WISH ? "wishlist_items" : "collection_items", state.fanId, onBatch);

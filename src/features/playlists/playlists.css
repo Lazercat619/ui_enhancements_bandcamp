@@ -1,0 +1,146 @@
+/* Edit playlists (docs/plan-playlists.md). Every rule starts with html[data-bct-playlists], set
+   while the feature is on (playlists.js). The menu, notice and editor sit just under the dark
+   mode layer (z-index 2147482999), so dark mode darkens them with the page; the player bar is
+   above both. */
+
+/* Bandcamp underlines buttons' text (its button and :hover rules); not these. */
+html[data-bct-playlists] :is(.bct-pl-add, .bct-pl-button, .bct-pl-x, .bct-pl-pick, .bct-pl-edit, .bct-pl-tool),
+html[data-bct-playlists] :is(.bct-pl-add, .bct-pl-button, .bct-pl-x, .bct-pl-pick, .bct-pl-edit, .bct-pl-tool):hover { text-decoration: none !important; }
+
+/* ---- Release pages: "＋ Add to playlist" under the player, ＋ on each track row ---- */
+html[data-bct-playlists] .bct-pl-row { display: flex; gap: 8px; margin: 8px 0 4px; }
+html[data-bct-playlists] .bct-pl-add {
+  font: inherit; font-size: 13px; cursor: pointer; padding: 4px 10px; border-radius: 3px;
+  border: 1px solid rgba(127, 127, 127, 0.5); background: rgba(127, 127, 127, 0.08); color: inherit;
+}
+html[data-bct-playlists] .bct-pl-add:hover { background: rgba(127, 127, 127, 0.2); }
+html[data-bct-playlists] .bct-pl-track {
+  display: block; margin: 0 0 0 auto; padding: 0; border: 0; background: none; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap;
+}
+html[data-bct-playlists] .bct-pl-track:hover, html[data-bct-playlists] .bct-pl-track:focus-visible { text-decoration: underline !important; }
+
+/* ---- Controls shared by the menu, the profile's New playlist and the editor ---- */
+html[data-bct-playlists] :is(.bct-pl-menu, .bct-pl-notice, .bct-pl-editor, .bct-pl-newrow) {
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #222;
+}
+html[data-bct-playlists] .bct-pl-button {
+  font: inherit; font-size: 13px; cursor: pointer; padding: 5px 12px; border-radius: 4px;
+  border: 1px solid #bbb; background: #fff; color: #222;
+}
+html[data-bct-playlists] .bct-pl-button:hover:not(:disabled) { background: #f0f0f0; }
+html[data-bct-playlists] .bct-pl-button:disabled { opacity: 0.5; cursor: default; }
+html[data-bct-playlists] .bct-pl-primary { background: #1da0c3; border-color: #1da0c3; color: #fff; }
+html[data-bct-playlists] .bct-pl-primary:hover:not(:disabled) { background: #1689a8; }
+html[data-bct-playlists] .bct-pl-danger { color: #b3261e; border-color: #d9a29e; }
+html[data-bct-playlists] .bct-pl-danger.bct-pl-button:hover:not(:disabled) { background: #fbeceb; }
+html[data-bct-playlists] .bct-pl-input {
+  font: inherit; box-sizing: border-box; padding: 5px 8px; border: 1px solid #bbb; border-radius: 4px; background: #fff; color: #222;
+}
+html[data-bct-playlists] .bct-pl-link {
+  font: inherit; border: 0; padding: 0; background: none; color: #1a7fa0; text-decoration: underline; cursor: pointer;
+}
+html[data-bct-playlists] .bct-pl-muted { color: #666; }
+html[data-bct-playlists] .bct-pl-problem { color: #b3261e; }
+html[data-bct-playlists] .bct-pl-x {
+  border: 0; background: none; color: #666; cursor: pointer; font-size: 15px; line-height: 1; padding: 4px 6px; border-radius: 4px;
+}
+html[data-bct-playlists] .bct-pl-x:hover { background: #eee; color: #222; }
+
+/* ---- The Add to playlist menu ---- */
+html[data-bct-playlists] .bct-pl-menu {
+  position: fixed; z-index: 2147482990; width: 320px; max-width: calc(100vw - 16px); box-sizing: border-box;
+  background: #fff; border: 1px solid #ccc; border-radius: 8px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2); text-align: left;
+}
+html[data-bct-playlists] .bct-pl-menu-head {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 8px 6px 12px;
+  border-bottom: 1px solid #eee; font-weight: 600;
+}
+html[data-bct-playlists] .bct-pl-menu-head span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-bct-playlists] .bct-pl-menu-body { padding: 6px 0 8px; }
+html[data-bct-playlists] .bct-pl-menu-body > p, html[data-bct-playlists] .bct-pl-menu-body > .bct-pl-problem { display: block; margin: 6px 12px; }
+html[data-bct-playlists] .bct-pl-menu .bct-pl-filter { display: block; width: calc(100% - 24px); margin: 2px 12px 6px; }
+html[data-bct-playlists] .bct-pl-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; }
+html[data-bct-playlists] .bct-pl-list > li.bct-pl-muted { padding: 4px 12px; }
+html[data-bct-playlists] .bct-pl-pick {
+  display: flex; width: 100%; gap: 8px; justify-content: space-between; align-items: baseline; text-align: left;
+  font: inherit; color: inherit; background: none; border: 0; padding: 6px 12px; cursor: pointer;
+}
+html[data-bct-playlists] .bct-pl-pick:hover, html[data-bct-playlists] .bct-pl-pick:focus-visible { background: #eef6f9; outline: none; }
+html[data-bct-playlists] .bct-pl-pick .bct-pl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-bct-playlists] .bct-pl-pick .bct-pl-muted { flex: none; font-size: 12px; }
+html[data-bct-playlists] .bct-pl-new { display: flex; gap: 6px; align-items: center; border-top: 1px solid #eee; margin-top: 4px; padding-top: 4px; }
+html[data-bct-playlists] .bct-pl-new .bct-pl-filter { flex: 1; margin: 2px 0 2px 12px; width: auto; }
+html[data-bct-playlists] .bct-pl-new .bct-pl-button { margin-right: 12px; }
+html[data-bct-playlists] .bct-pl-newbutton { color: #1a7fa0; }
+html[data-bct-playlists] .bct-pl-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 12px; }
+
+/* ---- The notice (bottom left, above the player bar) ---- */
+html[data-bct-playlists] .bct-pl-notice {
+  position: fixed; z-index: 2147482990; left: 16px; bottom: 64px; max-width: min(480px, calc(100vw - 32px));
+  display: flex; gap: 8px; align-items: flex-start; padding: 10px 8px 10px 14px; box-sizing: border-box;
+  background: #fff; border: 1px solid #ccc; border-left: 4px solid #1da0c3; border-radius: 6px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+}
+
+/* ---- Your profile's Playlists tab: ＋ New playlist ---- */
+html[data-bct-playlists] .bct-pl-newrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 14px; }
+html[data-bct-playlists] .bct-pl-newrow .bct-pl-input { width: 280px; max-width: 100%; }
+
+/* ---- Playlist pages: ✎ Edit playlist, and the editor ---- */
+html[data-bct-playlists] .bct-pl-edit {
+  display: flex; align-items: center; justify-content: center; width: 100%; box-sizing: border-box; margin: 0; min-height: 44px;
+  font: inherit; font-size: 15px; cursor: pointer; padding: 9px 16px; border-radius: 4px;
+  border: 1px solid currentColor; background: transparent; color: inherit;
+}
+html[data-bct-playlists] .bct-pl-edit:hover { background: rgba(127, 127, 127, 0.12); }
+html[data-bct-playlists] .bct-pl-overlay {
+  position: fixed; inset: 0; z-index: 2147482990; background: rgba(0, 0, 0, 0.45);
+  display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box;
+}
+/* Above the player bar (48px, html[data-bct-player] while it's shown), not under it: the
+   editor's Save and Cancel stay in sight however long the list. */
+html[data-bct-playlists][data-bct-player] .bct-pl-overlay { bottom: 48px; }
+html[data-bct-playlists] .bct-pl-editor {
+  display: flex; flex-direction: column; width: min(860px, 100%); max-height: 100%; box-sizing: border-box;
+  background: #fff; border-radius: 10px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35); padding: 4px 18px 14px;
+}
+html[data-bct-playlists] .bct-pl-editor > p { margin: 6px 0; }
+html[data-bct-playlists] .bct-pl-dialog { width: min(460px, 100%); padding-bottom: 16px; }
+html[data-bct-playlists] .bct-pl-dialog > p { margin: 4px 0 10px; line-height: 1.45; }
+html[data-bct-playlists] .bct-pl-dialog > .bct-pl-input { width: 100%; box-sizing: border-box; margin-bottom: 12px; font-size: 14px; }
+html[data-bct-playlists] .bct-pl-editor-head { display: flex; justify-content: space-between; align-items: center; }
+html[data-bct-playlists] .bct-pl-editor-head h2 { font-size: 18px; margin: 10px 0 6px; font-weight: 600; }
+html[data-bct-playlists] .bct-pl-field { display: flex; flex-direction: column; gap: 3px; margin: 4px 0 8px; font-size: 13px; color: #555; }
+html[data-bct-playlists] .bct-pl-field .bct-pl-input { font-size: 14px; color: #222; resize: vertical; }
+html[data-bct-playlists] .bct-pl-summary { font-weight: 600; margin: 6px 0 0 !important; }
+html[data-bct-playlists] .bct-pl-editor .bct-pl-muted { font-size: 13px; }
+html[data-bct-playlists] .bct-pl-tracks {
+  list-style: none; margin: 4px 0 10px; padding: 0; overflow: auto; flex: 1 1 auto; min-height: 120px;
+  border: 1px solid #e3e3e3; border-radius: 6px;
+}
+html[data-bct-playlists] .bct-pl-trackrow {
+  display: flex; align-items: center; gap: 10px; padding: 4px 8px; border-bottom: 1px solid #f0f0f0; background: #fff;
+}
+html[data-bct-playlists] .bct-pl-trackrow:last-child { border-bottom: 0; }
+html[data-bct-playlists] .bct-pl-trackrow:focus-visible { outline: 2px solid #1da0c3; outline-offset: -2px; }
+html[data-bct-playlists] .bct-pl-trackrow:hover { background: #f7fbfc; }
+html[data-bct-playlists] .bct-pl-dragging { background: #e6f4f8 !important; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); position: relative; z-index: 1; }
+html[data-bct-playlists] .bct-pl-handle {
+  display: inline-flex; align-items: center; justify-content: center; align-self: stretch; flex: none; width: 32px; margin: -4px 0 -4px -8px;
+  font-size: 18px; letter-spacing: 1px; cursor: grab; color: #999; touch-action: none; user-select: none; border-radius: 4px;
+}
+html[data-bct-playlists] .bct-pl-handle:hover { color: #444; background: rgba(127, 127, 127, 0.12); }
+html[data-bct-playlists] .bct-pl-dragging .bct-pl-handle { cursor: grabbing; }
+html[data-bct-playlists] .bct-pl-n { width: 2.5em; text-align: right; color: #888; font-variant-numeric: tabular-nums; flex: none; }
+html[data-bct-playlists] .bct-pl-trackrow img { width: 36px; height: 36px; object-fit: cover; border-radius: 2px; flex: none; background: #eee; }
+html[data-bct-playlists] .bct-pl-tracktext { flex: 1; min-width: 0; }
+html[data-bct-playlists] .bct-pl-tracktext > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-bct-playlists] .bct-pl-d { color: #888; font-variant-numeric: tabular-nums; flex: none; }
+html[data-bct-playlists] .bct-pl-tracktools { display: flex; gap: 2px; flex: none; }
+html[data-bct-playlists] .bct-pl-tool {
+  width: 28px; height: 28px; border: 0; border-radius: 4px; background: none; color: #777; cursor: pointer; font-size: 14px; padding: 0;
+}
+html[data-bct-playlists] .bct-pl-tool:hover { background: #eee; color: #222; }
+html[data-bct-playlists] .bct-pl-tool[data-action="remove"]:hover { color: #b3261e; }
+html[data-bct-playlists] .bct-pl-locked { pointer-events: none; opacity: 0.6; }
+html[data-bct-playlists] .bct-pl-editor-foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+html[data-bct-playlists] .bct-pl-status, html[data-bct-playlists] .bct-pl-confirm { flex: 1; min-width: 12em; font-size: 13px; color: #555; }

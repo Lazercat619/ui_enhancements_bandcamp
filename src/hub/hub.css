@@ -21,6 +21,18 @@ form[data-view="grid"] .list-only, form[data-view="list"] .grid-only { display: 
 .caches .cache-row .size { flex: none; margin: 0; }
 .caches .cache-status { font-variant-numeric: tabular-nums; }
 
+/* Edit playlists: the Subsonic login's state, and the backups (hub.js). */
+.pl-login { margin: 0.5rem 0 0; }
+.pl-login.error, .pl-result.error { color: #b3261e; }
+.pl-backups { margin: 0.5rem 0 0; }
+.pl-backups summary { cursor: pointer; }
+.pl-backups p.muted { margin: 0.4rem 0; }
+.pl-backup-list { list-style: none; margin: 0.25rem 0 0; padding: 0; }
+.pl-backup-list li { display: flex; gap: 0.75rem; align-items: center; padding: 0.4rem 0; border-top: 1px solid var(--line); }
+.pl-backup-list li > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pl-backup-list .pl-note { font-size: 0.85rem; }
+.pl-backup-list .pl-result { font-size: 0.85rem; }
+
 /* The disliked artists and labels (hub.js showDisliked): a line, opening to small chips. */
 .disliked { margin: 0.5rem 0 0; }
 .disliked summary { cursor: pointer; }

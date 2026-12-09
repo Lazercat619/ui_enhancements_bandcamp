@@ -89,3 +89,7 @@ html[data-bct-album] #customHeaderWrapper {
 }
 .bct-album-star:is(:hover, :focus, :active) { text-decoration: none !important; }
 .bct-album-star.bct-on { color: #e0a800; }
+
+/* A release you own: no "buy track" link on each track row (album-page.js, data-bct-album-owned).
+   Edit playlists' "add to playlist" link goes in the same cell, outside .dl_link. */
+html[data-bct-album][data-bct-album-owned] #track_table td.download-col .dl_link { display: none; }

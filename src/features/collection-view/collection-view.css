@@ -393,6 +393,36 @@ html[data-bct-cview] .collection-grid .collection-item-art-container:is(:hover, 
 @media (hover: none) { .bct-cv-heart { opacity: 1; } }
 .bct-cv[data-view="list"] .bct-cv-heart { width: 22px; height: 22px; font-size: 14px; line-height: 22px; right: 2px; bottom: 2px; }
 
+/* Edit playlists on (html[data-bct-playlists], features/playlists/): a ＋ in the cover's
+   bottom-left corner of your own collection's items, shown like the star; and "Add to
+   playlist…" for the selection while arranging. */
+.bct-cv-plist, .bct-cv-plist-sel { display: none; }
+html[data-bct-playlists] .bct-cv-plist-sel { display: inline-block; }
+html[data-bct-playlists] .bct-cv-plist {
+  display: block;
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  color: #555;
+  font-size: 17px;
+  line-height: 28px;
+  padding: 0;
+  cursor: pointer;
+  opacity: 0;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+html[data-bct-playlists] .bct-cv-item:hover .bct-cv-plist,
+html[data-bct-playlists] .bct-cv-plist:focus-visible { opacity: 1; }
+html[data-bct-playlists] .bct-cv-plist:hover { color: #1da0c3; text-decoration: none; }
+@media (hover: none) { html[data-bct-playlists] .bct-cv-plist { opacity: 1; } }
+html[data-bct-playlists] .bct-cv[data-view="list"] .bct-cv-plist { width: 22px; height: 22px; font-size: 14px; line-height: 22px; left: 2px; bottom: 2px; }
+.bct-cv-readonly .bct-cv-plist { display: none !important; }
+
 /* Bandcamp underlines every button on hover (button:hover); not these icon buttons. */
 .bct-cv-star:hover { color: #e0a800; text-decoration: none; }
 .bct-cv-move:hover { text-decoration: none; }

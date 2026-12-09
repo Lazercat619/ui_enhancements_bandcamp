@@ -101,6 +101,116 @@ function showDisliked(list) {
 Disliked.load().then(showDisliked);
 Disliked.watch(showDisliked);
 
+// ---- Edit playlists (docs/plan-playlists.md, background/playlists.js) --------------------------
+
+// The Subsonic login: read when the switch is turned on, and made when you have none (turning
+// the switch on is the request). With the switch already on, the state is only read; a missing
+// login (revoked on Bandcamp since) then gets a Generate button: never made without a click.
+const plLogin = el("pl-login");
+const plSwitch = document.querySelector('#playlists-card input[name="enabled"]');
+function showLogin(parts, error = false) {
+  plLogin.hidden = !parts;
+  plLogin.replaceChildren(...[parts ?? []].flat());
+  plLogin.classList.toggle("error", error);
+}
+async function setUpPlaylists(generate) {
+  showLogin(generate ? "Checking your Subsonic login on Bandcamp…" : "Checking your Subsonic login…");
+  const answer = await browser.runtime.sendMessage({ type: "playlist:setup", generate }).catch((err) => ({ error: err.message }));
+  if (!settings.playlists.enabled) return showLogin(null);
+  if (answer?.error) return showLogin(`Couldn't check your Subsonic login: ${answer.error}`, true);
+  if (answer.state === "logged-out") {
+    Object.assign(settings.playlists, { enabled: false });
+    show(el("playlists-card"));
+    await Toolkit.update("playlists", { enabled: false });
+    return showLogin("Log in to Bandcamp in this browser, then turn this on again.", true);
+  }
+  if (answer.state === "none") {
+    const make = document.createElement("button");
+    make.type = "button";
+    make.textContent = "Generate";
+    make.addEventListener("click", () => setUpPlaylists(true));
+    return showLogin(["You have no Subsonic login on Bandcamp (it was revoked?). ", make, " makes one, as the Generate button on Bandcamp's settings page does."], true);
+  }
+  const settingsLink = document.createElement("a");
+  settingsLink.href = "https://bandcamp.com/settings?pane=fan";
+  settingsLink.target = "_blank";
+  settingsLink.rel = "noopener";
+  settingsLink.textContent = "Bandcamp's settings page";
+  showLogin(answer.generated
+    ? ["Made a Subsonic login for you. It's also on ", settingsLink, " (Fan → Subsonic), for apps like Feishin."]
+    : ["Using your Subsonic login from ", settingsLink, "."]);
+}
+plSwitch.addEventListener("change", () => (plSwitch.checked ? setUpPlaylists(true) : showLogin(null)));
+if (settings.playlists.enabled) setUpPlaylists(false);
+
+// Backups: storage.local "playlistBackup:<id>", one per playlist, newest first, each with
+// Restore and ×. Restore asks first, with the playlist's track count now and the backup's.
+const BACKUP = "playlistBackup:";
+const when = (ms) => new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+async function showBackups() {
+  const all = await browser.storage.local.get(null);
+  const backups = Object.entries(all).filter(([key]) => key.startsWith(BACKUP)).map(([, b]) => b).sort((a, b) => b.at - a.at);
+  el("pl-backups-summary").textContent = backups.length ? plural(backups.length, "playlist") : "none";
+  el("pl-backup-list").replaceChildren(...backups.map((backup) => {
+    const li = document.createElement("li");
+    const text = document.createElement("div");
+    const name = document.createElement("b");
+    name.textContent = backup.name || backup.id;
+    const note = document.createElement("span");
+    note.className = "muted pl-note";
+    note.textContent = `${when(backup.at)}, ${backup.note}: ${plural(backup.tracks?.length ?? 0, "track")}`;
+    const result = document.createElement("span");
+    result.className = "pl-result";
+    result.setAttribute("aria-live", "polite");
+    text.append(name, note, result);
+    const restore = document.createElement("button");
+    restore.type = "button";
+    restore.textContent = "Restore";
+    restore.title = backup.kind === "deleted" ? "Make it again, as a new private playlist" : "Put the playlist back as it was then";
+    restore.addEventListener("click", () => restoreBackup(backup, restore, result));
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "chip-remove";
+    remove.textContent = "×";
+    remove.title = `Remove this backup of ${backup.name}`;
+    remove.setAttribute("aria-label", remove.title);
+    remove.addEventListener("click", () => {
+      if (confirm(`Remove the backup of “${backup.name}” from ${when(backup.at)}? The playlist itself isn't changed.`)) browser.storage.local.remove(BACKUP + backup.id);
+    });
+    li.append(text, restore, remove);
+    return li;
+  }));
+}
+async function restoreBackup(backup, button, result) {
+  button.disabled = true;
+  result.className = "pl-result muted";
+  result.textContent = "Reading the playlist…";
+  const now = await browser.runtime.sendMessage({ type: "playlist:get", id: backup.id }).catch((err) => ({ error: err.message }));
+  const tracks = plural(backup.tracks?.length ?? 0, "track");
+  let question;
+  if (now?.code === "not-found") question = `“${backup.name}” doesn't exist on Bandcamp any more. Make it again as a new private playlist with the backup's ${tracks}?`;
+  else if (now?.error) {
+    button.disabled = false;
+    result.className = "pl-result error";
+    result.textContent = now.error;
+    return;
+  } else question = `Restore “${backup.name}” to how it was on ${when(backup.at)}? It has ${plural(now.songs.length, "track")} now; the backup has ${tracks}. (Its state now is backed up first, so restoring again undoes this.)`;
+  if (!confirm(question)) {
+    button.disabled = false;
+    result.textContent = "";
+    return;
+  }
+  result.textContent = "Restoring…";
+  const answer = await browser.runtime.sendMessage({ type: "playlist:restore", id: backup.id }).catch((err) => ({ error: err.message }));
+  button.disabled = false;
+  result.className = answer?.error ? "pl-result error" : "pl-result";
+  result.textContent = answer?.error ?? (answer.recreated ? "Made again, as a new private playlist." : "Restored.");
+}
+showBackups();
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && Object.keys(changes).some((key) => key.startsWith(BACKUP))) showBackups();
+});
+
 // ---- Cached data -------------------------------------------------------------------------------
 
 // Each kind of cache in the "Cached data" section, cleared on its own and read again when next

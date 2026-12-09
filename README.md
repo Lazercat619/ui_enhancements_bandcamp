@@ -38,6 +38,15 @@ feed, build a queue, and pick up where you left off.
 - Dislike an artist or label with a button on their page's picture; the list is in the settings
   page, and the music feed can hide their new releases and suggestions too.
 
+**Edit playlists.** Bandcamp's website shows your playlists but can't change them; this edits
+them through Bandcamp's own Subsonic server (made for apps like Feishin).
+- Rename a playlist, change its description, drag its tracks into order, remove tracks, or
+  delete it, right on its page.
+- Add an album or a track you own to a playlist from its page, from your collection, or save the
+  player's queue as a playlist. Make, copy and delete playlists from your profile's Playlists tab.
+- A backup of each playlist is kept before every change, and restored from the settings page.
+  Deleting a playlist deletes its backup too.
+
 **Custom album page layout.** A tidier album page with the track list right under the player.
 Hover a fan in "supported by" to see their collection size, items in common with you and more.
 Mark albums you own as favorites.
@@ -56,7 +65,8 @@ sheet (read with OCR on your device). It only checks codes; it redeems one only 
 The extension talks only to Bandcamp, as you, the same way Bandcamp's own pages do. It collects
 nothing and sends nothing anywhere else. Everything it keeps (your settings, caches, custom
 orders, favorites and "listened" marks) stays in your browser, and the cached data can be
-cleared from the settings page.
+cleared from the settings page. For playlist editing, it reads your Subsonic login from your
+Bandcamp settings (making one if you have none) and keeps it in memory only, until Firefox closes.
 
 ## Install
 

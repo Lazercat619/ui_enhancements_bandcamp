@@ -49,7 +49,7 @@
       <ul class="muted">
         <li><b>Keeps playing</b> while you move between pages.</li>
         <li><b>Bandcamp's play buttons</b> on album, track and artist pages, collections and the feed play through it.</li>
-        <li><b>+ Add Album to Queue</b> on album pages, and <b>Queue albums</b> in your collection: pick several to play or add.</li>
+        <li><b>+ Add Album to Queue</b> on pages of albums you own, and <b>Queue albums</b> in your collection: pick several to play or add.</li>
         <li><b>With several albums queued,</b> another play button asks: clear the queue and play it, or add it to the end.</li>
         <li><b>Player tab:</b> the music plays in a pinned tab, which closes with the player or the last Bandcamp tab.</li>
         <li><b>Same streams</b> as Bandcamp's own player (128 kbps).</li>
@@ -60,13 +60,33 @@
       </fieldset>
     </form>
 
+    <form class="card" data-feature="playlists" id="playlists-card">
+      <h3><label><input type="checkbox" name="enabled"> Edit playlists</label></h3>
+      <p class="muted">Bandcamp's website shows your playlists but can't change them. This edits them through Bandcamp's Subsonic server (the one its app-like players, such as Feishin, use):</p>
+      <ul class="muted">
+        <li><b>Your playlist pages:</b> ✎ Edit playlist to rename, change the description, drag tracks into order, remove tracks, or delete the playlist.</li>
+        <li><b>Add to playlist</b> on albums and tracks you own, an "add to playlist" link on each track of their track list, and on your collection's covers (and the selection, while arranging).</li>
+        <li><b>Save as playlist</b> in the player's queue.</li>
+        <li><b>Your profile's Playlists tab:</b> New playlist, and Copy playlist and Delete playlist in each playlist's … menu. New playlists and copies are private.</li>
+        <li><b>Only tracks you own</b> can be added. A backup of each playlist is kept before every change (below); deleting a playlist deletes its backup too.</li>
+      </ul>
+      <fieldset hidden></fieldset>
+      <!-- Outside the fieldset: the login state, and the backups (restorable with the feature off). hub.js draws them. -->
+      <p class="pl-login" id="pl-login" hidden></p>
+      <details class="pl-backups" id="pl-backups">
+        <summary>Backups: <span id="pl-backups-summary">none</span></summary>
+        <p class="muted">The playlist as it was before the extension's latest change to it, one per playlist. Changes made in Bandcamp's app or other players aren't backed up. Restoring a deleted playlist makes a new private one.</p>
+        <ul class="pl-backup-list" id="pl-backup-list"></ul>
+      </details>
+    </form>
+
     <form class="card" data-feature="supporterCards">
       <h3><label><input type="checkbox" name="enabled"> Custom album page layout</label></h3>
       <p class="muted">Album and track pages, reworked:</p>
       <ul class="muted">
         <li><b>Tags</b> right under the title and artist.</li>
         <li><b>Track list</b> right under the player, above the buy section, with the total length.</li>
-        <li><b>Releases you own:</b> a Download button to the format choice, and a ☆ to mark it a favorite.</li>
+        <li><b>Releases you own:</b> a Download button to the format choice, a ☆ to mark it a favorite, and no "buy track" links in the track list.</li>
         <li><b>Favorite artist:</b> a ☆ on the artist's picture, the same favorites as your following tab's stars.</li>
         <li><b>Hover cards:</b> a fan's icon in "supported by" shows their collection size, items in common, artists followed, followers, and whether you follow them.</li>
       </ul>

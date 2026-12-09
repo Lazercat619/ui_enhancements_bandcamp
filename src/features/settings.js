@@ -46,6 +46,12 @@
       hideTracks: false, // single tracks, and albums of one track
       nyp: false, // name your price only
     },
+    // "Edit playlists" in the hub (docs/plan-playlists.md): edit buttons on your playlist pages,
+    // Add to playlist on release pages and in the collection view, Save queue as playlist in the
+    // player. Turning it on in the hub reads (or makes) your Subsonic login.
+    playlists: {
+      enabled: false,
+    },
     player: {
       enabled: false, // the bar at the bottom of Bandcamp's pages and the play buttons
       continueQueue: true, // go on to the next release in the queue

@@ -3,8 +3,9 @@
 // (checked 2026-12-08): #name-section (title, artist), then #trackInfoInner > .inline_player,
 // ul.tralbumCommands (buy and share), table#track_table, about, credits, license, and at the
 // end h3.tags-label with div.tralbum-tags (the genre and place tags).
-// - The track list right under the player (and the player bar's "+ Add Album to Queue" row,
-//   which player-bar.js puts after .inline_player), above the buy and share section.
+// - The track list right under the player (and the player bar's "+ Add Album to Queue" row and
+//   Edit playlists' "+ Add Album to Playlist" row, which player-bar.js and playlists.js put
+//   after .inline_player), above the buy and share section.
 // - The tags at the top, right under the title and artist.
 // - The album's total length under the track list.
 // - On a release you own, a "Download album" (or track) button in the digital item, under
@@ -22,6 +23,9 @@
 //   box for your comment on the album ("why", Bandcamp's "Why do you love this album?"), saved
 //   with it. The comment is read fresh when "set" is clicked (background/releases.js,
 //   collectionItem), so the box starts with what Bandcamp has.
+// - On a release you own, no "buy track" link on each track row (Bandcamp's
+//   td.download-col > .dl_link, "/track/…?action=download"; asked 2026-12-09): html gets
+//   data-bct-album-owned, and album-page.css hides it.
 // Each moved element goes back to its place when the setting is turned off.
 (() => {
   if (window !== window.top) return;
@@ -47,8 +51,10 @@
     const player = document.querySelector("#trackInfoInner > .inline_player");
     const table = document.getElementById("track_table");
     if (!player || !table || table.parentElement !== player.parentElement) return;
-    // After the player, and after the queue row if it's already there.
-    const after = player.nextElementSibling?.classList.contains("bct-pb-row") ? player.nextElementSibling : player;
+    // After the player, and after the queue row and the playlist row (player-bar.js, playlists.js)
+    // if they're there.
+    let after = player;
+    while (after.nextElementSibling?.matches(".bct-pb-row, .bct-pl-row")) after = after.nextElementSibling;
     if (after.nextElementSibling !== table) move(table, after);
   }
 
@@ -395,7 +401,14 @@
     });
   }).observe(document.documentElement, { childList: true, subtree: true });
 
+  // Bandcamp shows #purchased-msg ("You own this") only on releases you own.
+  function markOwned() {
+    const owned = Boolean(document.getElementById("purchased-msg")?.getClientRects().length);
+    if (document.documentElement.hasAttribute("data-bct-album-owned") !== owned) document.documentElement.toggleAttribute("data-bct-album-owned", owned);
+  }
+
   function arrange() {
+    markOwned();
     trackListUp();
     showTotal();
     showFavTrack();
@@ -410,6 +423,7 @@
     document.documentElement.toggleAttribute("data-bct-album", enabled && Boolean(document.querySelector(".trackView #name-section")));
     if (!enabled) {
       document.documentElement.toggleAttribute("data-bct-album-tags-up", false);
+      document.documentElement.toggleAttribute("data-bct-album-owned", false);
       document.querySelector(".bct-album-total")?.remove();
       document.querySelector(".bct-album-download")?.remove();
       document.querySelector(".bct-album-star")?.remove();
