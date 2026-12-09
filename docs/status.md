@@ -52,6 +52,8 @@ Last updated 2026-12-07. Read this first when resuming.
   listing recent releases by followed artists (from the feed page's 40, kept 60 days),
   newest first, Albums/Tracks/Name your price only checkboxes, New marks, artist filter,
   Dismiss.
+- `docs/plan-wishlist-folders.md`: **built 2026-12-09** (0.3.7): the toolkit view on
+  your wishlist tab, with its own custom order and folders.
 - `docs/plan-queue-albums.md`: **built 2026-12-08** (0.3.6): Queue mode in your own
   collection view (Play selected / Add selected to queue, Shuffle, duplicates skipped), the album
   page's + Add by the same rules, and a prompt when a play button would replace a queue of several.

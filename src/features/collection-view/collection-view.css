@@ -1,16 +1,21 @@
 /* Collection toolkit view (collection-view.js). data-bct-cview on <html> shows the toolkit's
    bar; data-bct-cview-ready (a cache exists) hides Bandcamp's collection grid, its hidden
-   items and its search box, and shows the toolkit's grid in their place. */
+   items and its search box, and shows the toolkit's grid in their place. The wishlist tab has
+   the same view (data-bct-wview-ready hides Bandcamp's wishlist grid). */
 
 html:not([data-bct-cview]) .bct-cv { display: none !important; }
 /* Bandcamp's other tabs (wishlist, followers…): it hides the contents of the collection block,
    not the block, by removing its .active class. */
-#collection-grid:not(.active) > .bct-cv { display: none !important; }
-html:not([data-bct-cview-ready]) .bct-cv-controls,
-html:not([data-bct-cview-ready]) .bct-cv-grid { display: none !important; }
+#collection-grid:not(.active) > .bct-cv,
+#wishlist-grid:not(.active) > .bct-cv { display: none !important; }
+/* Each view (the collection's, the wishlist's) shows its controls and grid once it has a cache. */
+.bct-cv:not(.bct-cv-ready) .bct-cv-controls,
+.bct-cv:not(.bct-cv-ready) .bct-cv-grid { display: none !important; }
 html[data-bct-cview-ready] #collection-grid > .inner,
 html[data-bct-cview-ready] #collection-grid > :not(.bct-cv),
 html[data-bct-cview-ready] #collection-search { display: none !important; }
+/* The wishlist's view (data-bct-wview-ready, a cache exists) in place of Bandcamp's wishlist grid. */
+html[data-bct-wview-ready] #wishlist-grid > :not(.bct-cv) { display: none !important; }
 
 .bct-cv {
   --bct-cv-size: 180px;
@@ -272,6 +277,8 @@ html.bct-cv-dragging-now, html.bct-cv-dragging-now * { cursor: grabbing !importa
 .bct-cv-star:focus-visible,
 .bct-cv-star[aria-pressed="true"] { opacity: 1; }
 .bct-cv-star[aria-pressed="true"] { color: #e0a800; }
+/* Your wishlist: the ♥ (to remove it) in the bottom-left corner, the favorite star keeps the right. */
+.bct-cv-wish .bct-cv-heart { right: auto; left: 4px; }
 /* Another fan's collection (read-only): no favorites, selection or moves. */
 .bct-cv-readonly .bct-cv-star, .bct-cv-readonly .bct-cv-tools { display: none !important; }
 

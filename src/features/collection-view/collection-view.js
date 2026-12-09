@@ -25,1935 +25,1997 @@
 // Bulk download (bulk-download.js, background/downloads.js): a Download mode to pick items and
 // a format, then one item at a time: Bandcamp prepares the file, the browser saves it.
 // Downloaded items are remembered in storage.local "downloaded:<fanId>" = { key: { f, at } }.
+//
+// The wishlist (docs/plan-wishlist-folders.md): the same view on your own profile's wishlist
+// tab, made a second time (createView("wishlist")), with its own cache, order and folders:
+// storage.local "wishlistview:<fanId>", "wishorder:<fanId>", "wishfolders:<fanId>",
+// "wishlistViewState". No hidden items, bulk download or Queue mode there; each item's price
+// (from Bandcamp's wishlist data, or the release details once read) and a ♥ to remove it.
 (() => {
-  const root = document.documentElement;
-  const STATE_KEY = "collectionViewState"; // remembered sort and filters
-  const GENRES_KEY = "genres"; // { key: [genre tags] }, read by Refresh now, shared by all collections
-  // { key: release date (ms), 0 when the release doesn't give one }, read with the genres, for the Release date sort
-  const RELEASED_KEY = "released";
-  // Each release's tracks, total length and price: key → { n: tracks, d: seconds, p: price as in
-  // the release's details },
-  // from the same details as the genres; shown on other fans' collections, and their Name your
-  // price only filter.
-  const FACTS_KEY = "facts";
-  const isNyp = (price) => Boolean(price && price.purchasable && !price.set && !price.min); // as the feed's filter
-  const factsOf = (entry) => ({ n: (entry.tracks ?? []).length, d: (entry.tracks ?? []).reduce((sum, t) => sum + (t.d || 0), 0), p: entry.price ?? null });
-  const PAUSE = 500; // after each request to Bandcamp while scanning genres
-  const READERS = 1; // releases read at once while scanning genres: one (2 or more got throttled by Bandcamp, 2026-12-08)
-  // Bandcamp answering "too many requests" (HTTP 429) or "unavailable" (503): every reader waits,
-  // 5 s the first time, twice as long each time after (at most 2 min), and the release is tried
-  // again (up to 3 times); a release read fine brings the wait back to 5 s.
-  const BACKOFF = { first: 5000, max: 120000, tries: 3 };
-  const throttled = (err) => /HTTP (429|503)\b/.test(err?.message ?? "");
-  const PLAYS_KEY = "plays"; // play counts, written by the Player tab (PlayerData.addPlay)
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  function createView(KIND) {
+    const WISH = KIND === "wishlist";
+    const root = document.documentElement;
+    const STATE_KEY = WISH ? "wishlistViewState" : "collectionViewState"; // remembered sort and filters
+    const GENRES_KEY = "genres"; // { key: [genre tags] }, read by Refresh now, shared by all collections
+    // { key: release date (ms), 0 when the release doesn't give one }, read with the genres, for the Release date sort
+    const RELEASED_KEY = "released";
+    // Each release's tracks, total length and price: key → { n: tracks, d: seconds, p: price as in
+    // the release's details },
+    // from the same details as the genres; shown on other fans' collections, and their Name your
+    // price only filter.
+    const FACTS_KEY = "facts";
+    const isNyp = (price) => Boolean(price && price.purchasable && !price.set && !price.min); // as the feed's filter
+    const factsOf = (entry) => ({ n: (entry.tracks ?? []).length, d: (entry.tracks ?? []).reduce((sum, t) => sum + (t.d || 0), 0), p: entry.price ?? null });
+    const PAUSE = 500; // after each request to Bandcamp while scanning genres
+    const READERS = 1; // releases read at once while scanning genres: one (2 or more got throttled by Bandcamp, 2026-12-08)
+    // Bandcamp answering "too many requests" (HTTP 429) or "unavailable" (503): every reader waits,
+    // 5 s the first time, twice as long each time after (at most 2 min), and the release is tried
+    // again (up to 3 times); a release read fine brings the wait back to 5 s.
+    const BACKOFF = { first: 5000, max: 120000, tries: 3 };
+    const throttled = (err) => /HTTP (429|503)\b/.test(err?.message ?? "");
+    const PLAYS_KEY = "plays"; // play counts, written by the Player tab (PlayerData.addPlay)
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  function el(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text != null) node.textContent = text;
-    return node;
-  }
-
-  function pageData() {
-    try {
-      return JSON.parse(document.getElementById("pagedata")?.dataset.blob || "{}");
-    } catch {
-      return {};
+    function el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text != null) node.textContent = text;
+      return node;
     }
-  }
 
-  // ---- Fetching ------------------------------------------------------------------------------
-
-  const CACHE_VERSION = 3; // 3: band IDs (bid), for reading genres
-  // Another fan's collection: 4 adds their favorite tracks (ft), 5 how many collections each item
-  // appears in (ac). Your own stays at 3, so it isn't read again.
-  const OTHER_CACHE_VERSION = 5;
-  const cacheVersion = () => (state.own ? CACHE_VERSION : OTHER_CACHE_VERSION);
-
-  function toItem(raw, downloadPages) {
-    const sale = raw.sale_item_type && raw.sale_item_id ? `${raw.sale_item_type}${raw.sale_item_id}` : null;
-    return {
-      k: `${raw.tralbum_type}${raw.tralbum_id}`,
-      type: raw.tralbum_type === "t" ? "t" : "a",
-      t: raw.item_title ?? raw.album_title ?? "",
-      a: raw.band_name ?? "",
-      bid: raw.band_id ? String(raw.band_id) : "",
-      u: raw.item_url ?? "",
-      art: raw.item_art_id ?? null,
-      b: raw.purchased ? Date.parse(raw.purchased) : null,
-      h: Boolean(raw.hidden),
-      s: sale,
-      d: (sale && downloadPages?.[sale]) || null,
-      // The track the fan set as their favorite on this release, if they did (not Bandcamp's featured one).
-      ft: raw.featured_track_is_custom && raw.featured_track ? String(raw.featured_track) : null,
-      // How many fans' collections it appears in (Bandcamp's "appears in N collections").
-      ac: typeof raw.also_collected_count === "number" ? raw.also_collected_count : null,
-    };
-  }
-
-  async function fetchAll(kind, fanId, onBatch) {
-    let token = `${Math.floor(Date.now() / 1000)}::a::`;
-    const items = [];
-    for (;;) {
-      const response = await Platform.pageFetch(`https://bandcamp.com/api/fancollection/1/${kind}`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fan_id: fanId, older_than_token: token, count: 500 }),
-      });
-      const data = await response.json();
-      if (data.error) throw new Error(data.error_message || `${kind} refused`);
-      const batch = data.items ?? [];
-      items.push(...batch.map((raw) => toItem(raw, data.redownload_urls)));
-      onBatch(batch.length);
-      const next = batch.at(-1)?.token;
-      if (!data.more_available || !batch.length || !next) return items;
-      token = next;
-      await sleep(1000);
-    }
-  }
-
-  // ---- State ------------------------------------------------------------------------------------
-
-  const state = {
-    settings: null,
-    layout: null, // collectionLayout settings: grid or list and sizes
-    fanId: null,
-    pageCounts: null,
-    cache: null,
-    fetching: false,
-    own: true, // your own collection; another fan's is shown read-only
-    me: null, // your fan ID (logged in), for the wishlist hearts on another fan's collection
-    wishlist: null, // your wishlist's keys (a Set) once known; hearts show from then on
-    mine: new Set(), // what you own (from the stored library, if any): no heart on those
-    filters: { text: "", sort: "custom", albums: true, tracks: true, hidden: "all", folder: "all", favorites: false, genre: "", nyp: false },
-    genres: {}, // key → genre tags, from GENRES_KEY
-    released: {}, // key → release date (ms, 0: none given), from RELEASED_KEY
-    facts: {}, // key → { d, p }: length and price, from FACTS_KEY
-    marks: {}, // shared marks: { key: { l, f } }
-    downloading: false, // Download mode is on
-    queueing: false, // Queue mode is on (docs/plan-queue-albums.md)
-    downloaded: {}, // { key: { f: format, at: ms } }
-    format: "mp3-320",
-    genreOrder: "name", // the genre menu: "name" (A–Z) or "count" (most items first)
-    folders: { list: [], of: {} },
-    savedOrder: null, // keys as saved, or null: never arranged
-    order: [], // the order shown: CollectionOrder.merge(savedOrder, cache)
-    arranging: false,
-    selected: new Set(),
-    plays: {}, // play counts from the extension's player: { key: { n, at } }
-  };
-  let ui = null;
-
-  // ---- Drawing ------------------------------------------------------------------------------------
-
-  function artUrl(id, large) {
-    return id ? `https://f4.bcbits.com/img/a${String(id).padStart(10, "0")}_${large ? 2 : 9}.jpg` : "";
-  }
-
-  function itemElement(item, large) {
-    const li = el("li", `bct-cv-item${item.h ? " bct-cv-hidden" : ""}`);
-    const link = el("a");
-    link.href = item.u;
-    // Opens the release in this tab (Ctrl+click or middle click: a new one). With the player on, a
-    // click on the cover plays it instead (onGridClick).
-    const cover = el("div", "bct-cv-cover");
-    if (item.art) {
-      const img = el("img");
-      img.src = artUrl(item.art, large);
-      img.alt = "";
-      img.loading = "lazy";
-      img.decoding = "async";
-      cover.append(img);
-    }
-    const star = el("button", "bct-cv-star", "☆");
-    star.type = "button";
-    star.setAttribute("aria-pressed", "false");
-    star.setAttribute("aria-label", `Favorite: ${item.t}`);
-    star.title = "Favorite";
-    cover.append(star);
-    // Another fan's collection, logged in: a heart in the same corner adds it to your wishlist.
-    if (!state.own && state.me) {
-      const heart = el("button", "bct-cv-heart", "♡");
-      heart.type = "button";
-      heart.hidden = true; // until your wishlist is known
-      cover.append(heart);
-    }
-    // Shown on hover while the player is on: a click on the cover plays the release in the bar.
-    const play = el("span", "bct-cv-play");
-    play.setAttribute("aria-hidden", "true");
-    cover.append(play);
-    const text = el("div", "bct-cv-text");
-    text.append(el("div", "bct-cv-title", item.t), el("div", "bct-cv-artist", item.a));
-    if (item.h) text.append(el("span", "bct-cv-mark", "hidden"));
-    // Another fan's collection: how many collections it appears in, as on Bandcamp's own grid.
-    if (!state.own && item.ac) text.append(el("div", "bct-cv-collected", `appears in ${item.ac.toLocaleString()} collection${item.ac === 1 ? "" : "s"}`));
-    // Another fan's collection: tracks and total length, and the price under them, once read
-    // with the genres.
-    if (!state.own) text.append(el("div", "bct-cv-facts bct-cv-length"), el("div", "bct-cv-facts bct-cv-price"));
-    text.append(el("span", "bct-cv-mark bct-cv-foldermark"));
-    text.append(el("span", "bct-cv-mark bct-cv-dlmark", "downloaded"));
-    text.append(el("span", "bct-cv-mark bct-cv-playsmark"));
-    text.append(el("span", "bct-cv-mark bct-cv-releasedmark"));
-    link.append(cover, text);
-    li.append(link);
-    li.dataset.key = item.k;
-    // Arrange mode: a checkbox to select, and move buttons. Hidden by CSS otherwise.
-    const tools = el("div", "bct-cv-tools");
-    const pick = el("input", "bct-cv-pick");
-    pick.type = "checkbox";
-    pick.setAttribute("aria-label", `Select ${item.t}`);
-    tools.append(pick);
-    for (const [action, label, hint] of [["top", "⤒", "Move to top"], ["position", "#", "Move to position…"], ["bottom", "⤓", "Move to bottom"], ["folder", "📁", "Move to folder…"]]) {
-      const button = el("button", "bct-cv-move", label);
-      button.type = "button";
-      button.dataset.action = action;
-      button.title = hint;
-      button.setAttribute("aria-label", `${hint}: ${item.t}`);
-      tools.append(button);
-    }
-    li.append(tools);
-    return li;
-  }
-
-  // Text sorts compare keys made once per item. Intl.Collator and localeCompare are very slow
-  // when called from a content script in Firefox: sorting 4,639 items by title took 45 s
-  // (5 ms in the page itself), measured 2026-12-07.
-  const sortKey = (text) => text.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
-  const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
-  const position = new Map(); // key → index in state.order
-  const playsOf = (key) => state.plays[key]?.n ?? 0;
-  const playedAt = (key) => state.plays[key]?.at ?? 0;
-  const PLAY_SORTS = new Set(["played", "playedLeast", "recent"]);
-  const SORTS = {
-    custom: (a, b) => (position.get(a.item.k) ?? 1e9) - (position.get(b.item.k) ?? 1e9),
-    bought: (a, b) => (b.item.b ?? 0) - (a.item.b ?? 0) || a.order - b.order,
-    boughtOld: (a, b) => (a.item.b ?? 0) - (b.item.b ?? 0) || a.order - b.order,
-    // Play counts from the extension's player (PlayerData.addPlay); ties: last played first.
-    played: (a, b) => playsOf(b.item.k) - playsOf(a.item.k) || playedAt(b.item.k) - playedAt(a.item.k) || a.order - b.order,
-    // Last played in the extension's player first; never played after, newest bought first.
-    recent: (a, b) => playedAt(b.item.k) - playedAt(a.item.k) || a.order - b.order,
-    playedLeast: (a, b) => playsOf(a.item.k) - playsOf(b.item.k) || playedAt(a.item.k) - playedAt(b.item.k) || a.order - b.order,
-    artist: (a, b) => cmp(a.artistKey, b.artistKey) || cmp(a.titleKey, b.titleKey) || a.order - b.order,
-    title: (a, b) => cmp(a.titleKey, b.titleKey) || a.order - b.order,
-    // Newest release first; releases whose date isn't known yet (genres not read) last.
-    released: (a, b) => (state.released[b.item.k] || 0) - (state.released[a.item.k] || 0) || a.order - b.order,
-  };
-
-  let entries = []; // { item, li, order, text }
-
-  // Covers drawn from the larger pictures: grid covers over 180 px.
-  const largeArt = (layout) => layout.view !== "list" && layout.gridSize > 180;
-  let drawnLarge = null; // largeArt when the items were last drawn
-
-  function drawAll() {
-    const large = drawnLarge = largeArt(state.layout);
-    // Each item's element is made the first time it's drawn, not all 4,639 up front.
-    entries = state.cache.items.map((item, order) => ({
-      item, order, text: `${item.t} ${item.a}`.toLowerCase(),
-      titleKey: sortKey(item.t), artistKey: sortKey(item.a),
-      get li() {
-        Object.defineProperty(this, "li", { value: itemElement(item, large), enumerable: true });
-        return this.li;
-      },
-    }));
-    state.order = CollectionOrder.merge(state.savedOrder, state.cache.items.map((i) => i.k));
-    applyView();
-  }
-
-  // Sorting and filtering run over the whole collection, but only the first CHUNK matches are
-  // drawn, and more as you scroll near the end. Moving all 4,639 items took the browser 6 to
-  // 46 seconds after each sort (measured 2026-12-07); a few hundred take a moment.
-  const CHUNK = 150;
-  let matched = [];
-  let drawn = 0;
-
-  const useFolders = () => state.own; // folders: always on your own collection, never on another fan's
-
-  function inFolder(key) {
-    const f = state.filters.folder;
-    if (!useFolders() || f === "all") return true;
-    const id = state.folders.of[key] ?? null;
-    return f === "none" ? !id : id === f;
-  }
-
-  const isFavorite = (key) => Boolean(state.marks[key]?.f);
-
-  // The wishlist heart (another fan's collection): hidden until your wishlist is known, and on
-  // what you own.
-  function paintHeart(heart, item) {
-    const on = Boolean(state.wishlist?.has(item.k));
-    heart.hidden = !state.wishlist || state.mine.has(item.k);
-    heart.textContent = on ? "♥" : "♡";
-    heart.setAttribute("aria-pressed", String(on));
-    heart.title = on ? "On your wishlist: click to remove" : "Add to your wishlist";
-    heart.setAttribute("aria-label", `${on ? "Remove from" : "Add to"} your wishlist: ${item.t}`);
-  }
-
-  // Selection tick, star and folder mark of a drawn item.
-  function updateItem(e) {
-    const heart = e.li.querySelector(".bct-cv-heart");
-    if (heart) paintHeart(heart, e.item);
-    const lengthLine = e.li.querySelector(".bct-cv-length");
-    if (lengthLine) {
-      const facts = state.facts[e.item.k];
-      const priceLine = e.li.querySelector(".bct-cv-price");
-      const tracks = facts?.n && e.item.type !== "t" ? `${facts.n.toLocaleString()} track${facts.n === 1 ? "" : "s"}` : "";
-      const length = facts?.d ? (e.item.type === "t" ? ReleaseFormat.duration(facts.d) : ReleaseFormat.longDuration(facts.d)) : "";
-      lengthLine.textContent = [tracks, length].filter(Boolean).join(" · ");
-      priceLine.textContent = facts ? ReleaseFormat.priceLabel(facts.p) : "";
-      lengthLine.hidden = !lengthLine.textContent;
-      priceLine.hidden = !priceLine.textContent;
-    }
-    const pick = e.li.querySelector(".bct-cv-pick");
-    pick.checked = state.selected.has(e.item.k);
-    pick.disabled = (state.downloading && !e.item.d) || (state.queueing && !e.item.u);
-    pick.title = !pick.disabled ? "" : state.queueing ? "No page for this item" : "No download for this item";
-    const done = state.downloaded[e.item.k];
-    const dl = e.li.querySelector(".bct-cv-dlmark");
-    dl.hidden = !done;
-    if (done) dl.title = `Downloaded as ${BulkDownload.label(done.f)} on ${new Date(done.at).toLocaleDateString()}`;
-    const on = isFavorite(e.item.k);
-    const star = e.li.querySelector(".bct-cv-star");
-    star.textContent = on ? "★" : "☆";
-    star.setAttribute("aria-pressed", String(on));
-    star.title = on ? "Favorite (click to unmark)" : "Mark as favorite";
-    const id = useFolders() ? state.folders.of[e.item.k] : null;
-    const mark = e.li.querySelector(".bct-cv-foldermark");
-    mark.textContent = id ? state.folders.list.find((f) => f.id === id)?.name ?? "" : "";
-    mark.hidden = !mark.textContent || state.filters.folder === id;
-    // Sorted by plays: how many, on each item.
-    const plays = e.li.querySelector(".bct-cv-playsmark");
-    const n = playsOf(e.item.k);
-    // Only on items played at least once: unplayed ones show nothing. Not on another fan's
-    // collection (the counts are your plays, not theirs).
-    plays.hidden = !state.own || !PLAY_SORTS.has(state.filters.sort) || !n;
-    plays.textContent = !n ? ""
-      : state.filters.sort === "recent" ? `played ${new Date(playedAt(e.item.k)).toLocaleDateString()}`
-      : `${n.toLocaleString()} play${n === 1 ? "" : "s"}`;
-    plays.title = n ? `In this browser's player: ${n.toLocaleString()} play${n === 1 ? "" : "s"}, last on ${new Date(playedAt(e.item.k)).toLocaleDateString()}` : "Not played in this browser's player yet";
-    updateReleased(e);
-  }
-
-  // Sorted by release date: the date on each item that has one.
-  function updateReleased(e) {
-    const mark = e.li.querySelector(".bct-cv-releasedmark");
-    const ms = state.released[e.item.k];
-    mark.hidden = state.filters.sort !== "released" || !ms;
-    mark.textContent = ms ? `released ${ReleaseFormat.date(ms)}` : "";
-  }
-
-  function drawMore() {
-    if (drawn >= matched.length) return;
-    const fragment = document.createDocumentFragment();
-    for (const e of matched.slice(drawn, drawn + CHUNK)) {
-      updateItem(e);
-      fragment.append(e.li);
-    }
-    drawn = Math.min(drawn + CHUNK, matched.length);
-    ui.grid.append(fragment);
-  }
-
-  // The collection sorted one way, kept until the sort, the custom order or the items change:
-  // typing a search or ticking a filter then only filters (no sort of all items each time).
-  const sorted = { sort: null, order: null, entries: null, list: [] };
-  function sortedEntries(sort) {
-    if (sorted.sort === sort && sorted.order === state.order && sorted.entries === entries) return sorted.list;
-    if (sorted.order !== state.order) {
-      position.clear();
-      state.order.forEach((key, i) => position.set(key, i));
-    }
-    Object.assign(sorted, { sort, order: state.order, entries, list: [...entries].sort(SORTS[sort] ?? SORTS.bought) });
-    return sorted.list;
-  }
-
-  // keep: after a move, rearrange the items already drawn instead of starting again from the top,
-  // so the page doesn't jump.
-  function applyView({ keep = false } = {}) {
-    if (!ui || !state.cache) return;
-    const f = state.filters;
-    const showHidden = state.own; // your hidden items: always included (the Show menu picks them)
-    const needle = f.text.toLowerCase();
-    // The text search finds titles and artists only; genres are the Genre menu's.
-    const hasGenre = (key) => (state.genres[key] ?? []).some((g) => g.toLowerCase() === f.genre);
-    matched = sortedEntries(f.sort).filter(({ item, text }) =>
-      (item.type === "t" ? f.tracks : f.albums) &&
-      (showHidden ? (f.hidden === "all" || (f.hidden === "hidden") === item.h) : !item.h) &&
-      (!needle || text.includes(needle)) &&
-      (!f.genre || hasGenre(item.k)) &&
-      (!f.favorites || (state.own && isFavorite(item.k))) &&
-      (!f.nyp || isNyp(state.facts[item.k]?.p)) &&
-      inFolder(item.k));
-    if (keep && drawn) {
-      const list = matched.slice(0, Math.min(drawn, matched.length));
-      drawn = list.length;
-      const kids = ui.grid.children;
-      list.forEach((e, i) => { if (kids[i] !== e.li) ui.grid.insertBefore(e.li, kids[i] ?? null); });
-      while (kids.length > list.length) kids[kids.length - 1].remove();
-    } else {
-      drawn = 0;
-      ui.grid.replaceChildren();
-      drawMore();
-    }
-    for (const e of matched.slice(0, drawn)) updateItem(e);
-    showFolders();
-    const favorites = entries.filter((e) => isFavorite(e.item.k) && (showHidden || !e.item.h)).length;
-    ui.favCount.textContent = favorites.toLocaleString();
-    showSelection();
-    const total = showHidden ? entries.length : entries.filter((e) => !e.item.h).length;
-    ui.count.textContent = `${matched.length.toLocaleString()} of ${total.toLocaleString()}`;
-    ui.empty.hidden = matched.length > 0;
-    ui.hiddenFilter.hidden = !showHidden;
-  }
-
-  // ---- Genres -----------------------------------------------------------------------------------
-  // Each release's genre tags, as on its page, from the release details the extension keeps
-  // (background/releases.js): one request per release not read before, so Refresh now reads
-  // them when asked, with a pause after each request, and keeps a small index (GENRES_KEY)
-  // shared by every collection shown here.
-
-  let scanning = null; // { stopped }
-
-  function genreCounts() {
-    const showHidden = state.own; // your hidden items: always included (the Show menu picks them)
-    const counts = new Map(); // lower case → { name, n }
-    for (const item of state.cache?.items ?? []) {
-      if (item.h && !showHidden) continue;
-      for (const name of new Set(state.genres[item.k] ?? [])) {
-        const id = name.toLowerCase();
-        const c = counts.get(id) ?? counts.set(id, { name, n: 0 }).get(id);
-        c.n += 1;
+    function pageData() {
+      try {
+        return JSON.parse(document.getElementById("pagedata")?.dataset.blob || "{}");
+      } catch {
+        return {};
       }
     }
-    // Alphabetical, accents ignored (sortKey), like the Artist and Title sorts; or most items
-    // first (the genre order button), ties alphabetical.
-    const byName = (a, b) => cmp(sortKey(a[0]), sortKey(b[0])) || cmp(a[0], b[0]);
-    const byCount = (a, b) => b[1].n - a[1].n || byName(a, b);
-    return [...counts.entries()].sort(state.genreOrder === "count" ? byCount : byName);
-  }
 
-  function showGenres() {
-    if (!ui || !state.cache) return;
-    const list = genreCounts();
-    const current = state.filters.genre;
-    const options = [["", "All genres"]];
-    for (const [id, { name, n }] of list) options.push([id, `${name} (${n.toLocaleString()})`]);
-    if (current && !list.some(([id]) => id === current)) options.push([current, current]);
-    ui.genre.replaceChildren(...options.map(([value, text]) => {
-      const o = el("option", null, text);
-      o.value = value;
-      return o;
-    }));
-    ui.genre.value = current;
-    if (!scanning && !state.fetching) showStatus();
-  }
+    // ---- Fetching ------------------------------------------------------------------------------
 
-  const genresLeft = () => state.cache?.items.filter((i) => !state.genres[i.k]).length ?? 0;
+    const CACHE_VERSION = 3; // 3: band IDs (bid), for reading genres
+    // Another fan's collection: 4 adds their favorite tracks (ft), 5 how many collections each item
+    // appears in (ac). Your own stays at 3, so it isn't read again.
+    const OTHER_CACHE_VERSION = 5;
+    const WISH_CACHE_VERSION = 1; // the wishlist
+    const cacheVersion = () => (WISH ? WISH_CACHE_VERSION : state.own ? CACHE_VERSION : OTHER_CACHE_VERSION);
 
-  // Refresh now: caches the collection again, then reads the genres not read yet. While it
-  // reads genres, the button stops it (what's read is kept; the next Refresh goes on).
-  async function refreshNow() {
-    if (scanning) {
-      scanning.stopped = true;
-      ui.refresh.disabled = true;
-      return;
+    // A wishlist item's price, from Bandcamp's wishlist data, in the release details' form
+    // (ReleaseFormat.priceLabel): price, is_set_price, currency, is_purchasable, is_preorder.
+    function apiPrice(raw) {
+      if (typeof raw.price !== "number") return null;
+      const set = Boolean(raw.is_set_price);
+      return { purchasable: raw.is_purchasable !== false, digital: true, set, min: raw.price, currency: raw.currency ?? "", free: set && raw.price === 0, preorder: Boolean(raw.is_preorder) };
     }
-    // Another fan's collection not cached yet: "Cache collection" caches it, then reads its
-    // genres too, as Refresh now does.
-    await refreshCache(true);
-    refreshLabel();
-    await scanGenres();
-  }
 
-  // "Refresh now", or "Cache collection" on another fan's collection that isn't cached yet
-  // (it's not cached by itself: only when asked).
-  function refreshLabel() {
-    const first = !state.own && !state.cache;
-    ui.refresh.textContent = first ? "Scan collection" : "Refresh now";
-    ui.refresh.title = first
-      ? "Reads the items in this collection then reads the genre tags from each item."
-      : "Refreshes the collection data that had been saved on the browser.";
-  }
+    function toItem(raw, downloadPages) {
+      const sale = raw.sale_item_type && raw.sale_item_id ? `${raw.sale_item_type}${raw.sale_item_id}` : null;
+      return {
+        k: `${raw.tralbum_type}${raw.tralbum_id}`,
+        type: raw.tralbum_type === "t" ? "t" : "a",
+        t: raw.item_title ?? raw.album_title ?? "",
+        a: raw.band_name ?? "",
+        bid: raw.band_id ? String(raw.band_id) : "",
+        u: raw.item_url ?? "",
+        art: raw.item_art_id ?? null,
+        // When it was bought; on the wishlist, when it was added.
+        b: (WISH ? raw.added : raw.purchased) ? Date.parse(WISH ? raw.added : raw.purchased) : null,
+        h: Boolean(raw.hidden),
+        s: sale,
+        d: (sale && downloadPages?.[sale]) || null,
+        // The track the fan set as their favorite on this release, if they did (not Bandcamp's featured one).
+        ft: raw.featured_track_is_custom && raw.featured_track ? String(raw.featured_track) : null,
+        // How many fans' collections it appears in (Bandcamp's "appears in N collections").
+        ac: typeof raw.also_collected_count === "number" ? raw.also_collected_count : null,
+        ...(WISH ? { pr: apiPrice(raw) } : {}),
+      };
+    }
 
-  let genresTimer = null;
-  function showGenresSoon() {
-    clearTimeout(genresTimer);
-    genresTimer = setTimeout(showGenres, 300);
-  }
-
-  async function saveGenres(found, dates = {}, facts = {}) {
-    if (!Object.keys(found).length && !Object.keys(dates).length && !Object.keys(facts).length) return;
-    // Merged with the stored indexes: another tab may be scanning too.
-    const { [GENRES_KEY]: stored = {}, [RELEASED_KEY]: storedDates = {}, [FACTS_KEY]: storedFacts = {} } = await browser.storage.local.get([GENRES_KEY, RELEASED_KEY, FACTS_KEY]);
-    await browser.storage.local.set({ [GENRES_KEY]: Object.assign(stored, found), [RELEASED_KEY]: Object.assign(storedDates, dates), [FACTS_KEY]: Object.assign(storedFacts, facts) });
-  }
-
-  // Release dates, lengths and prices of releases whose genres were read before those were kept:
-  // from the release details the extension stored then (release:<key>), 500 at a time, once.
-  async function fillReleaseDates() {
-    const todo = (state.cache?.items ?? []).filter((i) => state.genres[i.k] && (state.released[i.k] == null || state.facts[i.k]?.n == null)).map((i) => i.k);
-    if (!todo.length) return;
-    const dates = {};
-    const facts = {};
-    for (let i = 0; i < todo.length; i += 500) {
-      const chunk = todo.slice(i, i + 500);
-      const stored = await browser.storage.local.get(chunk.map((k) => `release:${k}`));
-      for (const k of chunk) {
-        const entry = stored[`release:${k}`];
-        if (!entry) continue;
-        if (state.released[k] == null) dates[k] = state.released[k] = entry.release ?? 0;
-        if (state.facts[k]?.n == null) facts[k] = state.facts[k] = factsOf(entry);
+    async function fetchAll(kind, fanId, onBatch) {
+      let token = `${Math.floor(Date.now() / 1000)}::a::`;
+      const items = [];
+      for (;;) {
+        const response = await Platform.pageFetch(`https://bandcamp.com/api/fancollection/1/${kind}`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ fan_id: fanId, older_than_token: token, count: 500 }),
+        });
+        const data = await response.json();
+        if (data.error) throw new Error(data.error_message || `${kind} refused`);
+        const batch = data.items ?? [];
+        items.push(...batch.map((raw) => toItem(raw, data.redownload_urls)));
+        onBatch(batch.length);
+        const next = batch.at(-1)?.token;
+        if (!data.more_available || !batch.length || !next) return items;
+        token = next;
+        await sleep(1000);
       }
     }
-    await saveGenres({}, dates, facts);
-    if (!state.own) applyView();
-    sorted.sort = null;
-    if (state.filters.sort === "released") applyView();
-  }
 
-  const ask = (message) => browser.runtime.sendMessage(message).then((answer) => {
-    if (answer?.error) throw new Error(answer.error);
-    return answer;
-  });
+    // ---- State ------------------------------------------------------------------------------------
 
-  async function readGenres(item) {
-    let bandId = item.bid;
-    try {
-      return await ask({ type: "release:get", key: item.k, bandId, tags: true });
-    } catch (err) {
-      if (bandId || !item.u) throw err;
-      // No band ID known: read it from the release's page.
-      bandId = (await ask({ type: "release:bandId", url: item.u })).bandId;
-      const answer = await ask({ type: "release:get", key: item.k, bandId, tags: true });
-      return { ...answer, network: true };
-    }
-  }
-
-  async function scanGenres() {
-    const todo = state.cache?.items.filter((i) => !state.genres[i.k]) ?? [];
-    if (scanning || !todo.length || state.fetching) return;
-    const run = scanning = { stopped: false };
-    ui.refresh.textContent = "Stop";
-    ui.refresh.disabled = false;
-    ui.progress.hidden = false;
-    ui.progress.max = todo.length;
-    let done = 0;
-    let failed = 0;
-    let found = {};
-    let dates = {};
-    let facts = {};
-    // Saves one at a time (each merges with what's stored), what's been read since the last.
-    let saving = Promise.resolve();
-    const flush = () => {
-      const batch = [found, dates, facts];
-      found = {};
-      dates = {};
-      facts = {};
-      saving = saving.then(() => saveGenres(...batch));
-      return saving;
+    const state = {
+      settings: null,
+      layout: null, // collectionLayout settings: grid or list and sizes
+      fanId: null,
+      pageCounts: null,
+      cache: null,
+      fetching: false,
+      own: true, // your own collection; another fan's is shown read-only
+      me: null, // your fan ID (logged in), for the wishlist hearts on another fan's collection
+      wishlist: null, // your wishlist's keys (a Set) once known; hearts show from then on
+      mine: new Set(), // what you own (from the stored library, if any): no heart on those
+      filters: { text: "", sort: "custom", albums: true, tracks: true, hidden: "all", folder: "all", favorites: false, genre: "", nyp: false },
+      genres: {}, // key → genre tags, from GENRES_KEY
+      released: {}, // key → release date (ms, 0: none given), from RELEASED_KEY
+      facts: {}, // key → { d, p }: length and price, from FACTS_KEY
+      marks: {}, // shared marks: { key: { l, f } }
+      downloading: false, // Download mode is on
+      queueing: false, // Queue mode is on (docs/plan-queue-albums.md)
+      downloaded: {}, // { key: { f: format, at: ms } }
+      format: "mp3-320",
+      genreOrder: "name", // the genre menu: "name" (A–Z) or "count" (most items first)
+      folders: { list: [], of: {} },
+      savedOrder: null, // keys as saved, or null: never arranged
+      order: [], // the order shown: CollectionOrder.merge(savedOrder, cache)
+      arranging: false,
+      selected: new Set(),
+      plays: {}, // play counts from the extension's player: { key: { n, at } }
     };
-    // READERS readers take the next release in turn; a throttled one goes back in the queue.
-    const queue = todo.map((item) => ({ item, tries: 0 }));
-    let wait = BACKOFF.first;
-    let pausedUntil = 0;
-    const reader = async () => {
-      while (!run.stopped && queue.length) {
-        const gap = pausedUntil - Date.now();
-        if (gap > 0) {
-          await sleep(Math.min(gap, 500)); // in steps, so Stop doesn't wait out the pause
-          continue;
+    let ui = null;
+
+    // ---- Drawing ------------------------------------------------------------------------------------
+
+    function artUrl(id, large) {
+      return id ? `https://f4.bcbits.com/img/a${String(id).padStart(10, "0")}_${large ? 2 : 9}.jpg` : "";
+    }
+
+    function itemElement(item, large) {
+      const li = el("li", `bct-cv-item${item.h ? " bct-cv-hidden" : ""}`);
+      const link = el("a");
+      link.href = item.u;
+      // Opens the release in this tab (Ctrl+click or middle click: a new one). With the player on, a
+      // click on the cover plays it instead (onGridClick).
+      const cover = el("div", "bct-cv-cover");
+      if (item.art) {
+        const img = el("img");
+        img.src = artUrl(item.art, large);
+        img.alt = "";
+        img.loading = "lazy";
+        img.decoding = "async";
+        cover.append(img);
+      }
+      const star = el("button", "bct-cv-star", "☆");
+      star.type = "button";
+      star.setAttribute("aria-pressed", "false");
+      star.setAttribute("aria-label", `Favorite: ${item.t}`);
+      star.title = "Favorite";
+      cover.append(star);
+      // Another fan's collection, logged in: a heart in the same corner adds it to your wishlist.
+      // Your wishlist: the same heart, filled, to remove it.
+      if ((!state.own || WISH) && state.me) {
+        const heart = el("button", "bct-cv-heart", "♡");
+        heart.type = "button";
+        heart.hidden = true; // until your wishlist is known
+        cover.append(heart);
+      }
+      // Shown on hover while the player is on: a click on the cover plays the release in the bar.
+      const play = el("span", "bct-cv-play");
+      play.setAttribute("aria-hidden", "true");
+      cover.append(play);
+      const text = el("div", "bct-cv-text");
+      text.append(el("div", "bct-cv-title", item.t), el("div", "bct-cv-artist", item.a));
+      if (item.h) text.append(el("span", "bct-cv-mark", "hidden"));
+      // Another fan's collection: how many collections it appears in, as on Bandcamp's own grid.
+      if (!state.own && item.ac) text.append(el("div", "bct-cv-collected", `appears in ${item.ac.toLocaleString()} collection${item.ac === 1 ? "" : "s"}`));
+      // Another fan's collection: tracks and total length, and the price under them, once read
+      // with the genres.
+      // And on your wishlist.
+      if (!state.own || WISH) text.append(el("div", "bct-cv-facts bct-cv-length"), el("div", "bct-cv-facts bct-cv-price"));
+      text.append(el("span", "bct-cv-mark bct-cv-foldermark"));
+      text.append(el("span", "bct-cv-mark bct-cv-dlmark", "downloaded"));
+      text.append(el("span", "bct-cv-mark bct-cv-playsmark"));
+      text.append(el("span", "bct-cv-mark bct-cv-releasedmark"));
+      link.append(cover, text);
+      li.append(link);
+      li.dataset.key = item.k;
+      // Arrange mode: a checkbox to select, and move buttons. Hidden by CSS otherwise.
+      const tools = el("div", "bct-cv-tools");
+      const pick = el("input", "bct-cv-pick");
+      pick.type = "checkbox";
+      pick.setAttribute("aria-label", `Select ${item.t}`);
+      tools.append(pick);
+      for (const [action, label, hint] of [["top", "⤒", "Move to top"], ["position", "#", "Move to position…"], ["bottom", "⤓", "Move to bottom"], ["folder", "📁", "Move to folder…"]]) {
+        const button = el("button", "bct-cv-move", label);
+        button.type = "button";
+        button.dataset.action = action;
+        button.title = hint;
+        button.setAttribute("aria-label", `${hint}: ${item.t}`);
+        tools.append(button);
+      }
+      li.append(tools);
+      return li;
+    }
+
+    // Text sorts compare keys made once per item. Intl.Collator and localeCompare are very slow
+    // when called from a content script in Firefox: sorting 4,639 items by title took 45 s
+    // (5 ms in the page itself), measured 2026-12-07.
+    const sortKey = (text) => text.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+    const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
+    const position = new Map(); // key → index in state.order
+    const playsOf = (key) => state.plays[key]?.n ?? 0;
+    const playedAt = (key) => state.plays[key]?.at ?? 0;
+    const PLAY_SORTS = new Set(["played", "playedLeast", "recent"]);
+    const SORTS = {
+      custom: (a, b) => (position.get(a.item.k) ?? 1e9) - (position.get(b.item.k) ?? 1e9),
+      bought: (a, b) => (b.item.b ?? 0) - (a.item.b ?? 0) || a.order - b.order,
+      boughtOld: (a, b) => (a.item.b ?? 0) - (b.item.b ?? 0) || a.order - b.order,
+      // Play counts from the extension's player (PlayerData.addPlay); ties: last played first.
+      played: (a, b) => playsOf(b.item.k) - playsOf(a.item.k) || playedAt(b.item.k) - playedAt(a.item.k) || a.order - b.order,
+      // Last played in the extension's player first; never played after, newest bought first.
+      recent: (a, b) => playedAt(b.item.k) - playedAt(a.item.k) || a.order - b.order,
+      playedLeast: (a, b) => playsOf(a.item.k) - playsOf(b.item.k) || playedAt(a.item.k) - playedAt(b.item.k) || a.order - b.order,
+      artist: (a, b) => cmp(a.artistKey, b.artistKey) || cmp(a.titleKey, b.titleKey) || a.order - b.order,
+      title: (a, b) => cmp(a.titleKey, b.titleKey) || a.order - b.order,
+      // Newest release first; releases whose date isn't known yet (genres not read) last.
+      released: (a, b) => (state.released[b.item.k] || 0) - (state.released[a.item.k] || 0) || a.order - b.order,
+    };
+
+    let entries = []; // { item, li, order, text }
+
+    // Covers drawn from the larger pictures: grid covers over 180 px.
+    const largeArt = (layout) => layout.view !== "list" && layout.gridSize > 180;
+    let drawnLarge = null; // largeArt when the items were last drawn
+
+    function drawAll() {
+      const large = drawnLarge = largeArt(state.layout);
+      // Each item's element is made the first time it's drawn, not all 4,639 up front.
+      entries = state.cache.items.map((item, order) => ({
+        item, order, text: `${item.t} ${item.a}`.toLowerCase(),
+        titleKey: sortKey(item.t), artistKey: sortKey(item.a),
+        get li() {
+          Object.defineProperty(this, "li", { value: itemElement(item, large), enumerable: true });
+          return this.li;
+        },
+      }));
+      state.order = CollectionOrder.merge(state.savedOrder, state.cache.items.map((i) => i.k));
+      applyView();
+    }
+
+    // Sorting and filtering run over the whole collection, but only the first CHUNK matches are
+    // drawn, and more as you scroll near the end. Moving all 4,639 items took the browser 6 to
+    // 46 seconds after each sort (measured 2026-12-07); a few hundred take a moment.
+    const CHUNK = 150;
+    let matched = [];
+    let drawn = 0;
+
+    const useFolders = () => state.own; // folders: always on your own collection, never on another fan's
+
+    function inFolder(key) {
+      const f = state.filters.folder;
+      if (!useFolders() || f === "all") return true;
+      const id = state.folders.of[key] ?? null;
+      return f === "none" ? !id : id === f;
+    }
+
+    const isFavorite = (key) => Boolean(state.marks[key]?.f);
+
+    // The wishlist heart (another fan's collection): hidden until your wishlist is known, and on
+    // what you own.
+    function paintHeart(heart, item) {
+      const on = Boolean(state.wishlist?.has(item.k));
+      heart.hidden = !state.wishlist || state.mine.has(item.k);
+      heart.textContent = on ? "♥" : "♡";
+      heart.setAttribute("aria-pressed", String(on));
+      heart.title = on ? "On your wishlist: click to remove" : "Add to your wishlist";
+      heart.setAttribute("aria-label", `${on ? "Remove from" : "Add to"} your wishlist: ${item.t}`);
+    }
+
+    // Selection tick, star and folder mark of a drawn item.
+    function updateItem(e) {
+      const heart = e.li.querySelector(".bct-cv-heart");
+      if (heart) paintHeart(heart, e.item);
+      const lengthLine = e.li.querySelector(".bct-cv-length");
+      if (lengthLine) {
+        const facts = state.facts[e.item.k];
+        const priceLine = e.li.querySelector(".bct-cv-price");
+        const tracks = facts?.n && e.item.type !== "t" ? `${facts.n.toLocaleString()} track${facts.n === 1 ? "" : "s"}` : "";
+        const length = facts?.d ? (e.item.type === "t" ? ReleaseFormat.duration(facts.d) : ReleaseFormat.longDuration(facts.d)) : "";
+        lengthLine.textContent = [tracks, length].filter(Boolean).join(" · ");
+        const price = facts?.p ?? e.item.pr; // the wishlist's own price until the release is read
+        priceLine.textContent = price ? ReleaseFormat.priceLabel(price) : "";
+        lengthLine.hidden = !lengthLine.textContent;
+        priceLine.hidden = !priceLine.textContent;
+      }
+      const pick = e.li.querySelector(".bct-cv-pick");
+      pick.checked = state.selected.has(e.item.k);
+      pick.disabled = (state.downloading && !e.item.d) || (state.queueing && !e.item.u);
+      pick.title = !pick.disabled ? "" : state.queueing ? "No page for this item" : "No download for this item";
+      const done = state.downloaded[e.item.k];
+      const dl = e.li.querySelector(".bct-cv-dlmark");
+      dl.hidden = !done;
+      if (done) dl.title = `Downloaded as ${BulkDownload.label(done.f)} on ${new Date(done.at).toLocaleDateString()}`;
+      const on = isFavorite(e.item.k);
+      const star = e.li.querySelector(".bct-cv-star");
+      star.textContent = on ? "★" : "☆";
+      star.setAttribute("aria-pressed", String(on));
+      star.title = on ? "Favorite (click to unmark)" : "Mark as favorite";
+      const id = useFolders() ? state.folders.of[e.item.k] : null;
+      const mark = e.li.querySelector(".bct-cv-foldermark");
+      mark.textContent = id ? state.folders.list.find((f) => f.id === id)?.name ?? "" : "";
+      mark.hidden = !mark.textContent || state.filters.folder === id;
+      // Sorted by plays: how many, on each item.
+      const plays = e.li.querySelector(".bct-cv-playsmark");
+      const n = playsOf(e.item.k);
+      // Only on items played at least once: unplayed ones show nothing. Not on another fan's
+      // collection (the counts are your plays, not theirs).
+      plays.hidden = !state.own || !PLAY_SORTS.has(state.filters.sort) || !n;
+      plays.textContent = !n ? ""
+        : state.filters.sort === "recent" ? `played ${new Date(playedAt(e.item.k)).toLocaleDateString()}`
+        : `${n.toLocaleString()} play${n === 1 ? "" : "s"}`;
+      plays.title = n ? `In this browser's player: ${n.toLocaleString()} play${n === 1 ? "" : "s"}, last on ${new Date(playedAt(e.item.k)).toLocaleDateString()}` : "Not played in this browser's player yet";
+      updateReleased(e);
+    }
+
+    // Sorted by release date: the date on each item that has one.
+    function updateReleased(e) {
+      const mark = e.li.querySelector(".bct-cv-releasedmark");
+      const ms = state.released[e.item.k];
+      mark.hidden = state.filters.sort !== "released" || !ms;
+      mark.textContent = ms ? `released ${ReleaseFormat.date(ms)}` : "";
+    }
+
+    function drawMore() {
+      if (drawn >= matched.length) return;
+      const fragment = document.createDocumentFragment();
+      for (const e of matched.slice(drawn, drawn + CHUNK)) {
+        updateItem(e);
+        fragment.append(e.li);
+      }
+      drawn = Math.min(drawn + CHUNK, matched.length);
+      ui.grid.append(fragment);
+    }
+
+    // The collection sorted one way, kept until the sort, the custom order or the items change:
+    // typing a search or ticking a filter then only filters (no sort of all items each time).
+    const sorted = { sort: null, order: null, entries: null, list: [] };
+    function sortedEntries(sort) {
+      if (sorted.sort === sort && sorted.order === state.order && sorted.entries === entries) return sorted.list;
+      if (sorted.order !== state.order) {
+        position.clear();
+        state.order.forEach((key, i) => position.set(key, i));
+      }
+      Object.assign(sorted, { sort, order: state.order, entries, list: [...entries].sort(SORTS[sort] ?? SORTS.bought) });
+      return sorted.list;
+    }
+
+    // keep: after a move, rearrange the items already drawn instead of starting again from the top,
+    // so the page doesn't jump.
+    function applyView({ keep = false } = {}) {
+      if (!ui || !state.cache) return;
+      const f = state.filters;
+      const showHidden = state.own && !WISH; // your hidden items: always included (the Show menu picks them)
+      const needle = f.text.toLowerCase();
+      // The text search finds titles and artists only; genres are the Genre menu's.
+      const hasGenre = (key) => (state.genres[key] ?? []).some((g) => g.toLowerCase() === f.genre);
+      matched = sortedEntries(f.sort).filter(({ item, text }) =>
+        (item.type === "t" ? f.tracks : f.albums) &&
+        (showHidden ? (f.hidden === "all" || (f.hidden === "hidden") === item.h) : !item.h) &&
+        (!needle || text.includes(needle)) &&
+        (!f.genre || hasGenre(item.k)) &&
+        (!f.favorites || (state.own && isFavorite(item.k))) &&
+        (!f.nyp || isNyp(state.facts[item.k]?.p ?? item.pr)) &&
+        inFolder(item.k));
+      if (keep && drawn) {
+        const list = matched.slice(0, Math.min(drawn, matched.length));
+        drawn = list.length;
+        const kids = ui.grid.children;
+        list.forEach((e, i) => { if (kids[i] !== e.li) ui.grid.insertBefore(e.li, kids[i] ?? null); });
+        while (kids.length > list.length) kids[kids.length - 1].remove();
+      } else {
+        drawn = 0;
+        ui.grid.replaceChildren();
+        drawMore();
+      }
+      for (const e of matched.slice(0, drawn)) updateItem(e);
+      showFolders();
+      const favorites = entries.filter((e) => isFavorite(e.item.k) && (showHidden || !e.item.h)).length;
+      ui.favCount.textContent = favorites.toLocaleString();
+      showSelection();
+      const total = showHidden ? entries.length : entries.filter((e) => !e.item.h).length;
+      ui.count.textContent = `${matched.length.toLocaleString()} of ${total.toLocaleString()}`;
+      ui.empty.hidden = matched.length > 0;
+      ui.hiddenFilter.hidden = !showHidden;
+    }
+
+    // ---- Genres -----------------------------------------------------------------------------------
+    // Each release's genre tags, as on its page, from the release details the extension keeps
+    // (background/releases.js): one request per release not read before, so Refresh now reads
+    // them when asked, with a pause after each request, and keeps a small index (GENRES_KEY)
+    // shared by every collection shown here.
+
+    let scanning = null; // { stopped }
+
+    function genreCounts() {
+      const showHidden = state.own && !WISH; // your hidden items: always included (the Show menu picks them)
+      const counts = new Map(); // lower case → { name, n }
+      for (const item of state.cache?.items ?? []) {
+        if (item.h && !showHidden) continue;
+        for (const name of new Set(state.genres[item.k] ?? [])) {
+          const id = name.toLowerCase();
+          const c = counts.get(id) ?? counts.set(id, { name, n: 0 }).get(id);
+          c.n += 1;
         }
-        const job = queue.shift();
-        let network = false;
-        try {
-          const answer = await readGenres(job.item);
-          network = answer.network;
-          found[job.item.k] = answer.entry.tags ?? [];
-          state.genres[job.item.k] = found[job.item.k];
-          dates[job.item.k] = state.released[job.item.k] = answer.entry.release ?? 0;
-          facts[job.item.k] = state.facts[job.item.k] = factsOf(answer.entry);
-          if (!state.own) { // its length and price, on the item if it's drawn
-            const e = entries.find((x) => x.item.k === job.item.k);
-            if (e?.li?.isConnected) updateItem(e);
-          }
-          wait = BACKOFF.first;
-        } catch (err) {
-          if (throttled(err) && ++job.tries < BACKOFF.tries) {
-            network = true;
-            queue.push(job);
-            if (pausedUntil <= Date.now()) { // the first reader to see it sets the wait
-              pausedUntil = Date.now() + wait;
-              showStatus(`Bandcamp asked to slow down: waiting ${Math.round(wait / 1000)} s…`);
-              wait = Math.min(wait * 2, BACKOFF.max);
-            }
+      }
+      // Alphabetical, accents ignored (sortKey), like the Artist and Title sorts; or most items
+      // first (the genre order button), ties alphabetical.
+      const byName = (a, b) => cmp(sortKey(a[0]), sortKey(b[0])) || cmp(a[0], b[0]);
+      const byCount = (a, b) => b[1].n - a[1].n || byName(a, b);
+      return [...counts.entries()].sort(state.genreOrder === "count" ? byCount : byName);
+    }
+
+    function showGenres() {
+      if (!ui || !state.cache) return;
+      const list = genreCounts();
+      const current = state.filters.genre;
+      const options = [["", "All genres"]];
+      for (const [id, { name, n }] of list) options.push([id, `${name} (${n.toLocaleString()})`]);
+      if (current && !list.some(([id]) => id === current)) options.push([current, current]);
+      ui.genre.replaceChildren(...options.map(([value, text]) => {
+        const o = el("option", null, text);
+        o.value = value;
+        return o;
+      }));
+      ui.genre.value = current;
+      if (!scanning && !state.fetching) showStatus();
+    }
+
+    const genresLeft = () => state.cache?.items.filter((i) => !state.genres[i.k]).length ?? 0;
+
+    // Refresh now: caches the collection again, then reads the genres not read yet. While it
+    // reads genres, the button stops it (what's read is kept; the next Refresh goes on).
+    async function refreshNow() {
+      if (scanning) {
+        scanning.stopped = true;
+        ui.refresh.disabled = true;
+        return;
+      }
+      // Another fan's collection not cached yet: "Cache collection" caches it, then reads its
+      // genres too, as Refresh now does.
+      await refreshCache(true);
+      refreshLabel();
+      await scanGenres();
+    }
+
+    // "Refresh now", or "Cache collection" on another fan's collection that isn't cached yet
+    // (it's not cached by itself: only when asked).
+    function refreshLabel() {
+      const first = !state.own && !state.cache;
+      ui.refresh.textContent = first ? "Scan collection" : "Refresh now";
+      ui.refresh.title = first
+        ? "Reads the items in this collection then reads the genre tags from each item."
+        : "Refreshes the collection data that had been saved on the browser.";
+    }
+
+    let genresTimer = null;
+    function showGenresSoon() {
+      clearTimeout(genresTimer);
+      genresTimer = setTimeout(showGenres, 300);
+    }
+
+    async function saveGenres(found, dates = {}, facts = {}) {
+      if (!Object.keys(found).length && !Object.keys(dates).length && !Object.keys(facts).length) return;
+      // Merged with the stored indexes: another tab may be scanning too.
+      const { [GENRES_KEY]: stored = {}, [RELEASED_KEY]: storedDates = {}, [FACTS_KEY]: storedFacts = {} } = await browser.storage.local.get([GENRES_KEY, RELEASED_KEY, FACTS_KEY]);
+      await browser.storage.local.set({ [GENRES_KEY]: Object.assign(stored, found), [RELEASED_KEY]: Object.assign(storedDates, dates), [FACTS_KEY]: Object.assign(storedFacts, facts) });
+    }
+
+    // Release dates, lengths and prices of releases whose genres were read before those were kept:
+    // from the release details the extension stored then (release:<key>), 500 at a time, once.
+    async function fillReleaseDates() {
+      const todo = (state.cache?.items ?? []).filter((i) => state.genres[i.k] && (state.released[i.k] == null || state.facts[i.k]?.n == null)).map((i) => i.k);
+      if (!todo.length) return;
+      const dates = {};
+      const facts = {};
+      for (let i = 0; i < todo.length; i += 500) {
+        const chunk = todo.slice(i, i + 500);
+        const stored = await browser.storage.local.get(chunk.map((k) => `release:${k}`));
+        for (const k of chunk) {
+          const entry = stored[`release:${k}`];
+          if (!entry) continue;
+          if (state.released[k] == null) dates[k] = state.released[k] = entry.release ?? 0;
+          if (state.facts[k]?.n == null) facts[k] = state.facts[k] = factsOf(entry);
+        }
+      }
+      await saveGenres({}, dates, facts);
+      if (!state.own || WISH) applyView();
+      sorted.sort = null;
+      if (state.filters.sort === "released") applyView();
+    }
+
+    const ask = (message) => browser.runtime.sendMessage(message).then((answer) => {
+      if (answer?.error) throw new Error(answer.error);
+      return answer;
+    });
+
+    async function readGenres(item) {
+      let bandId = item.bid;
+      try {
+        return await ask({ type: "release:get", key: item.k, bandId, tags: true });
+      } catch (err) {
+        if (bandId || !item.u) throw err;
+        // No band ID known: read it from the release's page.
+        bandId = (await ask({ type: "release:bandId", url: item.u })).bandId;
+        const answer = await ask({ type: "release:get", key: item.k, bandId, tags: true });
+        return { ...answer, network: true };
+      }
+    }
+
+    async function scanGenres() {
+      const todo = state.cache?.items.filter((i) => !state.genres[i.k]) ?? [];
+      if (scanning || !todo.length || state.fetching) return;
+      const run = scanning = { stopped: false };
+      ui.refresh.textContent = "Stop";
+      ui.refresh.disabled = false;
+      ui.progress.hidden = false;
+      ui.progress.max = todo.length;
+      let done = 0;
+      let failed = 0;
+      let found = {};
+      let dates = {};
+      let facts = {};
+      // Saves one at a time (each merges with what's stored), what's been read since the last.
+      let saving = Promise.resolve();
+      const flush = () => {
+        const batch = [found, dates, facts];
+        found = {};
+        dates = {};
+        facts = {};
+        saving = saving.then(() => saveGenres(...batch));
+        return saving;
+      };
+      // READERS readers take the next release in turn; a throttled one goes back in the queue.
+      const queue = todo.map((item) => ({ item, tries: 0 }));
+      let wait = BACKOFF.first;
+      let pausedUntil = 0;
+      const reader = async () => {
+        while (!run.stopped && queue.length) {
+          const gap = pausedUntil - Date.now();
+          if (gap > 0) {
+            await sleep(Math.min(gap, 500)); // in steps, so Stop doesn't wait out the pause
             continue;
           }
-          failed += 1;
+          const job = queue.shift();
+          let network = false;
+          try {
+            const answer = await readGenres(job.item);
+            network = answer.network;
+            found[job.item.k] = answer.entry.tags ?? [];
+            state.genres[job.item.k] = found[job.item.k];
+            dates[job.item.k] = state.released[job.item.k] = answer.entry.release ?? 0;
+            facts[job.item.k] = state.facts[job.item.k] = factsOf(answer.entry);
+            if (!state.own || WISH) { // its length and price, on the item if it's drawn
+              const e = entries.find((x) => x.item.k === job.item.k);
+              if (e?.li?.isConnected) updateItem(e);
+            }
+            wait = BACKOFF.first;
+          } catch (err) {
+            if (throttled(err) && ++job.tries < BACKOFF.tries) {
+              network = true;
+              queue.push(job);
+              if (pausedUntil <= Date.now()) { // the first reader to see it sets the wait
+                pausedUntil = Date.now() + wait;
+                showStatus(`Bandcamp asked to slow down: waiting ${Math.round(wait / 1000)} s…`);
+                wait = Math.min(wait * 2, BACKOFF.max);
+              }
+              continue;
+            }
+            failed += 1;
+          }
+          done += 1;
+          ui.progress.value = done;
+          showStatus(`Reading genres from unknown albums… ${done.toLocaleString()} of ${todo.length.toLocaleString()}`);
+          if (done % 25 === 0) {
+            flush();
+            showGenresSoon();
+          }
+          if (network && !run.stopped) await sleep(PAUSE);
         }
-        done += 1;
-        ui.progress.value = done;
-        showStatus(`Reading genres from unknown albums… ${done.toLocaleString()} of ${todo.length.toLocaleString()}`);
-        if (done % 25 === 0) {
-          flush();
-          showGenresSoon();
-        }
-        if (network && !run.stopped) await sleep(PAUSE);
+      };
+      await Promise.all(Array.from({ length: Math.min(READERS, todo.length) }, reader));
+      await flush();
+      if (state.filters.sort === "released") sorted.sort = null;
+      scanning = null;
+      ui.refresh.textContent = "Refresh now";
+      ui.refresh.disabled = false;
+      ui.progress.hidden = true;
+      showGenres();
+      showMessage(failed ? `Couldn't read the genres of ${failed.toLocaleString()} release${failed === 1 ? "" : "s"}; Refresh now tries them again.` : "");
+    }
+
+    function ago(ms) {
+      const minutes = Math.round((Date.now() - ms) / 60000);
+      if (minutes < 1) return "just now";
+      if (minutes < 60) return `${minutes} min ago`;
+      const hours = Math.round(minutes / 60);
+      return hours < 48 ? `${hours} h ago` : new Date(ms).toLocaleDateString();
+    }
+
+    function showStatus(text) {
+      if (text != null) {
+        ui.status.textContent = text;
+        return;
       }
-    };
-    await Promise.all(Array.from({ length: Math.min(READERS, todo.length) }, reader));
-    await flush();
-    if (state.filters.sort === "released") sorted.sort = null;
-    scanning = null;
-    ui.refresh.textContent = "Refresh now";
-    ui.refresh.disabled = false;
-    ui.progress.hidden = true;
-    showGenres();
-    showMessage(failed ? `Couldn't read the genres of ${failed.toLocaleString()} release${failed === 1 ? "" : "s"}; Refresh now tries them again.` : "");
-  }
-
-  function ago(ms) {
-    const minutes = Math.round((Date.now() - ms) / 60000);
-    if (minutes < 1) return "just now";
-    if (minutes < 60) return `${minutes} min ago`;
-    const hours = Math.round(minutes / 60);
-    return hours < 48 ? `${hours} h ago` : new Date(ms).toLocaleDateString();
-  }
-
-  function showStatus(text) {
-    if (text != null) {
-      ui.status.textContent = text;
-      return;
+      if (!state.cache) return;
+      const hidden = state.cache.items.filter((i) => i.h).length;
+      const left = genresLeft();
+      ui.status.textContent = `${state.cache.items.length.toLocaleString()} items${hidden ? ` (${hidden.toLocaleString()} hidden)` : ""} · updated ${ago(state.cache.fetched)}`
+        + (left ? ` · genres of ${left.toLocaleString()} not read yet (Refresh now reads them)` : "");
     }
-    if (!state.cache) return;
-    const hidden = state.cache.items.filter((i) => i.h).length;
-    const left = genresLeft();
-    ui.status.textContent = `${state.cache.items.length.toLocaleString()} items${hidden ? ` (${hidden.toLocaleString()} hidden)` : ""} · updated ${ago(state.cache.fetched)}`
-      + (left ? ` · genres of ${left.toLocaleString()} not read yet (Refresh now reads them)` : "");
-  }
 
-  function layoutAttributes() {
-    // "Use the full window width" (the collection layout's setting; full width when that
-    // layout is off): the profile page's full-width rules (collection-view.css).
-    root.toggleAttribute("data-bct-cview-wide", Boolean(state.settings.enabled && (state.layout.enabled ? state.layout.fullWidth : true)));
-    const view = state.layout.enabled ? state.layout.view : "grid";
-    const size = view === "list" ? state.layout.listSize : state.layout.enabled ? state.layout.gridSize : 180;
-    ui.root.dataset.view = view;
-    ui.root.style.setProperty("--bct-cv-size", `${size}px`);
-  }
-
-  // ---- Controls --------------------------------------------------------------------------------
-
-  // The genre menu's order, for every collection (yours and other fans'), kept with the filters.
-  async function saveGenreOrder() {
-    const { [STATE_KEY]: stored } = await browser.storage.local.get(STATE_KEY);
-    await browser.storage.local.set({ [STATE_KEY]: { ...stored, genreOrder: state.genreOrder } });
-  }
-  function showGenreOrder() {
-    const byCount = state.genreOrder === "count";
-    ui.genreOrder.textContent = byCount ? "Count" : "A–Z";
-    ui.genreOrder.title = byCount ? "Genres with the most items first (click for A–Z)" : "Genres A–Z (click for the most items first)";
-    ui.genreOrder.setAttribute("aria-label", byCount ? "Genre order: most items first" : "Genre order: A to Z");
-  }
-
-  function saveFilters() {
-    if (!state.own) return; // another fan's collection: your own settings stay as they are
-    const { sort, albums, tracks, hidden, folder, favorites, genre } = state.filters;
-    browser.storage.local.set({ [STATE_KEY]: { sort, albums, tracks, hidden, folder, favorites, genre, format: state.format, genreOrder: state.genreOrder } });
-  }
-
-  function buildUi(container) {
-    const box = el("section", "bct-cv");
-    box.setAttribute("aria-label", "Collection, toolkit view");
-
-    const bar = el("div", "bct-cv-bar");
-    // No title on your own collection; on another fan's, a note that it can't be changed.
-    const status = el("span", "bct-cv-status");
-    status.setAttribute("aria-live", "polite");
-    const refresh = el("button", "bct-cv-button", "Refresh now");
-    refresh.type = "button";
-    refresh.title = "Caches the collection again, then reads the genre tags of releases not read yet (one request each; you can stop and go on later).";
-    refresh.addEventListener("click", refreshNow);
-    const progress = el("progress", "bct-cv-progress");
-    progress.hidden = true;
-    bar.append(status, progress, refresh);
-
-    const controls = el("div", "bct-cv-controls");
-    const search = el("input", "bct-cv-search");
-    search.type = "search";
-    const whose = state.own ? "your collection" : "this collection";
-    search.placeholder = `Search ${whose} (titles, artists)…`;
-    search.setAttribute("aria-label", `Search ${whose}`);
-    search.addEventListener("input", () => { state.filters.text = search.value.trim(); applyView(); });
-
-    const sortLabel = el("label", null, "Sort ");
-    const sort = el("select");
-    sort.name = "sort";
-    for (const [value, text] of [["custom", "Custom order"], ["bought", "Recently purchased"], ["released", "Release date"], ["played", "Most played"], ["recent", "Recently played"], ["title", "Title: A-Z"], ["artist", "Artist: A-Z"]]) {
-      // Your own arrangement and your plays only: on another fan's collection the plays would be yours, not theirs.
-      if (!state.own && (value === "custom" || PLAY_SORTS.has(value))) continue;
-      const o = el("option", null, text);
-      o.value = value;
-      sort.append(o);
+    function layoutAttributes() {
+      // "Use the full window width" (the collection layout's setting; full width when that
+      // layout is off): the profile page's full-width rules (collection-view.css).
+      root.toggleAttribute("data-bct-cview-wide", Boolean(state.settings.enabled && (state.layout.enabled ? state.layout.fullWidth : true)));
+      const view = state.layout.enabled ? state.layout.view : "grid";
+      const size = view === "list" ? state.layout.listSize : state.layout.enabled ? state.layout.gridSize : 180;
+      ui.root.dataset.view = view;
+      ui.root.style.setProperty("--bct-cv-size", `${size}px`);
     }
-    sort.value = state.filters.sort;
-    sort.addEventListener("change", () => {
-      state.filters.sort = sort.value;
-      if (sort.value !== "custom" && state.arranging) setArranging(false);
-      saveFilters();
-      applyView();
-    });
-    sortLabel.append(sort);
 
-    const kinds = el("span", "bct-cv-kinds");
-    const boxes = {};
-    for (const [name, label] of [["albums", "Albums"], ["tracks", "Tracks"]]) {
-      const wrap = el("label");
-      const input = el("input");
-      input.type = "checkbox";
-      input.checked = state.filters[name];
-      input.addEventListener("change", () => {
-        // The view is never empty because of these: the last ticked one stays ticked.
-        if (!input.checked && !boxes[name === "albums" ? "tracks" : "albums"].checked) {
-          input.checked = true;
-          return;
-        }
-        state.filters[name] = input.checked;
+    // ---- Controls --------------------------------------------------------------------------------
+
+    // The genre menu's order, for every collection (yours and other fans'), kept with the filters.
+    async function saveGenreOrder() {
+      const { [STATE_KEY]: stored } = await browser.storage.local.get(STATE_KEY);
+      await browser.storage.local.set({ [STATE_KEY]: { ...stored, genreOrder: state.genreOrder } });
+    }
+    function showGenreOrder() {
+      const byCount = state.genreOrder === "count";
+      ui.genreOrder.textContent = byCount ? "Count" : "A–Z";
+      ui.genreOrder.title = byCount ? "Genres with the most items first (click for A–Z)" : "Genres A–Z (click for the most items first)";
+      ui.genreOrder.setAttribute("aria-label", byCount ? "Genre order: most items first" : "Genre order: A to Z");
+    }
+
+    function saveFilters() {
+      if (!state.own) return; // another fan's collection: your own settings stay as they are
+      const { sort, albums, tracks, hidden, folder, favorites, genre } = state.filters;
+      browser.storage.local.set({ [STATE_KEY]: { sort, albums, tracks, hidden, folder, favorites, genre, format: state.format, genreOrder: state.genreOrder } });
+    }
+
+    function buildUi(container) {
+      const box = el("section", "bct-cv");
+      box.setAttribute("aria-label", WISH ? "Wishlist, toolkit view" : "Collection, toolkit view");
+
+      const bar = el("div", "bct-cv-bar");
+      // No title on your own collection; on another fan's, a note that it can't be changed.
+      const status = el("span", "bct-cv-status");
+      status.setAttribute("aria-live", "polite");
+      const refresh = el("button", "bct-cv-button", "Refresh now");
+      refresh.type = "button";
+      refresh.title = `Caches the ${WISH ? "wishlist" : "collection"} again, then reads the genre tags of releases not read yet (one request each; you can stop and go on later).`;
+      refresh.addEventListener("click", refreshNow);
+      const progress = el("progress", "bct-cv-progress");
+      progress.hidden = true;
+      bar.append(status, progress, refresh);
+
+      const controls = el("div", "bct-cv-controls");
+      const search = el("input", "bct-cv-search");
+      search.type = "search";
+      const whose = WISH ? "your wishlist" : state.own ? "your collection" : "this collection";
+      search.placeholder = `Search ${whose} (titles, artists)…`;
+      search.setAttribute("aria-label", `Search ${whose}`);
+      search.addEventListener("input", () => { state.filters.text = search.value.trim(); applyView(); });
+
+      const sortLabel = el("label", null, "Sort ");
+      const sort = el("select");
+      sort.name = "sort";
+      for (const [value, text] of [["custom", "Custom order"], ["bought", WISH ? "Recently added" : "Recently purchased"], ["released", "Release date"], ["played", "Most played"], ["recent", "Recently played"], ["title", "Title: A-Z"], ["artist", "Artist: A-Z"]]) {
+        // Your own arrangement and your plays only: on another fan's collection the plays would be yours, not theirs.
+        if (!state.own && (value === "custom" || PLAY_SORTS.has(value))) continue;
+        const o = el("option", null, text);
+        o.value = value;
+        sort.append(o);
+      }
+      sort.value = state.filters.sort;
+      sort.addEventListener("change", () => {
+        state.filters.sort = sort.value;
+        if (sort.value !== "custom" && state.arranging) setArranging(false);
         saveFilters();
         applyView();
       });
-      boxes[name] = input;
-      wrap.append(input, ` ${label}`);
-      kinds.append(wrap);
-    }
+      sortLabel.append(sort);
 
-    const hiddenFilter = el("label", null, "Show ");
-    const hidden = el("select");
-    hidden.name = "hidden";
-    for (const [value, text] of [["all", "Visible & hidden"], ["visible", "Visible only"], ["hidden", "Hidden only"]]) {
-      const o = el("option", null, text);
-      o.value = value;
-      hidden.append(o);
-    }
-    hidden.value = state.filters.hidden;
-    hidden.addEventListener("change", () => { state.filters.hidden = hidden.value; saveFilters(); applyView(); });
-    hiddenFilter.append(hidden);
-
-    const favWrap = el("label", "bct-cv-favfilter");
-    const fav = el("input");
-    fav.type = "checkbox";
-    fav.name = "favorites";
-    fav.checked = state.filters.favorites;
-    fav.addEventListener("change", () => { state.filters.favorites = fav.checked; saveFilters(); applyView(); });
-    const favCount = el("span", "bct-cv-folder-count");
-    favWrap.append(fav, " Favorites", favCount);
-
-    // Another fan's collection: name your price releases only (known once their genres are read;
-    // not saved, so it starts off on each visit).
-    const nypWrap = el("label", "bct-cv-nypfilter");
-    const nyp = el("input");
-    nyp.type = "checkbox";
-    nyp.name = "nyp";
-    nyp.checked = state.filters.nyp;
-    nyp.addEventListener("change", () => { state.filters.nyp = nyp.checked; applyView(); });
-    nypWrap.title = "Releases whose price is name your price (or free), read with the genres: releases not read yet are left out";
-    nypWrap.append(nyp, " Name your price");
-
-    const arrange = el("button", "bct-cv-button bct-cv-arrange", "Arrange items");
-    arrange.type = "button";
-    arrange.setAttribute("aria-pressed", "false");
-    arrange.addEventListener("click", () => setArranging(!state.arranging));
-
-    const count = el("span", "bct-cv-count");
-    count.setAttribute("aria-live", "polite");
-    const download = el("button", "bct-cv-button bct-cv-download", "Bulk download");
-    download.type = "button";
-    download.setAttribute("aria-pressed", "false");
-    download.addEventListener("click", () => setDownloading(!state.downloading));
-
-    // Genres: a menu of the tags read so far (by Refresh now), with counts.
-    const genreLabel = el("label", null, "Genre ");
-    const genre = el("select");
-    genre.name = "genre";
-    genre.addEventListener("change", () => { state.filters.genre = genre.value; saveFilters(); applyView(); });
-    genreLabel.append(genre);
-    const genreOrder = el("button", "bct-cv-button bct-cv-genreorder");
-    genreOrder.type = "button";
-    genreOrder.addEventListener("click", () => {
-      state.genreOrder = state.genreOrder === "count" ? "name" : "count";
-      saveGenreOrder();
-      showGenreOrder();
-      showGenres();
-    });
-    // Albums / Tracks right after the search (then Name your price only, on another fan's collection); Genre right after Sort, then Favorites (your own collection only).
-    // Albums / Tracks right after the search; Genre right after Sort, then Favorites (your own collection only).
-    controls.append(search, kinds, ...(state.own ? [] : [nypWrap]), sortLabel, genreLabel, genreOrder, ...(state.own ? [favWrap] : []), hiddenFilter);
-    // Queue mode: pick several items and play them, or add them to the player's queue. Shown only
-    // while the player is on (CSS: html[data-bct-player-on]).
-    const queueing = el("button", "bct-cv-button bct-cv-queue", "Queue albums");
-    queueing.type = "button";
-    queueing.setAttribute("aria-pressed", "false");
-    queueing.addEventListener("click", () => setQueueing(!state.queueing));
-    // The three modes side by side, wrapping to the next line together.
-    if (state.own) {
-      const modes = el("span", "bct-cv-modes");
-      modes.append(arrange, queueing, download);
-      controls.append(modes);
-    }
-    controls.append(count);
-
-    // Shown in Download mode: format, quick selections, start, progress and results.
-    const dlBar = el("div", "bct-cv-dlbar");
-    const formatLabel = el("label", null, "Format ");
-    const format = el("select");
-    format.name = "format";
-    for (const [value, text] of BulkDownload.FORMATS) {
-      const o = el("option", null, text);
-      o.value = value;
-      format.append(o);
-    }
-    format.value = state.format;
-    format.addEventListener("change", () => { state.format = format.value; saveFilters(); });
-    formatLabel.append(format);
-    const dlPicks = el("span", "bct-cv-selmoves");
-    for (const [action, text] of [["shown", "Select all"], ["new", "Select not downloaded yet"], ["none", "Select none"]]) {
-      const button = el("button", "bct-cv-button", text);
-      button.type = "button";
-      button.dataset.pick = action;
-      button.title = action === "shown" ? "Everything shown: the current folder, search and filters" : "";
-      button.addEventListener("click", () => selectForDownload(action));
-      dlPicks.append(button);
-    }
-    const dlStart = el("button", "bct-cv-button bct-cv-primary", "Download selected (0)");
-    dlStart.type = "button";
-    dlStart.addEventListener("click", runDownloads);
-    const dlRun = el("div", "bct-cv-dlrun");
-    dlRun.hidden = true;
-    const dlProgress = el("progress");
-    const dlLine = el("span", "bct-cv-dlline");
-    dlLine.setAttribute("aria-live", "polite");
-    const dlCancel = el("button", "bct-cv-button", "Cancel");
-    dlCancel.type = "button";
-    dlCancel.addEventListener("click", () => job?.stop());
-    dlRun.append(dlProgress, dlLine, dlCancel);
-    const dlResults = el("ul", "bct-cv-dlresults");
-    dlBar.append(formatLabel, dlPicks, dlStart, el("span", "bct-cv-muted", "Selected items will be downloaded one at a time into a folder named 'Bandcamp' in your browser's download folder."), dlRun, dlResults);
-
-    // Shown in Queue mode: quick selections, Shuffle, Play selected, Add selected to queue, result.
-    const qBar = el("div", "bct-cv-qbar");
-    const qPicks = el("span", "bct-cv-selmoves");
-    for (const [action, text] of [["shown", "Select all shown"], ["none", "Select none"]]) {
-      const button = el("button", "bct-cv-button", text);
-      button.type = "button";
-      button.dataset.pick = action;
-      button.title = action === "shown" ? "Everything shown: the current folder, search and filters" : "";
-      button.addEventListener("click", () => selectForQueue(action));
-      qPicks.append(button);
-    }
-    const qShuffleWrap = el("label", "bct-cv-qshuffle");
-    const qShuffle = el("input");
-    qShuffle.type = "checkbox";
-    qShuffle.name = "shuffle";
-    qShuffleWrap.title = "Put the selected items in random order instead of the order shown";
-    qShuffleWrap.append(qShuffle, " Shuffle");
-    const qPlay = el("button", "bct-cv-button", "Play selected (0)");
-    qPlay.type = "button";
-    qPlay.title = "Clear the player's queue and play the selected items, one after another";
-    qPlay.addEventListener("click", () => queueSelected(true));
-    const qAdd = el("button", "bct-cv-button", "Add selected to queue (0)");
-    qAdd.type = "button";
-    qAdd.title = "Add the selected items to the end of the player's queue (ones already in it are skipped)";
-    qAdd.addEventListener("click", () => queueSelected(false));
-    const qResult = el("span", "bct-cv-qresult");
-    qResult.setAttribute("aria-live", "polite");
-    qBar.append(qPicks, qShuffleWrap, qPlay, qAdd, qResult);
-
-    // Shown while arranging: what's selected, moves for the selection, file export and import.
-    const arrangeBar = el("div", "bct-cv-arrangebar");
-    const help = el("span", "bct-cv-muted", "Drag items (the mouse wheel and Page Up/Down scroll meanwhile; Esc cancels), or use ⤒ # ⤓ on an item. Tick several to move them together.");
-    const selection = el("span", "bct-cv-selection");
-    const selectionMoves = el("span", "bct-cv-selmoves");
-    for (const [action, text] of [["top", "Move to top"], ["position", "Move to position…"], ["bottom", "Move to bottom"], ["folder", "Move to folder…"], ["favorite", "★ Favorite"], ["unfavorite", "☆ Unfavorite"], ["clear", "Clear selection"]]) {
-      const button = el("button", "bct-cv-button", text);
-      button.type = "button";
-      button.dataset.action = action;
-      button.addEventListener("click", () => {
-        if (action === "clear") clearSelection();
-        else if (action === "folder") openFolderMenu(button, [...state.selected]);
-        else if (action === "favorite" || action === "unfavorite") setFavorites([...state.selected], action === "favorite");
-        else moveCommand(action, [...state.selected]);
-      });
-      selectionMoves.append(button);
-    }
-    const files = el("span", "bct-cv-files");
-    const exportButton = el("button", "bct-cv-button", "Export order");
-    exportButton.type = "button";
-    exportButton.addEventListener("click", exportOrder);
-    const importButton = el("button", "bct-cv-button", "Import order…");
-    importButton.type = "button";
-    const importInput = el("input");
-    importInput.type = "file";
-    importInput.accept = ".json,application/json";
-    importInput.hidden = true;
-    importButton.addEventListener("click", () => importInput.click());
-    importInput.addEventListener("change", () => {
-      const file = importInput.files?.[0];
-      importInput.value = "";
-      if (file) importOrder(file);
-    });
-    const reset = el("button", "bct-cv-button", "Reset to date bought");
-    reset.type = "button";
-    reset.addEventListener("click", resetOrder);
-    files.append(exportButton, importButton, importInput, reset);
-    arrangeBar.append(help, selection, selectionMoves, files);
-
-    const message = el("p", "bct-cv-message");
-    message.hidden = true;
-    const empty = el("p", "bct-cv-muted bct-cv-empty", "Nothing matches.");
-    empty.hidden = true;
-    const grid = el("ol", "bct-cv-grid");
-
-    // Reaching this marker below the grid draws the next items.
-    const more = el("div", "bct-cv-more");
-    new IntersectionObserver((seen) => { if (seen.some((x) => x.isIntersecting)) drawMore(); }, { rootMargin: "1500px 0px" }).observe(more);
-
-    grid.addEventListener("click", onGridClick);
-    grid.addEventListener("change", onGridChange);
-    grid.addEventListener("pointerdown", onPointerDown);
-    // No native drag of links and covers while arranging: the toolkit's own drag replaces it.
-    grid.addEventListener("dragstart", (event) => { if (state.arranging) event.preventDefault(); });
-
-    // Folders: All, each folder, Not in a folder, + New folder; Rename and Delete for the one shown.
-    const folderBar = el("nav", "bct-cv-folders");
-    folderBar.setAttribute("aria-label", "Folders");
-    folderBar.addEventListener("click", onFolderBarClick);
-
-    box.append(bar, controls, folderBar, arrangeBar, dlBar, qBar, message, empty, grid, more);
-    // A view left by an earlier version of the extension (after an update or a reload during
-    // development, Firefox runs the new version in tabs already open): replace it.
-    for (const old of document.querySelectorAll(".bct-cv, .bct-cv-foldermenu, .bct-cv-ghost")) old.remove();
-    container.prepend(box);
-    box.classList.toggle("bct-cv-readonly", !state.own);
-    ui = {
-      root: box, status, progress, refresh, count, message, empty, grid, hiddenFilter, arrange, sort, selection, selectionMoves, folderBar, favCount, genre, genreOrder,
-      download, dlStart, dlRun, dlProgress, dlLine, dlResults, format, dlNone: dlPicks.querySelector('[data-pick="none"]'),
-      queueing, qPlay, qAdd, qShuffle, qResult, qNone: qPicks.querySelector('[data-pick="none"]'),
-    };
-    showGenreOrder();
-  }
-
-  function showMessage(text) {
-    ui.message.textContent = text;
-    ui.message.hidden = !text;
-  }
-
-  // ---- Arranging --------------------------------------------------------------------------------
-
-  const orderKey = () => `order:${state.fanId}`;
-
-  function setArranging(on) {
-    if (on && state.downloading) setDownloading(false);
-    if (on && state.queueing) setQueueing(false);
-    state.arranging = on;
-    ui.root.classList.toggle("bct-cv-arranging", on);
-    ui.arrange.setAttribute("aria-pressed", String(on));
-    ui.arrange.textContent = on ? "Done arranging" : "Arrange items";
-    if (on && state.filters.sort !== "custom") {
-      state.filters.sort = ui.sort.value = "custom";
-      saveFilters();
-      applyView();
-    }
-    if (!on) clearSelection();
-  }
-
-  function showSelection() {
-    if (!ui) return;
-    const n = state.selected.size;
-    ui.dlStart.textContent = `Download selected (${n.toLocaleString()})`;
-    ui.dlStart.disabled = !n || Boolean(job);
-    ui.dlNone.hidden = !n;
-    ui.qPlay.textContent = `Play selected (${n.toLocaleString()})`;
-    ui.qAdd.textContent = `Add selected to queue (${n.toLocaleString()})`;
-    ui.qPlay.disabled = ui.qAdd.disabled = !n;
-    ui.qNone.hidden = !n;
-    ui.selection.textContent = n ? `${n.toLocaleString()} selected` : "";
-    ui.selectionMoves.hidden = !n;
-  }
-
-  function clearSelection() {
-    state.selected.clear();
-    for (const box of ui.grid.querySelectorAll(".bct-cv-pick:checked")) box.checked = false;
-    showSelection();
-  }
-
-  async function saveOrder(keys, note) {
-    state.order = keys;
-    state.savedOrder = keys;
-    applyView({ keep: true });
-    await browser.storage.local.set({ [orderKey()]: { keys, updated: Date.now() } });
-    if (note) showMessage(note);
-  }
-
-  // The keys to move when acting on `key`: the whole selection if it's part of it.
-  const movingWith = (key) => (state.selected.has(key) ? [...state.selected] : [key]);
-
-  function moveCommand(action, keys) {
-    if (!keys.length) return;
-    const O = CollectionOrder;
-    const what = keys.length === 1 ? "1 item" : `${keys.length.toLocaleString()} items`;
-    if (action === "top") return saveOrder(O.moveTo(state.order, keys, 0), `Moved ${what} to the top.`);
-    if (action === "bottom") return saveOrder(O.moveTo(state.order, keys, Infinity), `Moved ${what} to the bottom.`);
-    if (action === "position") {
-      const answer = prompt(`Move ${what} to which position in your whole order? (1 to ${state.order.length.toLocaleString()})`);
-      const n = Number.parseInt(answer ?? "", 10);
-      if (!Number.isFinite(n) || n < 1) return;
-      return saveOrder(O.moveTo(state.order, keys, n - 1), `Moved ${what} to position ${n.toLocaleString()}.`);
-    }
-  }
-
-  async function setFavorites(keys, on) {
-    if (!keys.length) return;
-    state.marks = await Marks.setMany(keys, "f", on);
-    applyView({ keep: true });
-    if (keys.length > 1) showMessage(`${on ? "Marked" : "Unmarked"} ${keys.length.toLocaleString()} items as favorites.`);
-  }
-
-  // ---- Wishlist hearts (another fan's collection) -----------------------------------------------
-
-  // Adds to your wishlist, or removes when it's there already (shared/wishlist.js, as the
-  // discography table and the new releases tab do); the heart changes at once and back if
-  // Bandcamp refuses.
-  async function toggleWishlist(heart) {
-    const key = heart.closest("li").dataset.key;
-    const item = state.cache?.items.find((i) => i.k === key);
-    if (!item || !state.wishlist || heart.disabled) return;
-    const on = !state.wishlist.has(key);
-    const show = (value) => {
-      if (value) state.wishlist.add(key); else state.wishlist.delete(key);
-      paintHeart(heart, item);
-    };
-    show(on);
-    heart.disabled = true;
-    try {
-      await Wishlist.set({ fanId: state.me, key, bandId: item.bid, url: item.u, on });
-      browser.runtime.sendMessage({ type: "library:wishlisted", key, on }).catch(() => {});
-    } catch (err) {
-      show(!on);
-      showMessage(`Couldn't ${on ? "add" : "remove"} “${item.t}” ${on ? "to" : "from"} your wishlist: ${err.message}`);
-    } finally {
-      heart.disabled = false;
-    }
-  }
-
-  // Your wishlist (and what you own) from the stored library when it's yours; otherwise your
-  // wishlist is read from Bandcamp, 500 items a request, 1 s apart.
-  async function loadWishlist() {
-    if (!state.me) return;
-    const { library } = await browser.storage.local.get("library");
-    if (library?.fanId === state.me) {
-      state.mine = new Set(library.owned ?? []);
-      state.wishlist = new Set(library.wishlist ?? []);
-    } else {
-      const keys = [];
-      let token = null;
-      for (let batch = 0; batch < 40; batch++) {
-        const page = await browser.runtime.sendMessage({ type: "library:page", kind: "wishlist_items", fanId: state.me, token });
-        if (page?.error) throw new Error(page.error);
-        keys.push(...(page.keys ?? []));
-        if (!page.more) break;
-        token = page.token;
-        await new Promise((r) => setTimeout(r, 1000));
-      }
-      state.wishlist = new Set(keys);
-    }
-    const items = new Map((state.cache?.items ?? []).map((i) => [i.k, i]));
-    for (const heart of document.querySelectorAll(".bct-cv-heart")) {
-      const item = items.get(heart.closest("li")?.dataset.key);
-      if (item) paintHeart(heart, item);
-    }
-  }
-
-  function onGridClick(event) {
-    const heart = event.target.closest(".bct-cv-heart");
-    if (heart) {
-      event.preventDefault();
-      event.stopPropagation();
-      toggleWishlist(heart);
-      return;
-    }
-    const star = event.target.closest(".bct-cv-star");
-    if (star) {
-      event.preventDefault();
-      event.stopPropagation();
-      const key = star.closest("li").dataset.key;
-      setFavorites([key], !isFavorite(key));
-      return;
-    }
-    const button = event.target.closest(".bct-cv-move");
-    if (button) {
-      event.preventDefault();
-      const keys = movingWith(button.closest("li").dataset.key);
-      if (button.dataset.action === "folder") openFolderMenu(button, keys);
-      else moveCommand(button.dataset.action, keys);
-      return;
-    }
-    // With the player on, a click on a cover plays the release in the bar (not while arranging
-    // or downloading, where it selects). The title still opens the release's page.
-    if (!state.arranging && !state.downloading && !state.queueing && event.target.closest(".bct-cv-cover")
-        && document.documentElement.hasAttribute("data-bct-player-on") && event.button === 0) {
-      event.preventDefault();
-      const key = event.target.closest("li").dataset.key;
-      // Another fan's collection: one track only, the fan's favorite track on that release if
-      // they set one, else its featured track (as Bandcamp's wishlist covers do); Previous /
-      // Next go to the items shown before and after it, one track each.
-      if (!state.own) {
-        // At most 250 items on each side, so a collection of thousands isn't sent to the player whole.
-        const shown = matched.filter(({ item }) => item.u);
-        const here = shown.findIndex(({ item }) => item.k === key);
-        const from = Math.max(0, here - 250);
-        const list = shown.slice(from, here + 251).map(({ item }) => ({
-          url: item.u, key: item.k, title: item.t, artist: item.a, art: item.art ? artUrl(item.art, false) : null, pick: item.ft ?? "featured",
-        }));
-        const at = here < 0 ? -1 : here - from;
-        if (at >= 0) document.dispatchEvent(new CustomEvent("bct-player-list", { detail: { list, at } }));
-        return;
-      }
-      // Your own collection: the whole release, from its first track (again on the release
-      // playing: pause or resume).
-      const item = state.cache?.items?.find((x) => x.k === key);
-      const url = item?.u || event.target.closest("a")?.href;
-      if (url) {
-        document.dispatchEvent(new CustomEvent("bct-player-play", {
-          detail: { url, key, title: item?.t ?? "", artist: item?.a ?? "", art: item?.art ? artUrl(item.art, false) : null },
-        }));
-      }
-      return;
-    }
-    // While arranging, a click on an item selects it instead of opening it (not after a drag).
-    if ((state.arranging || state.downloading || state.queueing) && event.target.closest("a")) {
-      if (Date.now() - dragEndedAt < 300) {
-        event.preventDefault();
-        return;
-      }
-      event.preventDefault();
-      const box = event.target.closest("li").querySelector(".bct-cv-pick");
-      if (box.disabled) return;
-      box.checked = !box.checked;
-      box.dispatchEvent(new Event("change", { bubbles: true }));
-    }
-  }
-
-  function onGridChange(event) {
-    if (!event.target.matches(".bct-cv-pick")) return;
-    const key = event.target.closest("li").dataset.key;
-    if (event.target.checked) state.selected.add(key); else state.selected.delete(key);
-    showSelection();
-  }
-
-  // Dragging, with pointer events rather than the browser's drag and drop: during a native drag
-  // Firefox ignores the mouse wheel and the keyboard, while this way the wheel, Page Up/Down and
-  // the arrow keys keep scrolling. Holding the item near the top or bottom edge scrolls too.
-  // Drop on the left half of an item to go before it, the right half to go after. Esc cancels.
-  // Mouse and pen only: on touch screens a swipe scrolls, and ⤒ # ⤓ move items.
-  const DRAG_START = 6; // px the pointer moves before a press becomes a drag
-  const EDGE = 110; // px from the window's edge where scrolling starts
-  let press = null; // { li, x, y, id } between pointerdown and the start of a drag
-  let drag = null; // { keys, ghost, x, y, target, side, frame }
-  let dragEndedAt = 0;
-  let dropMark = null;
-
-  function clearDropMark() {
-    dropMark?.classList.remove("bct-cv-drop-before", "bct-cv-drop-after");
-    dropMark = null;
-  }
-
-  function onPointerDown(event) {
-    if (!state.arranging || event.button !== 0 || event.pointerType === "touch") return;
-    const li = event.target.closest("li.bct-cv-item");
-    if (!li || event.target.closest(".bct-cv-tools, .bct-cv-star")) return;
-    event.preventDefault(); // no text selection
-    press = { li, x: event.clientX, y: event.clientY, id: event.pointerId };
-    document.addEventListener("pointermove", onPointerMove, true);
-    document.addEventListener("pointerup", onPointerUp, true);
-    document.addEventListener("pointercancel", cancelDrag, true);
-  }
-
-  function onPointerMove(event) {
-    if (press && event.pointerId !== press.id) return;
-    if (!drag) {
-      if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < DRAG_START) return;
-      startDrag(press.li);
-    }
-    drag.x = event.clientX;
-    drag.y = event.clientY;
-    drag.ghost.style.transform = `translate(${drag.x + 12}px, ${drag.y + 12}px)`;
-    markTarget();
-  }
-
-  function startDrag(li) {
-    const keys = movingWith(li.dataset.key);
-    const ghost = el("div", "bct-cv-ghost");
-    const img = li.querySelector(".bct-cv-cover img");
-    if (img) ghost.append(img.cloneNode());
-    if (keys.length > 1) ghost.append(el("span", "bct-cv-ghost-count", keys.length.toLocaleString()));
-    document.body.append(ghost);
-    drag = { keys, ghost, x: press.x, y: press.y, target: null, side: null, frame: 0 };
-    for (const key of keys) ui.grid.querySelector(`li[data-key="${key}"]`)?.classList.add("bct-cv-dragging");
-    root.classList.add("bct-cv-dragging-now");
-    document.addEventListener("keydown", onDragKey, true);
-    addEventListener("scroll", markTarget, { passive: true });
-    drag.frame = requestAnimationFrame(edgeScroll);
-  }
-
-  // The item under the pointer, also after the page scrolls under a still pointer.
-  function markTarget() {
-    if (!drag) return;
-    const under = document.elementFromPoint(drag.x, drag.y);
-    // Over a folder in the folder bar: drop puts the items in it.
-    const folder = useFolders() ? under?.closest(".bct-cv-folder") : null;
-    for (const f of ui.folderBar.querySelectorAll(".bct-cv-folder-drop")) if (f !== folder) f.classList.remove("bct-cv-folder-drop");
-    drag.folder = folder && folder.dataset.folder !== "all" ? folder : null;
-    drag.folder?.classList.add("bct-cv-folder-drop");
-    if (drag.folder) {
-      clearDropMark();
-      drag.target = null;
-      return;
-    }
-    const li = under?.closest("li.bct-cv-item");
-    const target = li && ui.grid.contains(li) && !drag.keys.includes(li.dataset.key) ? li : null;
-    if (dropMark !== target) clearDropMark();
-    drag.target = target;
-    if (!target) return;
-    const box = target.getBoundingClientRect();
-    drag.side = drag.x < box.left + box.width / 2 ? "before" : "after";
-    dropMark = target;
-    target.classList.toggle("bct-cv-drop-before", drag.side === "before");
-    target.classList.toggle("bct-cv-drop-after", drag.side === "after");
-  }
-
-  function edgeScroll() {
-    if (!drag) return;
-    // Not over the folder bar (it stays at the top while arranging), and the top zone starts
-    // below it, so pointing at a folder doesn't scroll the page.
-    const bar = useFolders() ? ui.folderBar.getBoundingClientRect() : null;
-    if (bar && drag.y >= bar.top && drag.y <= bar.bottom) {
-      drag.frame = requestAnimationFrame(edgeScroll);
-      return;
-    }
-    const topLine = bar && bar.top <= stickyTop() + 1 ? bar.bottom : 0;
-    const top = drag.y > topLine ? topLine + EDGE - drag.y : 0;
-    const bottom = drag.y - (innerHeight - EDGE);
-    const speed = top > 0 ? -top : bottom > 0 ? bottom : 0;
-    if (speed) scrollBy(0, Math.round((Math.min(speed, EDGE) / EDGE) * 28));
-    drag.frame = requestAnimationFrame(edgeScroll);
-  }
-
-  function onDragKey(event) {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      cancelDrag();
-    }
-  }
-
-  function onPointerUp(event) {
-    if (press && event.pointerId !== press.id) return;
-    const done = drag;
-    cancelDrag();
-    if (!done) return; // a click, not a drag
-    dragEndedAt = Date.now();
-    if (done.folder) {
-      moveToFolder(done.keys, done.folder.dataset.folder === "none" ? null : done.folder.dataset.folder);
-      return;
-    }
-    if (!done.target) return;
-    const O = CollectionOrder;
-    const key = done.target.dataset.key;
-    saveOrder(done.side === "before" ? O.moveBefore(state.order, done.keys, key) : O.moveAfter(state.order, done.keys, key), "");
-  }
-
-  function cancelDrag() {
-    document.removeEventListener("pointermove", onPointerMove, true);
-    document.removeEventListener("pointerup", onPointerUp, true);
-    document.removeEventListener("pointercancel", cancelDrag, true);
-    press = null;
-    if (!drag) return;
-    cancelAnimationFrame(drag.frame);
-    drag.ghost.remove();
-    for (const li of ui.grid.querySelectorAll(".bct-cv-dragging")) li.classList.remove("bct-cv-dragging");
-    root.classList.remove("bct-cv-dragging-now");
-    document.removeEventListener("keydown", onDragKey, true);
-    removeEventListener("scroll", markTarget);
-    clearDropMark();
-    for (const f of ui.folderBar.querySelectorAll(".bct-cv-folder-drop")) f.classList.remove("bct-cv-folder-drop");
-    dragEndedAt = Date.now();
-    drag = null;
-  }
-
-  // ---- Queue mode (docs/plan-queue-albums.md) ------------------------------------------------------
-  // Pick items and play them in the extension's player, or add them to the end of its queue. The
-  // player reads each release's page only when its turn comes, so nothing is fetched here.
-
-  const QUEUE_MAX = 500; // items sent at once, so the player's stored state stays small
-
-  function setQueueing(on) {
-    if (on && job) return; // a bulk download is running
-    if (on && state.arranging) setArranging(false);
-    if (on && state.downloading) setDownloading(false);
-    state.queueing = on;
-    ui.root.classList.toggle("bct-cv-queueing", on);
-    ui.queueing.setAttribute("aria-pressed", String(on));
-    ui.queueing.textContent = on ? "Done queueing" : "Queue albums";
-    ui.qResult.textContent = "";
-    if (!on) clearSelection();
-    applyView({ keep: true });
-  }
-
-  function selectForQueue(action) {
-    if (action === "none") {
-      clearSelection();
-      return;
-    }
-    for (const e of matched) if (e.item.u) state.selected.add(e.item.k);
-    applyView({ keep: true });
-  }
-
-  const itemsWord = (items) => {
-    const albums = items.every((x) => x.type !== "t");
-    return `${items.length.toLocaleString()} ${albums ? (items.length === 1 ? "album" : "albums") : (items.length === 1 ? "item" : "items")}`;
-  };
-
-  // The selected items in the order shown (or shuffled), at most QUEUE_MAX.
-  function queueList() {
-    let items = matched.filter(({ item }) => item.u && state.selected.has(item.k)).map(({ item }) => item);
-    if (ui.qShuffle.checked) {
-      for (let i = items.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [items[i], items[j]] = [items[j], items[i]];
-      }
-    }
-    const all = items.length;
-    items = items.slice(0, QUEUE_MAX);
-    const list = items.map((x) => ({ url: x.u, key: x.k, title: x.t, artist: x.a, art: x.art ? artUrl(x.art, false) : null, pick: null }));
-    return { items, list, cut: all - items.length, all };
-  }
-
-  function queueSelected(play) {
-    const { items, list, cut, all } = queueList();
-    if (!list.length) return;
-    const over = cut ? ` (the first ${QUEUE_MAX.toLocaleString()} of ${all.toLocaleString()} selected)` : "";
-    if (play) {
-      document.dispatchEvent(new CustomEvent("bct-player-list", { detail: { list, at: 0, replace: true } }));
-      ui.qResult.textContent = `Playing ${itemsWord(items)}${over}.`;
-      return;
-    }
-    ui.qResult.textContent = "Adding…";
-    ui.qAdd.disabled = true;
-    const done = (event) => {
-      document.removeEventListener("bct-player-enqueued", done);
-      showSelection();
-      const { added = 0, skipped = 0, error = null } = event.detail ?? {};
-      if (error) {
-        ui.qResult.textContent = `Couldn't add them: ${error}`;
-        return;
-      }
-      const addedText = added ? `Added ${itemsWord(items.slice(0, added))} to the queue` : "Nothing added";
-      const skippedText = skipped ? `; ${skipped.toLocaleString()} ${skipped === 1 ? "was" : "were"} already in it` : "";
-      ui.qResult.textContent = `${addedText}${skippedText}${over}.`;
-    };
-    document.addEventListener("bct-player-enqueued", done);
-    document.dispatchEvent(new CustomEvent("bct-player-enqueue-list", { detail: { list } }));
-  }
-
-  // ---- Bulk download -------------------------------------------------------------------------------
-
-  const downloadedKey = () => `downloaded:${state.fanId}`;
-  // A message to the background page; its failures come back as { error }.
-  const send = (message) => browser.runtime.sendMessage(message).then((answer) => {
-    if (answer?.error) throw new BulkDownload.DownloadError(answer.error);
-    return answer;
-  });
-  let job = null; // the running queue: { stop() }
-
-  function setDownloading(on) {
-    if (job && !on) return; // finish or cancel first
-    if (on && state.arranging) setArranging(false);
-    if (on && state.queueing) setQueueing(false);
-    state.downloading = on;
-    ui.root.classList.toggle("bct-cv-downloading", on);
-    ui.download.setAttribute("aria-pressed", String(on));
-    ui.download.textContent = on ? "Done downloading" : "Bulk download";
-    if (!on) clearSelection();
-    applyView({ keep: true });
-  }
-
-  function selectForDownload(action) {
-    if (action === "none") {
-      clearSelection();
-      return;
-    }
-    for (const e of matched) {
-      if (!e.item.d) continue;
-      if (action === "new" && state.downloaded[e.item.k]) continue;
-      state.selected.add(e.item.k);
-    }
-    applyView({ keep: true });
-  }
-
-  const mb = (bytes) => `${Math.round(bytes / 1048576).toLocaleString()} MB`;
-
-  function addResult(item, kind, text) {
-    const li = el("li", `bct-cv-dl-${kind}`);
-    const link = el("a", null, item.t);
-    link.href = item.u;
-    li.append(kind === "ok" ? "✓ " : kind === "skip" ? "– " : "✗ ", link, ` · ${item.a}${text ? ` · ${text}` : ""}`);
-    ui.dlResults.append(li);
-  }
-
-  // Leaving the page stops the queue; the browser finishes the file it's saving.
-  const warnLeaving = (event) => { event.preventDefault(); event.returnValue = ""; };
-
-  async function runDownloads() {
-    if (job) return;
-    const byKey = new Map(state.cache.items.map((i) => [i.k, i]));
-    const queue = state.order.filter((key) => state.selected.has(key) && byKey.get(key)?.d).map((key) => byKey.get(key));
-    if (!queue.length) return;
-    const format = state.format;
-    const delay = (await Toolkit.load()).discographyTable?.delay ?? 1000;
-    const abort = new AbortController();
-    let downloadId = null;
-    job = {
-      stop() {
-        abort.abort();
-        if (downloadId != null) browser.runtime.sendMessage({ type: "download:cancel", id: downloadId }).catch(() => {});
-      },
-    };
-    const counts = { ok: 0, skip: 0, fail: 0 };
-    ui.dlResults.replaceChildren();
-    ui.dlRun.hidden = false;
-    ui.dlProgress.max = queue.length;
-    ui.dlProgress.value = 0;
-    showSelection();
-    showMessage("");
-    addEventListener("beforeunload", warnLeaving);
-    const line = (i, item, step) => { ui.dlLine.textContent = `${(i + 1).toLocaleString()} of ${queue.length.toLocaleString()} · ${item.t} — ${step}`; };
-    try {
-      for (const [i, item] of queue.entries()) {
-        if (abort.signal.aborted) break;
-        line(i, item, "preparing…");
-        try {
-          const link = await BulkDownload.formatLink(item.d, format, abort.signal);
-          line(i, item, `preparing ${link.size}…`);
-          const fileUrl = await BulkDownload.prepare(link.url, abort.signal);
-          if (abort.signal.aborted) break;
-          ({ id: downloadId } = await send({ type: "download:start", url: fileUrl, filename: BulkDownload.fileName({ type: link.type, artist: item.a, title: item.t }, format) }));
-          let s;
-          for (;;) {
-            await sleep(1000);
-            s = await send({ type: "download:state", id: downloadId });
-            if (s.state !== "in_progress") break;
-            const pct = s.total ? ` ${Math.floor((s.received / s.total) * 100)} %` : "";
-            line(i, item, `downloading${pct} (${mb(s.received)}${s.total ? ` of ${mb(s.total)}` : ""})`);
+      const kinds = el("span", "bct-cv-kinds");
+      const boxes = {};
+      for (const [name, label] of [["albums", "Albums"], ["tracks", "Tracks"]]) {
+        const wrap = el("label");
+        const input = el("input");
+        input.type = "checkbox";
+        input.checked = state.filters[name];
+        input.addEventListener("change", () => {
+          // The view is never empty because of these: the last ticked one stays ticked.
+          if (!input.checked && !boxes[name === "albums" ? "tracks" : "albums"].checked) {
+            input.checked = true;
+            return;
           }
-          downloadId = null;
-          if (s.state !== "complete") throw new BulkDownload.DownloadError(abort.signal.aborted ? "cancelled" : `download ${s.error || s.state}`);
-          state.downloaded[item.k] = { f: format, at: Date.now() };
-          await browser.storage.local.set({ [downloadedKey()]: state.downloaded });
-          counts.ok++;
-          addResult(item, "ok", s.filename);
-        } catch (err) {
-          if (abort.signal.aborted) break;
-          const skip = err instanceof BulkDownload.DownloadError && err.skip;
-          counts[skip ? "skip" : "fail"]++;
-          addResult(item, skip ? "skip" : "fail", err.message);
-        }
-        ui.dlProgress.value = i + 1;
-        applyView({ keep: true });
-        if (i < queue.length - 1) await sleep(delay);
+          state.filters[name] = input.checked;
+          saveFilters();
+          applyView();
+        });
+        boxes[name] = input;
+        wrap.append(input, ` ${label}`);
+        kinds.append(wrap);
       }
-    } finally {
-      const stopped = abort.signal.aborted;
-      job = null;
-      removeEventListener("beforeunload", warnLeaving);
-      ui.dlRun.hidden = true;
-      const parts = [`${counts.ok.toLocaleString()} downloaded`];
-      if (counts.skip) parts.push(`${counts.skip.toLocaleString()} skipped`);
-      if (counts.fail) parts.push(`${counts.fail.toLocaleString()} failed`);
-      showMessage(`${stopped ? "Cancelled" : "Done"}: ${parts.join(", ")}.`);
-      showSelection();
-      applyView({ keep: true });
-    }
-  }
 
-  // ---- Folders ------------------------------------------------------------------------------------
+      const hiddenFilter = el("label", null, "Show ");
+      const hidden = el("select");
+      hidden.name = "hidden";
+      for (const [value, text] of [["all", "Visible & hidden"], ["visible", "Visible only"], ["hidden", "Hidden only"]]) {
+        const o = el("option", null, text);
+        o.value = value;
+        hidden.append(o);
+      }
+      hidden.value = state.filters.hidden;
+      hidden.addEventListener("change", () => { state.filters.hidden = hidden.value; saveFilters(); applyView(); });
+      hiddenFilter.append(hidden);
 
-  const foldersKey = () => `folders:${state.fanId}`;
+      const favWrap = el("label", "bct-cv-favfilter");
+      const fav = el("input");
+      fav.type = "checkbox";
+      fav.name = "favorites";
+      fav.checked = state.filters.favorites;
+      fav.addEventListener("change", () => { state.filters.favorites = fav.checked; saveFilters(); applyView(); });
+      const favCount = el("span", "bct-cv-folder-count");
+      favWrap.append(fav, " Favorites", favCount);
 
-  // Once you scroll, Bandcamp pins its tab bar (#grid-tabs-sticky.fixed) to the top of the
-  // window; the folder bar sticks just below it.
-  function stickyTop() {
-    const tabs = document.getElementById("grid-tabs-sticky");
-    return tabs && getComputedStyle(tabs).position === "fixed" ? tabs.getBoundingClientRect().bottom : 0;
-  }
-  let stuckAt = -1;
-  function placeFolderBar() {
-    const top = Math.max(0, Math.round(stickyTop()));
-    if (top === stuckAt || !ui) return;
-    stuckAt = top;
-    ui.folderBar.style.setProperty("--bct-cv-sticky-top", `${top}px`);
-  }
-  // After Bandcamp's own scroll handler has pinned or unpinned its tabs.
-  let placeFrame = 0;
-  const placeSoon = () => {
-    cancelAnimationFrame(placeFrame);
-    placeFrame = requestAnimationFrame(placeFolderBar);
-  };
-  addEventListener("scroll", placeSoon, { passive: true });
-  addEventListener("resize", placeSoon, { passive: true });
+      // Another fan's collection: name your price releases only (known once their genres are read;
+      // not saved, so it starts off on each visit).
+      const nypWrap = el("label", "bct-cv-nypfilter");
+      const nyp = el("input");
+      nyp.type = "checkbox";
+      nyp.name = "nyp";
+      nyp.checked = state.filters.nyp;
+      nyp.addEventListener("change", () => { state.filters.nyp = nyp.checked; applyView(); });
+      nypWrap.title = "Releases whose price is name your price (or free), read with the genres: releases not read yet are left out";
+      nypWrap.append(nyp, " Name your price");
 
-  async function saveFolders(folders, note) {
-    state.folders = folders;
-    if (state.filters.folder !== "all" && state.filters.folder !== "none" && !folders.list.some((f) => f.id === state.filters.folder)) {
-      state.filters.folder = "all";
-      saveFilters();
-    }
-    applyView({ keep: true });
-    await browser.storage.local.set({ [foldersKey()]: folders });
-    if (note != null) showMessage(note);
-  }
+      const arrange = el("button", "bct-cv-button bct-cv-arrange", "Arrange items");
+      arrange.type = "button";
+      arrange.setAttribute("aria-pressed", "false");
+      arrange.addEventListener("click", () => setArranging(!state.arranging));
 
-  function folderCounts() {
-    // Your hidden items included (folders are on your own collection only).
-    const counts = { all: 0, none: 0 };
-    for (const item of state.cache?.items ?? []) {
-      counts.all++;
-      const id = state.folders.of[item.k];
-      if (id) counts[id] = (counts[id] ?? 0) + 1; else counts.none++;
-    }
-    return counts;
-  }
+      const count = el("span", "bct-cv-count");
+      count.setAttribute("aria-live", "polite");
+      const download = el("button", "bct-cv-button bct-cv-download", "Bulk download");
+      download.type = "button";
+      download.setAttribute("aria-pressed", "false");
+      download.addEventListener("click", () => setDownloading(!state.downloading));
 
-  function showFolders() {
-    const bar = ui.folderBar;
-    bar.hidden = !useFolders();
-    ui.root.classList.toggle("bct-cv-nofolders", bar.hidden);
-    if (bar.hidden) return;
-    const counts = folderCounts();
-    const current = state.filters.folder;
-    const tab = (id, name) => {
-      const button = el("button", "bct-cv-folder");
-      button.type = "button";
-      button.dataset.folder = id;
-      button.setAttribute("aria-pressed", String(current === id));
-      button.append(el("span", "bct-cv-folder-name", name), el("span", "bct-cv-folder-count", (counts[id] ?? 0).toLocaleString()));
-      return button;
-    };
-    const parts = [tab("all", "All")];
-    for (const f of state.folders.list) parts.push(tab(f.id, f.name));
-    parts.push(tab("none", "Not in a folder"));
-    const add = el("button", "bct-cv-folder-action", "+ New folder");
-    add.type = "button";
-    add.dataset.folderAction = "new";
-    parts.push(add);
-    if (state.folders.list.some((f) => f.id === current)) {
-      for (const [action, text] of [["rename", "Rename"], ["delete", "Delete folder"]]) {
-        const button = el("button", "bct-cv-folder-action", text);
+      // Genres: a menu of the tags read so far (by Refresh now), with counts.
+      const genreLabel = el("label", null, "Genre ");
+      const genre = el("select");
+      genre.name = "genre";
+      genre.addEventListener("change", () => { state.filters.genre = genre.value; saveFilters(); applyView(); });
+      genreLabel.append(genre);
+      const genreOrder = el("button", "bct-cv-button bct-cv-genreorder");
+      genreOrder.type = "button";
+      genreOrder.addEventListener("click", () => {
+        state.genreOrder = state.genreOrder === "count" ? "name" : "count";
+        saveGenreOrder();
+        showGenreOrder();
+        showGenres();
+      });
+      // Albums / Tracks right after the search (then Name your price only, on another fan's collection); Genre right after Sort, then Favorites (your own collection only).
+      // Albums / Tracks right after the search; Genre right after Sort, then Favorites (your own collection only).
+      // The wishlist: Favorites right after Name your price.
+      if (WISH) controls.append(search, kinds, nypWrap, favWrap, sortLabel, genreLabel, genreOrder, hiddenFilter);
+      else controls.append(search, kinds, ...(state.own ? [] : [nypWrap]), sortLabel, genreLabel, genreOrder, ...(state.own ? [favWrap] : []), hiddenFilter);
+      // Queue mode: pick several items and play them, or add them to the player's queue. Shown only
+      // while the player is on (CSS: html[data-bct-player-on]).
+      const queueing = el("button", "bct-cv-button bct-cv-queue", "Queue albums");
+      queueing.type = "button";
+      queueing.setAttribute("aria-pressed", "false");
+      queueing.addEventListener("click", () => setQueueing(!state.queueing));
+      // The three modes side by side, wrapping to the next line together.
+      if (state.own) {
+        const modes = el("span", "bct-cv-modes");
+        // The wishlist: arranging only (no downloads; nothing to queue whole).
+        modes.append(...(WISH ? [arrange] : [arrange, queueing, download]));
+        controls.append(modes);
+      }
+      controls.append(count);
+
+      // Shown in Download mode: format, quick selections, start, progress and results.
+      const dlBar = el("div", "bct-cv-dlbar");
+      const formatLabel = el("label", null, "Format ");
+      const format = el("select");
+      format.name = "format";
+      for (const [value, text] of BulkDownload.FORMATS) {
+        const o = el("option", null, text);
+        o.value = value;
+        format.append(o);
+      }
+      format.value = state.format;
+      format.addEventListener("change", () => { state.format = format.value; saveFilters(); });
+      formatLabel.append(format);
+      const dlPicks = el("span", "bct-cv-selmoves");
+      for (const [action, text] of [["shown", "Select all"], ["new", "Select not downloaded yet"], ["none", "Select none"]]) {
+        const button = el("button", "bct-cv-button", text);
         button.type = "button";
-        button.dataset.folderAction = action;
-        parts.push(button);
+        button.dataset.pick = action;
+        button.title = action === "shown" ? "Everything shown: the current folder, search and filters" : "";
+        button.addEventListener("click", () => selectForDownload(action));
+        dlPicks.append(button);
       }
-    }
-    bar.replaceChildren(...parts);
-  }
+      const dlStart = el("button", "bct-cv-button bct-cv-primary", "Download selected (0)");
+      dlStart.type = "button";
+      dlStart.addEventListener("click", runDownloads);
+      const dlRun = el("div", "bct-cv-dlrun");
+      dlRun.hidden = true;
+      const dlProgress = el("progress");
+      const dlLine = el("span", "bct-cv-dlline");
+      dlLine.setAttribute("aria-live", "polite");
+      const dlCancel = el("button", "bct-cv-button", "Cancel");
+      dlCancel.type = "button";
+      dlCancel.addEventListener("click", () => job?.stop());
+      dlRun.append(dlProgress, dlLine, dlCancel);
+      const dlResults = el("ul", "bct-cv-dlresults");
+      dlBar.append(formatLabel, dlPicks, dlStart, el("span", "bct-cv-muted", "Selected items will be downloaded one at a time into a folder named 'Bandcamp' in your browser's download folder."), dlRun, dlResults);
 
-  function askFolderName(question, initial) {
-    const name = prompt(question, initial ?? "");
-    return name == null ? null : name;
-  }
-
-  async function newFolder(keys) {
-    const name = askFolderName("Name of the new folder:");
-    if (name == null) return null;
-    try {
-      const { folders, id } = CollectionOrder.addFolder(state.folders, name);
-      const moved = keys?.length ? CollectionOrder.assign(folders, keys, id) : folders;
-      const label = folders.list.find((f) => f.id === id).name;
-      await saveFolders(moved, keys?.length ? `Made the folder "${label}" and moved ${what(keys)} into it.` : `Made the folder "${label}".`);
-      return id;
-    } catch (err) {
-      showMessage(`Couldn't make the folder: ${err.message}.`);
-      return null;
-    }
-  }
-
-  async function onFolderBarClick(event) {
-    const tab = event.target.closest(".bct-cv-folder");
-    if (tab) {
-      if (Date.now() - dragEndedAt < 300) return; // a drop onto the folder, not a click
-      state.filters.folder = tab.dataset.folder;
-      saveFilters();
-      applyView();
-      return;
-    }
-    const action = event.target.closest(".bct-cv-folder-action")?.dataset.folderAction;
-    const current = state.folders.list.find((f) => f.id === state.filters.folder);
-    if (action === "new") {
-      await newFolder(null); // stays on the folder shown; the new one appears in the bar
-    } else if (action === "rename" && current) {
-      const name = askFolderName(`New name for "${current.name}":`, current.name);
-      if (name == null) return;
-      try {
-        await saveFolders(CollectionOrder.renameFolder(state.folders, current.id, name), "");
-      } catch (err) {
-        showMessage(`Couldn't rename the folder: ${err.message}.`);
+      // Shown in Queue mode: quick selections, Shuffle, Play selected, Add selected to queue, result.
+      const qBar = el("div", "bct-cv-qbar");
+      const qPicks = el("span", "bct-cv-selmoves");
+      for (const [action, text] of [["shown", "Select all shown"], ["none", "Select none"]]) {
+        const button = el("button", "bct-cv-button", text);
+        button.type = "button";
+        button.dataset.pick = action;
+        button.title = action === "shown" ? "Everything shown: the current folder, search and filters" : "";
+        button.addEventListener("click", () => selectForQueue(action));
+        qPicks.append(button);
       }
-    } else if (action === "delete" && current) {
-      const n = folderCounts()[current.id] ?? 0;
-      if (!confirm(`Delete the folder "${current.name}"? Its ${n.toLocaleString()} items stay in your collection, in no folder.`)) return;
-      await saveFolders(CollectionOrder.deleteFolder(state.folders, current.id), `Deleted the folder "${current.name}".`);
+      const qShuffleWrap = el("label", "bct-cv-qshuffle");
+      const qShuffle = el("input");
+      qShuffle.type = "checkbox";
+      qShuffle.name = "shuffle";
+      qShuffleWrap.title = "Put the selected items in random order instead of the order shown";
+      qShuffleWrap.append(qShuffle, " Shuffle");
+      const qPlay = el("button", "bct-cv-button", "Play selected (0)");
+      qPlay.type = "button";
+      qPlay.title = "Clear the player's queue and play the selected items, one after another";
+      qPlay.addEventListener("click", () => queueSelected(true));
+      const qAdd = el("button", "bct-cv-button", "Add selected to queue (0)");
+      qAdd.type = "button";
+      qAdd.title = "Add the selected items to the end of the player's queue (ones already in it are skipped)";
+      qAdd.addEventListener("click", () => queueSelected(false));
+      const qResult = el("span", "bct-cv-qresult");
+      qResult.setAttribute("aria-live", "polite");
+      qBar.append(qPicks, qShuffleWrap, qPlay, qAdd, qResult);
+
+      // Shown while arranging: what's selected, moves for the selection, file export and import.
+      const arrangeBar = el("div", "bct-cv-arrangebar");
+      const help = el("span", "bct-cv-muted", "Drag items (the mouse wheel and Page Up/Down scroll meanwhile; Esc cancels), or use ⤒ # ⤓ on an item. Tick several to move them together.");
+      const selection = el("span", "bct-cv-selection");
+      const selectionMoves = el("span", "bct-cv-selmoves");
+      for (const [action, text] of [["top", "Move to top"], ["position", "Move to position…"], ["bottom", "Move to bottom"], ["folder", "Move to folder…"], ["favorite", "★ Favorite"], ["unfavorite", "☆ Unfavorite"], ["clear", "Clear selection"]]) {
+        const button = el("button", "bct-cv-button", text);
+        button.type = "button";
+        button.dataset.action = action;
+        button.addEventListener("click", () => {
+          if (action === "clear") clearSelection();
+          else if (action === "folder") openFolderMenu(button, [...state.selected]);
+          else if (action === "favorite" || action === "unfavorite") setFavorites([...state.selected], action === "favorite");
+          else moveCommand(action, [...state.selected]);
+        });
+        selectionMoves.append(button);
+      }
+      const files = el("span", "bct-cv-files");
+      const exportButton = el("button", "bct-cv-button", "Export order");
+      exportButton.type = "button";
+      exportButton.addEventListener("click", exportOrder);
+      const importButton = el("button", "bct-cv-button", "Import order…");
+      importButton.type = "button";
+      const importInput = el("input");
+      importInput.type = "file";
+      importInput.accept = ".json,application/json";
+      importInput.hidden = true;
+      importButton.addEventListener("click", () => importInput.click());
+      importInput.addEventListener("change", () => {
+        const file = importInput.files?.[0];
+        importInput.value = "";
+        if (file) importOrder(file);
+      });
+      const reset = el("button", "bct-cv-button", WISH ? "Reset to date added" : "Reset to date bought");
+      reset.type = "button";
+      reset.addEventListener("click", resetOrder);
+      files.append(exportButton, importButton, importInput, reset);
+      arrangeBar.append(help, selection, selectionMoves, files);
+
+      const message = el("p", "bct-cv-message");
+      message.hidden = true;
+      const empty = el("p", "bct-cv-muted bct-cv-empty", "Nothing matches.");
+      empty.hidden = true;
+      const grid = el("ol", "bct-cv-grid");
+
+      // Reaching this marker below the grid draws the next items.
+      const more = el("div", "bct-cv-more");
+      new IntersectionObserver((seen) => { if (seen.some((x) => x.isIntersecting)) drawMore(); }, { rootMargin: "1500px 0px" }).observe(more);
+
+      grid.addEventListener("click", onGridClick);
+      grid.addEventListener("change", onGridChange);
+      grid.addEventListener("pointerdown", onPointerDown);
+      // No native drag of links and covers while arranging: the toolkit's own drag replaces it.
+      grid.addEventListener("dragstart", (event) => { if (state.arranging) event.preventDefault(); });
+
+      // Folders: All, each folder, Not in a folder, + New folder; Rename and Delete for the one shown.
+      const folderBar = el("nav", "bct-cv-folders");
+      folderBar.setAttribute("aria-label", "Folders");
+      folderBar.addEventListener("click", onFolderBarClick);
+
+      box.append(bar, controls, folderBar, arrangeBar, dlBar, qBar, message, empty, grid, more);
+      // A view left by an earlier version of the extension (after an update or a reload during
+      // development, Firefox runs the new version in tabs already open): replace it.
+      for (const old of container.querySelectorAll(":scope > .bct-cv")) old.remove();
+      if (!WISH) for (const old of document.querySelectorAll(".bct-cv-foldermenu, .bct-cv-ghost")) old.remove();
+      container.prepend(box);
+      box.classList.toggle("bct-cv-readonly", !state.own);
+      box.classList.toggle("bct-cv-wish", WISH);
+      ui = {
+        root: box, status, progress, refresh, count, message, empty, grid, hiddenFilter, arrange, sort, selection, selectionMoves, folderBar, favCount, genre, genreOrder,
+        download, dlStart, dlRun, dlProgress, dlLine, dlResults, format, dlNone: dlPicks.querySelector('[data-pick="none"]'),
+        queueing, qPlay, qAdd, qShuffle, qResult, qNone: qPicks.querySelector('[data-pick="none"]'),
+      };
+      showGenreOrder();
     }
-  }
 
-  const what = (keys) => (keys.length === 1 ? "1 item" : `${keys.length.toLocaleString()} items`);
-
-  async function moveToFolder(keys, id) {
-    if (!keys.length) return;
-    const name = id ? state.folders.list.find((f) => f.id === id)?.name : null;
-    await saveFolders(CollectionOrder.assign(state.folders, keys, id), id ? `Moved ${what(keys)} to "${name}".` : `Took ${what(keys)} out of their folder.`);
-  }
-
-  // A small menu of folders under `anchor`: choose one, Not in a folder, or a new folder.
-  let folderMenu = null;
-  function closeFolderMenu() {
-    folderMenu?.remove();
-    folderMenu = null;
-    document.removeEventListener("pointerdown", outsideFolderMenu, true);
-    document.removeEventListener("keydown", folderMenuKey, true);
-  }
-  const outsideFolderMenu = (event) => { if (!folderMenu?.contains(event.target)) closeFolderMenu(); };
-  const folderMenuKey = (event) => { if (event.key === "Escape") closeFolderMenu(); };
-
-  function openFolderMenu(anchor, keys) {
-    closeFolderMenu();
-    if (!keys.length) return;
-    if (!useFolders()) return;
-    const menu = el("div", "bct-cv-foldermenu");
-    menu.setAttribute("role", "menu");
-    menu.append(el("div", "bct-cv-foldermenu-title", `Move ${what(keys)} to:`));
-    const option = (text, onPick) => {
-      const button = el("button", null, text);
-      button.type = "button";
-      button.setAttribute("role", "menuitem");
-      button.addEventListener("click", () => { closeFolderMenu(); onPick(); });
-      menu.append(button);
-      return button;
-    };
-    for (const f of state.folders.list) option(f.name, () => moveToFolder(keys, f.id));
-    option("Not in a folder", () => moveToFolder(keys, null));
-    option("+ New folder…", () => newFolder(keys));
-    document.body.append(menu);
-    const box = anchor.getBoundingClientRect();
-    menu.style.left = `${Math.max(4, Math.min(box.left, innerWidth - menu.offsetWidth - 4))}px`;
-    menu.style.top = `${box.bottom + 4 + menu.offsetHeight > innerHeight ? Math.max(4, box.top - menu.offsetHeight - 4) : box.bottom + 4}px`;
-    menu.querySelector("button")?.focus();
-    folderMenu = menu;
-    setTimeout(() => {
-      document.addEventListener("pointerdown", outsideFolderMenu, true);
-      document.addEventListener("keydown", folderMenuKey, true);
-    });
-  }
-
-  // ---- Export and import ----
-
-  function exportOrder() {
-    const favorites = state.order.filter(isFavorite);
-    const text = CollectionOrder.exportFile({ fanId: state.fanId, keys: state.order, folders: state.folders, favorites });
-    const link = el("a");
-    link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-    link.download = `bandcamp-collection-order-${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-    showMessage(`Exported the order of ${state.order.length.toLocaleString()} items${state.folders.list.length ? ` and ${state.folders.list.length.toLocaleString()} folders` : ""}.`);
-  }
-
-  async function importOrder(file) {
-    let parsed;
-    try {
-      parsed = CollectionOrder.parseFile(await file.text());
-    } catch (err) {
-      showMessage(`Couldn't import: ${err.message}.`);
-      return;
+    function showMessage(text) {
+      ui.message.textContent = text;
+      ui.message.hidden = !text;
     }
-    if (parsed.fanId && parsed.fanId !== state.fanId && !confirm("This order was exported from a different Bandcamp account. Import it anyway?")) return;
-    const known = new Set(state.cache.items.map((i) => i.k));
-    const matching = parsed.keys.filter((key) => known.has(key)).length;
-    const keys = CollectionOrder.merge(parsed.keys, state.cache.items.map((i) => i.k));
-    const notes = [`Imported the order: ${matching.toLocaleString()} items placed`];
-    if (parsed.keys.length > matching) notes.push(`${(parsed.keys.length - matching).toLocaleString()} not in your collection skipped`);
-    if (keys.length > matching) notes.push(`${(keys.length - matching).toLocaleString()} not in the file put on top`);
-    if (parsed.favorites) {
-      // For items you own, favorites become those in the file; stars on other releases stay.
-      const owned = state.cache.items.map((i) => i.k);
-      const wanted = new Set(parsed.favorites);
-      await Marks.setMany(owned.filter((key) => !wanted.has(key)), "f", false);
-      state.marks = await Marks.setMany(owned.filter((key) => wanted.has(key)), "f", true);
-      notes.push(`${owned.filter((key) => wanted.has(key)).length.toLocaleString()} favorites`);
+
+    // ---- Arranging --------------------------------------------------------------------------------
+
+    const orderKey = () => `${WISH ? "wishorder" : "order"}:${state.fanId}`;
+
+    function setArranging(on) {
+      if (on && state.downloading) setDownloading(false);
+      if (on && state.queueing) setQueueing(false);
+      state.arranging = on;
+      ui.root.classList.toggle("bct-cv-arranging", on);
+      ui.arrange.setAttribute("aria-pressed", String(on));
+      ui.arrange.textContent = on ? "Done arranging" : "Arrange items";
+      if (on && state.filters.sort !== "custom") {
+        state.filters.sort = ui.sort.value = "custom";
+        saveFilters();
+        applyView();
+      }
+      if (!on) clearSelection();
     }
-    if (parsed.folders) {
-      const folders = CollectionOrder.cleanFolders(parsed.folders, state.cache.items.map((i) => i.k));
-      notes.push(`${folders.list.length.toLocaleString()} folders with ${Object.keys(folders.of).length.toLocaleString()} items`);
-      await saveFolders(folders);
+
+    function showSelection() {
+      if (!ui) return;
+      const n = state.selected.size;
+      ui.dlStart.textContent = `Download selected (${n.toLocaleString()})`;
+      ui.dlStart.disabled = !n || Boolean(job);
+      ui.dlNone.hidden = !n;
+      ui.qPlay.textContent = `Play selected (${n.toLocaleString()})`;
+      ui.qAdd.textContent = `Add selected to queue (${n.toLocaleString()})`;
+      ui.qPlay.disabled = ui.qAdd.disabled = !n;
+      ui.qNone.hidden = !n;
+      ui.selection.textContent = n ? `${n.toLocaleString()} selected` : "";
+      ui.selectionMoves.hidden = !n;
     }
-    await saveOrder(keys, `${notes.join(", ")}.`);
-  }
 
-  async function resetOrder() {
-    if (!confirm("Forget your custom order and go back to date bought, newest first?")) return;
-    state.savedOrder = null;
-    await browser.storage.local.remove(orderKey());
-    state.order = CollectionOrder.merge(null, state.cache.items.map((i) => i.k));
-    applyView();
-    showMessage("Custom order reset to date bought.");
-  }
-
-  // ---- Cache ------------------------------------------------------------------------------------
-
-  // Another fan's collection is kept apart from yours (cleared with fan profiles in the hub).
-  const cacheKey = () => `${state.own ? "collection" : "othercollection"}:${state.fanId}`;
-
-  // Fetches everything again when the page's counts differ from those at the last fetch (a
-  // purchase, an item hidden or removed), or when asked to. The old cache shows meanwhile.
-  async function refreshCache(force) {
-    if (state.fetching || scanning) return;
-    const same = state.cache?.v === cacheVersion() && JSON.stringify(state.cache.pageCounts) === JSON.stringify(state.pageCounts);
-    if (!force && same) return;
-    state.fetching = true;
-    ui.refresh.disabled = true;
-    ui.progress.hidden = false;
-    const expected = (state.pageCounts.visible ?? 0) + (state.own ? state.pageCounts.hidden ?? 0 : 0);
-    const whose = state.own ? "your collection" : "this collection";
-    ui.progress.max = expected || 1;
-    let loaded = 0;
-    const onBatch = (n) => {
-      loaded += n;
-      ui.progress.value = Math.min(loaded, ui.progress.max);
-      showStatus(`Caching ${whose}… ${loaded.toLocaleString()} of about ${expected.toLocaleString()}`);
-    };
-    try {
-      const visible = await fetchAll("collection_items", state.fanId, onBatch);
-      const hidden = state.own ? await fetchAll("hidden_items", state.fanId, onBatch).catch(() => []) : [];
-      const seen = new Set();
-      const items = [...visible, ...hidden.map((i) => ({ ...i, h: true }))]
-        .filter((i) => !seen.has(i.k) && seen.add(i.k))
-        .sort((a, b) => (b.b ?? 0) - (a.b ?? 0));
-      state.cache = { v: cacheVersion(), fanId: state.fanId, fetched: Date.now(), pageCounts: state.pageCounts, items };
-      await browser.storage.local.set({ [cacheKey()]: state.cache });
-      showMessage("");
-      render();
-    } catch (err) {
-      showMessage(`Couldn't cache ${whose}: ${err.message}. ${state.cache ? "Showing the last cached copy." : "Bandcamp's grid is shown instead."}`);
-    } finally {
-      state.fetching = false;
-      ui.refresh.disabled = false;
-      ui.progress.hidden = true;
-      showStatus();
-      showGenres();
+    function clearSelection() {
+      state.selected.clear();
+      for (const box of ui.grid.querySelectorAll(".bct-cv-pick:checked")) box.checked = false;
+      showSelection();
     }
-  }
 
-  // ---- Start ------------------------------------------------------------------------------------
-
-  let started = false;
-  async function start() {
-    const container = document.getElementById("collection-grid");
-    const blob = pageData();
-    // Your own collection (logged in), or another fan's, read-only.
-    if (!container || !blob.fan_data?.fan_id) return;
-    started = true;
-    state.own = Boolean(blob.fan_data.is_own_page);
-    state.fanId = blob.fan_data.fan_id;
-    state.me = state.own ? null : blob.identities?.fan?.id ?? null;
-    state.pageCounts = { visible: blob.collection_data?.item_count ?? null, hidden: blob.hidden_data?.item_count ?? null };
-    const stored = await browser.storage.local.get([cacheKey(), STATE_KEY, orderKey(), foldersKey(), downloadedKey(), PLAYS_KEY, GENRES_KEY, RELEASED_KEY, FACTS_KEY]);
-    state.plays = stored[PLAYS_KEY] ?? {};
-    state.genres = stored[GENRES_KEY] ?? {};
-    state.released = stored[RELEASED_KEY] ?? {};
-    state.facts = stored[FACTS_KEY] ?? {};
-    // Lengths and prices read in another tab.
-    browser.storage.onChanged.addListener((changes, area) => {
-      if (area !== "local" || !changes[FACTS_KEY]) return;
-      state.facts = { ...(changes[FACTS_KEY].newValue ?? {}), ...(scanning ? state.facts : {}) };
-      if (!state.own && !scanning) applyView();
-    });
-    // Release dates read in another tab: kept for the next sort.
-    browser.storage.onChanged.addListener((changes, area) => {
-      if (area !== "local" || !changes[RELEASED_KEY]) return;
-      state.released = { ...(changes[RELEASED_KEY].newValue ?? {}), ...(scanning ? state.released : {}) };
-      sorted.sort = null;
-    });
-    // Genres read in another tab (or cleared in the hub).
-    browser.storage.onChanged.addListener((changes, area) => {
-      if (area !== "local" || !changes[GENRES_KEY]) return;
-      state.genres = { ...(changes[GENRES_KEY].newValue ?? {}), ...(scanning ? state.genres : {}) };
-      showGenresSoon();
-      if (state.filters.genre) applyView({ keep: true });
-    });
-    state.downloaded = stored[downloadedKey()] ?? {};
-    if (stored[STATE_KEY]?.format) state.format = stored[STATE_KEY].format;
-    if (stored[STATE_KEY]?.genreOrder) state.genreOrder = stored[STATE_KEY].genreOrder;
-    state.cache = stored[cacheKey()] ?? null;
-    state.savedOrder = stored[orderKey()]?.keys ?? null;
-    state.folders = CollectionOrder.cleanFolders(stored[foldersKey()]);
-    state.marks = await Marks.load();
-    Marks.watch((marks) => {
-      state.marks = marks;
-      applyView({ keep: true });
-    });
-    browser.storage.onChanged.addListener((changes, area) => {
-      const change = changes[foldersKey()];
-      if (area !== "local" || !change) return;
-      const next = CollectionOrder.cleanFolders(change.newValue);
-      if (JSON.stringify(next) === JSON.stringify(state.folders)) return;
-      state.folders = next;
-      applyView({ keep: true });
-    });
-    // A play counted in the player: kept for the next sort; the list on screen stays put, so
-    // it doesn't jump while you look at it (marks update on the next redraw).
-    browser.storage.onChanged.addListener((changes, area) => {
-      if (area !== "local" || !changes[PLAYS_KEY]) return;
-      state.plays = changes[PLAYS_KEY].newValue ?? {};
-      sorted.sort = null;
-    });
-    // The order changed in another tab (or by an import there): follow it.
-    browser.storage.onChanged.addListener((changes, area) => {
-      const change = changes[orderKey()];
-      if (area !== "local" || !change || !state.cache) return;
-      const keys = change.newValue?.keys ?? null;
-      if (JSON.stringify(keys) === JSON.stringify(state.savedOrder)) return;
+    async function saveOrder(keys, note) {
+      state.order = keys;
       state.savedOrder = keys;
-      state.order = CollectionOrder.merge(keys, state.cache.items.map((i) => i.k));
       applyView({ keep: true });
-    });
-    if (state.own) Object.assign(state.filters, stored[STATE_KEY] ?? {});
-    else state.filters.sort = "bought";
-    buildUi(container);
-    render();
-    loadWishlist().catch((err) => console.warn("Collection view: couldn't read your wishlist:", err));
-    fillReleaseDates().catch((err) => console.warn("Collection view: couldn't fill in release dates:", err));
-    refreshLabel();
-    if (state.cache) showStatus();
-    else showStatus(state.own ? "Not cached yet." : "Scan this collection to support searching and sorting");
-    // Another fan's collection is only cached when asked the first time (Cache collection);
-    // once cached, it's kept up to date like yours.
-    if (state.own || state.cache) refreshCache(false);
-  }
-
-  function render() {
-    if (!ui) return;
-    // data-bct-cview: the toolkit's bar shows; -ready: a cache exists, so it replaces Bandcamp's grid.
-    root.toggleAttribute("data-bct-cview", Boolean(state.settings.enabled));
-    root.toggleAttribute("data-bct-cview-ready", Boolean(state.settings.enabled && state.cache));
-    layoutAttributes();
-    if (state.cache) drawAll();
-    showGenres();
-  }
-
-  // The playlists tab is a component with its own (shadow) DOM, which the page's stylesheets
-  // don't reach; inside, Bandcamp caps its grid at 1,656 px (a centred .page-wrapper, checked
-  // 2026-12-08). With the toolkit view on, a rule put inside lifts the cap, so the playlists
-  // fill the widened tab like the other tabs (the boxes around it: collection-view.css). The
-  // tab is drawn when it's opened, so it's looked for as the page changes (once a frame).
-  // Also: each card's title and track count / duration as wide as its picture. Bandcamp puts its
-  // "…" menu beside them (a flex row), which narrows them; the menu is moved to the top right
-  // corner of that text instead, on the date's line (which keeps clear of it).
-  const PLAYLISTS_FULL = ".page-wrapper { max-width: none !important; }"; // with full width only
-  const PLAYLISTS_WIDE = `.card-item .header { position: relative !important; }
-    .card-item .header > a { flex: 1 1 100% !important; width: 100% !important; }
-    .card-item .header > .header-action { position: absolute !important; top: 0; right: 0; z-index: 1; margin: 0 !important; }
-    .card-item .header:has(> .header-action) .date { padding-right: 36px; }
-    .card-grid-section .load-more-button { display: none !important; }`;
-  function widenPlaylists() {
-    const on = root.hasAttribute("data-bct-cview");
-    for (const host of document.querySelectorAll("collection-playlists-tab")) {
-      const shadow = host.shadowRoot;
-      if (!shadow) continue;
-      let style = shadow.querySelector("style[data-bct-cview]");
-      if (on && !style) {
-        style = document.createElement("style");
-        style.dataset.bctCview = "";
-        shadow.append(style);
-      } else if (!on && style) style.remove();
-      if (on) {
-        const text = (root.hasAttribute("data-bct-cview-wide") ? PLAYLISTS_FULL : "") + PLAYLISTS_WIDE;
-        if (style.textContent !== text) style.textContent = text;
-      }
-      loadAllPlaylists(host, shadow);
+      await browser.storage.local.set({ [orderKey()]: { keys, updated: Date.now() } });
+      if (note) showMessage(note);
     }
-  }
 
-  // Every playlist at once, without Bandcamp's "View more results" button (hidden, above): while
-  // the tab is in view, the button is clicked for Bandcamp, a page of 20 at a time, until it's
-  // gone. Not before the tab is opened, so a profile visit doesn't fetch them all.
-  const loadingAll = new WeakSet();
-  function loadAllPlaylists(host, shadow) {
-    if (loadingAll.has(host)) return;
-    loadingAll.add(host);
-    let visible = false;
-    let last = 0;
-    let timer = null;
-    const step = () => {
-      if (!visible || !root.hasAttribute("data-bct-cview")) return;
-      const more = shadow.querySelector(".load-more-button");
-      const button = more?.matches("button, a") ? more : more?.querySelector("button, a");
-      if (!button || button.disabled || button.getAttribute("aria-disabled") === "true") return;
-      const wait = 600 - (Date.now() - last); // one page at a time
-      if (wait > 0) {
-        clearTimeout(timer);
-        timer = setTimeout(step, wait);
+    // The keys to move when acting on `key`: the whole selection if it's part of it.
+    const movingWith = (key) => (state.selected.has(key) ? [...state.selected] : [key]);
+
+    function moveCommand(action, keys) {
+      if (!keys.length) return;
+      const O = CollectionOrder;
+      const what = keys.length === 1 ? "1 item" : `${keys.length.toLocaleString()} items`;
+      if (action === "top") return saveOrder(O.moveTo(state.order, keys, 0), `Moved ${what} to the top.`);
+      if (action === "bottom") return saveOrder(O.moveTo(state.order, keys, Infinity), `Moved ${what} to the bottom.`);
+      if (action === "position") {
+        const answer = prompt(`Move ${what} to which position in your whole order? (1 to ${state.order.length.toLocaleString()})`);
+        const n = Number.parseInt(answer ?? "", 10);
+        if (!Number.isFinite(n) || n < 1) return;
+        return saveOrder(O.moveTo(state.order, keys, n - 1), `Moved ${what} to position ${n.toLocaleString()}.`);
+      }
+    }
+
+    async function setFavorites(keys, on) {
+      if (!keys.length) return;
+      state.marks = await Marks.setMany(keys, "f", on);
+      applyView({ keep: true });
+      if (keys.length > 1) showMessage(`${on ? "Marked" : "Unmarked"} ${keys.length.toLocaleString()} items as favorites.`);
+    }
+
+    // ---- Wishlist hearts (another fan's collection) -----------------------------------------------
+
+    // Adds to your wishlist, or removes when it's there already (shared/wishlist.js, as the
+    // discography table and the new releases tab do); the heart changes at once and back if
+    // Bandcamp refuses.
+    async function toggleWishlist(heart) {
+      const key = heart.closest("li").dataset.key;
+      const item = state.cache?.items.find((i) => i.k === key);
+      if (!item || !state.wishlist || heart.disabled) return;
+      const on = !state.wishlist.has(key);
+      const show = (value) => {
+        if (value) state.wishlist.add(key); else state.wishlist.delete(key);
+        paintHeart(heart, item);
+      };
+      show(on);
+      heart.disabled = true;
+      try {
+        await Wishlist.set({ fanId: state.me, key, bandId: item.bid, url: item.u, on });
+        browser.runtime.sendMessage({ type: "library:wishlisted", key, on }).catch(() => {});
+      } catch (err) {
+        show(!on);
+        showMessage(`Couldn't ${on ? "add" : "remove"} “${item.t}” ${on ? "to" : "from"} your wishlist: ${err.message}`);
+      } finally {
+        heart.disabled = false;
+      }
+    }
+
+    // Your wishlist (and what you own) from the stored library when it's yours; otherwise your
+    // wishlist is read from Bandcamp, 500 items a request, 1 s apart.
+    async function loadWishlist() {
+      if (!state.me) return;
+      const { library } = await browser.storage.local.get("library");
+      if (library?.fanId === state.me) {
+        state.mine = new Set(library.owned ?? []);
+        state.wishlist = new Set(library.wishlist ?? []);
+      } else {
+        const keys = [];
+        let token = null;
+        for (let batch = 0; batch < 40; batch++) {
+          const page = await browser.runtime.sendMessage({ type: "library:page", kind: "wishlist_items", fanId: state.me, token });
+          if (page?.error) throw new Error(page.error);
+          keys.push(...(page.keys ?? []));
+          if (!page.more) break;
+          token = page.token;
+          await new Promise((r) => setTimeout(r, 1000));
+        }
+        state.wishlist = new Set(keys);
+      }
+      const items = new Map((state.cache?.items ?? []).map((i) => [i.k, i]));
+      for (const heart of ui?.root.querySelectorAll(".bct-cv-heart") ?? []) {
+        const item = items.get(heart.closest("li")?.dataset.key);
+        if (item) paintHeart(heart, item);
+      }
+    }
+
+    function onGridClick(event) {
+      const heart = event.target.closest(".bct-cv-heart");
+      if (heart) {
+        event.preventDefault();
+        event.stopPropagation();
+        toggleWishlist(heart);
         return;
       }
-      last = Date.now();
-      button.click();
-    };
-    new IntersectionObserver((entries) => {
-      visible = entries.some((e) => e.isIntersecting);
-      step();
-    }).observe(host);
-    new MutationObserver(step).observe(shadow, { childList: true, subtree: true });
-  }
-  let widenQueued = false;
-  new MutationObserver(() => {
-    if (widenQueued) return;
-    widenQueued = true;
-    requestAnimationFrame(() => { widenQueued = false; widenPlaylists(); });
-  }).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-bct-cview", "data-bct-cview-wide"] });
-
-  Toolkit.load().then((all) => { state.layout = all.collectionLayout; });
-  // The collection layout's settings (grid or list, cover size, full width): the size is a CSS
-  // variable, so moving the hub's slider only sets it; the items are drawn again only when their
-  // pictures change size (largeArt), not on each step.
-  Toolkit.watch((all) => {
-    const before = JSON.stringify(state.layout);
-    state.layout = all.collectionLayout;
-    if (!ui || JSON.stringify(state.layout) === before) return;
-    layoutAttributes();
-    if (state.cache && largeArt(state.layout) !== drawnLarge) drawAll();
-  });
-  Toolkit.follow("collectionView", (settings) => {
-    state.settings = settings;
-    if (!settings.enabled) {
-      root.removeAttribute("data-bct-cview");
-      root.removeAttribute("data-bct-cview-wide");
-      root.removeAttribute("data-bct-cview-ready");
-      return;
+      const star = event.target.closest(".bct-cv-star");
+      if (star) {
+        event.preventDefault();
+        event.stopPropagation();
+        const key = star.closest("li").dataset.key;
+        setFavorites([key], !isFavorite(key));
+        return;
+      }
+      const button = event.target.closest(".bct-cv-move");
+      if (button) {
+        event.preventDefault();
+        const keys = movingWith(button.closest("li").dataset.key);
+        if (button.dataset.action === "folder") openFolderMenu(button, keys);
+        else moveCommand(button.dataset.action, keys);
+        return;
+      }
+      // With the player on, a click on a cover plays the release in the bar (not while arranging
+      // or downloading, where it selects). The title still opens the release's page.
+      if (!state.arranging && !state.downloading && !state.queueing && event.target.closest(".bct-cv-cover")
+          && document.documentElement.hasAttribute("data-bct-player-on") && event.button === 0) {
+        event.preventDefault();
+        const key = event.target.closest("li").dataset.key;
+        // Another fan's collection: one track only, the fan's favorite track on that release if
+        // they set one, else its featured track (as Bandcamp's wishlist covers do); Previous /
+        // Next go to the items shown before and after it, one track each. Your wishlist too.
+        if (!state.own || WISH) {
+          // At most 250 items on each side, so a collection of thousands isn't sent to the player whole.
+          const shown = matched.filter(({ item }) => item.u);
+          const here = shown.findIndex(({ item }) => item.k === key);
+          const from = Math.max(0, here - 250);
+          const list = shown.slice(from, here + 251).map(({ item }) => ({
+            url: item.u, key: item.k, title: item.t, artist: item.a, art: item.art ? artUrl(item.art, false) : null, pick: item.ft ?? "featured",
+          }));
+          const at = here < 0 ? -1 : here - from;
+          if (at >= 0) document.dispatchEvent(new CustomEvent("bct-player-list", { detail: { list, at } }));
+          return;
+        }
+        // Your own collection: the whole release, from its first track (again on the release
+        // playing: pause or resume).
+        const item = state.cache?.items?.find((x) => x.k === key);
+        const url = item?.u || event.target.closest("a")?.href;
+        if (url) {
+          document.dispatchEvent(new CustomEvent("bct-player-play", {
+            detail: { url, key, title: item?.t ?? "", artist: item?.a ?? "", art: item?.art ? artUrl(item.art, false) : null },
+          }));
+        }
+        return;
+      }
+      // While arranging, a click on an item selects it instead of opening it (not after a drag).
+      if ((state.arranging || state.downloading || state.queueing) && event.target.closest("a")) {
+        if (Date.now() - dragEndedAt < 300) {
+          event.preventDefault();
+          return;
+        }
+        event.preventDefault();
+        const box = event.target.closest("li").querySelector(".bct-cv-pick");
+        if (box.disabled) return;
+        box.checked = !box.checked;
+        box.dispatchEvent(new Event("change", { bubbles: true }));
+      }
     }
-    const go = async () => {
-      if (!state.layout) state.layout = (await Toolkit.load()).collectionLayout;
-      if (started) render();
-      else start();
+
+    function onGridChange(event) {
+      if (!event.target.matches(".bct-cv-pick")) return;
+      const key = event.target.closest("li").dataset.key;
+      if (event.target.checked) state.selected.add(key); else state.selected.delete(key);
+      showSelection();
+    }
+
+    // Dragging, with pointer events rather than the browser's drag and drop: during a native drag
+    // Firefox ignores the mouse wheel and the keyboard, while this way the wheel, Page Up/Down and
+    // the arrow keys keep scrolling. Holding the item near the top or bottom edge scrolls too.
+    // Drop on the left half of an item to go before it, the right half to go after. Esc cancels.
+    // Mouse and pen only: on touch screens a swipe scrolls, and ⤒ # ⤓ move items.
+    const DRAG_START = 6; // px the pointer moves before a press becomes a drag
+    const EDGE = 110; // px from the window's edge where scrolling starts
+    let press = null; // { li, x, y, id } between pointerdown and the start of a drag
+    let drag = null; // { keys, ghost, x, y, target, side, frame }
+    let dragEndedAt = 0;
+    let dropMark = null;
+
+    function clearDropMark() {
+      dropMark?.classList.remove("bct-cv-drop-before", "bct-cv-drop-after");
+      dropMark = null;
+    }
+
+    function onPointerDown(event) {
+      if (!state.arranging || event.button !== 0 || event.pointerType === "touch") return;
+      const li = event.target.closest("li.bct-cv-item");
+      if (!li || event.target.closest(".bct-cv-tools, .bct-cv-star")) return;
+      event.preventDefault(); // no text selection
+      press = { li, x: event.clientX, y: event.clientY, id: event.pointerId };
+      document.addEventListener("pointermove", onPointerMove, true);
+      document.addEventListener("pointerup", onPointerUp, true);
+      document.addEventListener("pointercancel", cancelDrag, true);
+    }
+
+    function onPointerMove(event) {
+      if (press && event.pointerId !== press.id) return;
+      if (!drag) {
+        if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < DRAG_START) return;
+        startDrag(press.li);
+      }
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+      drag.ghost.style.transform = `translate(${drag.x + 12}px, ${drag.y + 12}px)`;
+      markTarget();
+    }
+
+    function startDrag(li) {
+      const keys = movingWith(li.dataset.key);
+      const ghost = el("div", "bct-cv-ghost");
+      const img = li.querySelector(".bct-cv-cover img");
+      if (img) ghost.append(img.cloneNode());
+      if (keys.length > 1) ghost.append(el("span", "bct-cv-ghost-count", keys.length.toLocaleString()));
+      document.body.append(ghost);
+      drag = { keys, ghost, x: press.x, y: press.y, target: null, side: null, frame: 0 };
+      for (const key of keys) ui.grid.querySelector(`li[data-key="${key}"]`)?.classList.add("bct-cv-dragging");
+      root.classList.add("bct-cv-dragging-now");
+      document.addEventListener("keydown", onDragKey, true);
+      addEventListener("scroll", markTarget, { passive: true });
+      drag.frame = requestAnimationFrame(edgeScroll);
+    }
+
+    // The item under the pointer, also after the page scrolls under a still pointer.
+    function markTarget() {
+      if (!drag) return;
+      const under = document.elementFromPoint(drag.x, drag.y);
+      // Over a folder in the folder bar: drop puts the items in it.
+      const folder = useFolders() ? under?.closest(".bct-cv-folder") : null;
+      for (const f of ui.folderBar.querySelectorAll(".bct-cv-folder-drop")) if (f !== folder) f.classList.remove("bct-cv-folder-drop");
+      drag.folder = folder && folder.dataset.folder !== "all" ? folder : null;
+      drag.folder?.classList.add("bct-cv-folder-drop");
+      if (drag.folder) {
+        clearDropMark();
+        drag.target = null;
+        return;
+      }
+      const li = under?.closest("li.bct-cv-item");
+      const target = li && ui.grid.contains(li) && !drag.keys.includes(li.dataset.key) ? li : null;
+      if (dropMark !== target) clearDropMark();
+      drag.target = target;
+      if (!target) return;
+      const box = target.getBoundingClientRect();
+      drag.side = drag.x < box.left + box.width / 2 ? "before" : "after";
+      dropMark = target;
+      target.classList.toggle("bct-cv-drop-before", drag.side === "before");
+      target.classList.toggle("bct-cv-drop-after", drag.side === "after");
+    }
+
+    function edgeScroll() {
+      if (!drag) return;
+      // Not over the folder bar (it stays at the top while arranging), and the top zone starts
+      // below it, so pointing at a folder doesn't scroll the page.
+      const bar = useFolders() ? ui.folderBar.getBoundingClientRect() : null;
+      if (bar && drag.y >= bar.top && drag.y <= bar.bottom) {
+        drag.frame = requestAnimationFrame(edgeScroll);
+        return;
+      }
+      const topLine = bar && bar.top <= stickyTop() + 1 ? bar.bottom : 0;
+      const top = drag.y > topLine ? topLine + EDGE - drag.y : 0;
+      const bottom = drag.y - (innerHeight - EDGE);
+      const speed = top > 0 ? -top : bottom > 0 ? bottom : 0;
+      if (speed) scrollBy(0, Math.round((Math.min(speed, EDGE) / EDGE) * 28));
+      drag.frame = requestAnimationFrame(edgeScroll);
+    }
+
+    function onDragKey(event) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        cancelDrag();
+      }
+    }
+
+    function onPointerUp(event) {
+      if (press && event.pointerId !== press.id) return;
+      const done = drag;
+      cancelDrag();
+      if (!done) return; // a click, not a drag
+      dragEndedAt = Date.now();
+      if (done.folder) {
+        moveToFolder(done.keys, done.folder.dataset.folder === "none" ? null : done.folder.dataset.folder);
+        return;
+      }
+      if (!done.target) return;
+      const O = CollectionOrder;
+      const key = done.target.dataset.key;
+      saveOrder(done.side === "before" ? O.moveBefore(state.order, done.keys, key) : O.moveAfter(state.order, done.keys, key), "");
+    }
+
+    function cancelDrag() {
+      document.removeEventListener("pointermove", onPointerMove, true);
+      document.removeEventListener("pointerup", onPointerUp, true);
+      document.removeEventListener("pointercancel", cancelDrag, true);
+      press = null;
+      if (!drag) return;
+      cancelAnimationFrame(drag.frame);
+      drag.ghost.remove();
+      for (const li of ui.grid.querySelectorAll(".bct-cv-dragging")) li.classList.remove("bct-cv-dragging");
+      root.classList.remove("bct-cv-dragging-now");
+      document.removeEventListener("keydown", onDragKey, true);
+      removeEventListener("scroll", markTarget);
+      clearDropMark();
+      for (const f of ui.folderBar.querySelectorAll(".bct-cv-folder-drop")) f.classList.remove("bct-cv-folder-drop");
+      dragEndedAt = Date.now();
+      drag = null;
+    }
+
+    // ---- Queue mode (docs/plan-queue-albums.md) ------------------------------------------------------
+    // Pick items and play them in the extension's player, or add them to the end of its queue. The
+    // player reads each release's page only when its turn comes, so nothing is fetched here.
+
+    const QUEUE_MAX = 500; // items sent at once, so the player's stored state stays small
+
+    function setQueueing(on) {
+      if (on && job) return; // a bulk download is running
+      if (on && state.arranging) setArranging(false);
+      if (on && state.downloading) setDownloading(false);
+      state.queueing = on;
+      ui.root.classList.toggle("bct-cv-queueing", on);
+      ui.queueing.setAttribute("aria-pressed", String(on));
+      ui.queueing.textContent = on ? "Done queueing" : "Queue albums";
+      ui.qResult.textContent = "";
+      if (!on) clearSelection();
+      applyView({ keep: true });
+    }
+
+    function selectForQueue(action) {
+      if (action === "none") {
+        clearSelection();
+        return;
+      }
+      for (const e of matched) if (e.item.u) state.selected.add(e.item.k);
+      applyView({ keep: true });
+    }
+
+    const itemsWord = (items) => {
+      const albums = items.every((x) => x.type !== "t");
+      return `${items.length.toLocaleString()} ${albums ? (items.length === 1 ? "album" : "albums") : (items.length === 1 ? "item" : "items")}`;
     };
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go, { once: true });
-    else go();
-  });
+
+    // The selected items in the order shown (or shuffled), at most QUEUE_MAX.
+    function queueList() {
+      let items = matched.filter(({ item }) => item.u && state.selected.has(item.k)).map(({ item }) => item);
+      if (ui.qShuffle.checked) {
+        for (let i = items.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [items[i], items[j]] = [items[j], items[i]];
+        }
+      }
+      const all = items.length;
+      items = items.slice(0, QUEUE_MAX);
+      const list = items.map((x) => ({ url: x.u, key: x.k, title: x.t, artist: x.a, art: x.art ? artUrl(x.art, false) : null, pick: null }));
+      return { items, list, cut: all - items.length, all };
+    }
+
+    function queueSelected(play) {
+      const { items, list, cut, all } = queueList();
+      if (!list.length) return;
+      const over = cut ? ` (the first ${QUEUE_MAX.toLocaleString()} of ${all.toLocaleString()} selected)` : "";
+      if (play) {
+        document.dispatchEvent(new CustomEvent("bct-player-list", { detail: { list, at: 0, replace: true } }));
+        ui.qResult.textContent = `Playing ${itemsWord(items)}${over}.`;
+        return;
+      }
+      ui.qResult.textContent = "Adding…";
+      ui.qAdd.disabled = true;
+      const done = (event) => {
+        document.removeEventListener("bct-player-enqueued", done);
+        showSelection();
+        const { added = 0, skipped = 0, error = null } = event.detail ?? {};
+        if (error) {
+          ui.qResult.textContent = `Couldn't add them: ${error}`;
+          return;
+        }
+        const addedText = added ? `Added ${itemsWord(items.slice(0, added))} to the queue` : "Nothing added";
+        const skippedText = skipped ? `; ${skipped.toLocaleString()} ${skipped === 1 ? "was" : "were"} already in it` : "";
+        ui.qResult.textContent = `${addedText}${skippedText}${over}.`;
+      };
+      document.addEventListener("bct-player-enqueued", done);
+      document.dispatchEvent(new CustomEvent("bct-player-enqueue-list", { detail: { list } }));
+    }
+
+    // ---- Bulk download -------------------------------------------------------------------------------
+
+    const downloadedKey = () => `downloaded:${state.fanId}`;
+    // A message to the background page; its failures come back as { error }.
+    const send = (message) => browser.runtime.sendMessage(message).then((answer) => {
+      if (answer?.error) throw new BulkDownload.DownloadError(answer.error);
+      return answer;
+    });
+    let job = null; // the running queue: { stop() }
+
+    function setDownloading(on) {
+      if (job && !on) return; // finish or cancel first
+      if (on && state.arranging) setArranging(false);
+      if (on && state.queueing) setQueueing(false);
+      state.downloading = on;
+      ui.root.classList.toggle("bct-cv-downloading", on);
+      ui.download.setAttribute("aria-pressed", String(on));
+      ui.download.textContent = on ? "Done downloading" : "Bulk download";
+      if (!on) clearSelection();
+      applyView({ keep: true });
+    }
+
+    function selectForDownload(action) {
+      if (action === "none") {
+        clearSelection();
+        return;
+      }
+      for (const e of matched) {
+        if (!e.item.d) continue;
+        if (action === "new" && state.downloaded[e.item.k]) continue;
+        state.selected.add(e.item.k);
+      }
+      applyView({ keep: true });
+    }
+
+    const mb = (bytes) => `${Math.round(bytes / 1048576).toLocaleString()} MB`;
+
+    function addResult(item, kind, text) {
+      const li = el("li", `bct-cv-dl-${kind}`);
+      const link = el("a", null, item.t);
+      link.href = item.u;
+      li.append(kind === "ok" ? "✓ " : kind === "skip" ? "– " : "✗ ", link, ` · ${item.a}${text ? ` · ${text}` : ""}`);
+      ui.dlResults.append(li);
+    }
+
+    // Leaving the page stops the queue; the browser finishes the file it's saving.
+    const warnLeaving = (event) => { event.preventDefault(); event.returnValue = ""; };
+
+    async function runDownloads() {
+      if (job) return;
+      const byKey = new Map(state.cache.items.map((i) => [i.k, i]));
+      const queue = state.order.filter((key) => state.selected.has(key) && byKey.get(key)?.d).map((key) => byKey.get(key));
+      if (!queue.length) return;
+      const format = state.format;
+      const delay = (await Toolkit.load()).discographyTable?.delay ?? 1000;
+      const abort = new AbortController();
+      let downloadId = null;
+      job = {
+        stop() {
+          abort.abort();
+          if (downloadId != null) browser.runtime.sendMessage({ type: "download:cancel", id: downloadId }).catch(() => {});
+        },
+      };
+      const counts = { ok: 0, skip: 0, fail: 0 };
+      ui.dlResults.replaceChildren();
+      ui.dlRun.hidden = false;
+      ui.dlProgress.max = queue.length;
+      ui.dlProgress.value = 0;
+      showSelection();
+      showMessage("");
+      addEventListener("beforeunload", warnLeaving);
+      const line = (i, item, step) => { ui.dlLine.textContent = `${(i + 1).toLocaleString()} of ${queue.length.toLocaleString()} · ${item.t} — ${step}`; };
+      try {
+        for (const [i, item] of queue.entries()) {
+          if (abort.signal.aborted) break;
+          line(i, item, "preparing…");
+          try {
+            const link = await BulkDownload.formatLink(item.d, format, abort.signal);
+            line(i, item, `preparing ${link.size}…`);
+            const fileUrl = await BulkDownload.prepare(link.url, abort.signal);
+            if (abort.signal.aborted) break;
+            ({ id: downloadId } = await send({ type: "download:start", url: fileUrl, filename: BulkDownload.fileName({ type: link.type, artist: item.a, title: item.t }, format) }));
+            let s;
+            for (;;) {
+              await sleep(1000);
+              s = await send({ type: "download:state", id: downloadId });
+              if (s.state !== "in_progress") break;
+              const pct = s.total ? ` ${Math.floor((s.received / s.total) * 100)} %` : "";
+              line(i, item, `downloading${pct} (${mb(s.received)}${s.total ? ` of ${mb(s.total)}` : ""})`);
+            }
+            downloadId = null;
+            if (s.state !== "complete") throw new BulkDownload.DownloadError(abort.signal.aborted ? "cancelled" : `download ${s.error || s.state}`);
+            state.downloaded[item.k] = { f: format, at: Date.now() };
+            await browser.storage.local.set({ [downloadedKey()]: state.downloaded });
+            counts.ok++;
+            addResult(item, "ok", s.filename);
+          } catch (err) {
+            if (abort.signal.aborted) break;
+            const skip = err instanceof BulkDownload.DownloadError && err.skip;
+            counts[skip ? "skip" : "fail"]++;
+            addResult(item, skip ? "skip" : "fail", err.message);
+          }
+          ui.dlProgress.value = i + 1;
+          applyView({ keep: true });
+          if (i < queue.length - 1) await sleep(delay);
+        }
+      } finally {
+        const stopped = abort.signal.aborted;
+        job = null;
+        removeEventListener("beforeunload", warnLeaving);
+        ui.dlRun.hidden = true;
+        const parts = [`${counts.ok.toLocaleString()} downloaded`];
+        if (counts.skip) parts.push(`${counts.skip.toLocaleString()} skipped`);
+        if (counts.fail) parts.push(`${counts.fail.toLocaleString()} failed`);
+        showMessage(`${stopped ? "Cancelled" : "Done"}: ${parts.join(", ")}.`);
+        showSelection();
+        applyView({ keep: true });
+      }
+    }
+
+    // ---- Folders ------------------------------------------------------------------------------------
+
+    const foldersKey = () => `${WISH ? "wishfolders" : "folders"}:${state.fanId}`;
+
+    // Once you scroll, Bandcamp pins its tab bar (#grid-tabs-sticky.fixed) to the top of the
+    // window; the folder bar sticks just below it.
+    function stickyTop() {
+      const tabs = document.getElementById("grid-tabs-sticky");
+      return tabs && getComputedStyle(tabs).position === "fixed" ? tabs.getBoundingClientRect().bottom : 0;
+    }
+    let stuckAt = -1;
+    function placeFolderBar() {
+      const top = Math.max(0, Math.round(stickyTop()));
+      if (top === stuckAt || !ui) return;
+      stuckAt = top;
+      ui.folderBar.style.setProperty("--bct-cv-sticky-top", `${top}px`);
+    }
+    // After Bandcamp's own scroll handler has pinned or unpinned its tabs.
+    let placeFrame = 0;
+    const placeSoon = () => {
+      cancelAnimationFrame(placeFrame);
+      placeFrame = requestAnimationFrame(placeFolderBar);
+    };
+    addEventListener("scroll", placeSoon, { passive: true });
+    addEventListener("resize", placeSoon, { passive: true });
+
+    async function saveFolders(folders, note) {
+      state.folders = folders;
+      if (state.filters.folder !== "all" && state.filters.folder !== "none" && !folders.list.some((f) => f.id === state.filters.folder)) {
+        state.filters.folder = "all";
+        saveFilters();
+      }
+      applyView({ keep: true });
+      await browser.storage.local.set({ [foldersKey()]: folders });
+      if (note != null) showMessage(note);
+    }
+
+    function folderCounts() {
+      // Your hidden items included (folders are on your own collection only).
+      const counts = { all: 0, none: 0 };
+      for (const item of state.cache?.items ?? []) {
+        counts.all++;
+        const id = state.folders.of[item.k];
+        if (id) counts[id] = (counts[id] ?? 0) + 1; else counts.none++;
+      }
+      return counts;
+    }
+
+    function showFolders() {
+      const bar = ui.folderBar;
+      bar.hidden = !useFolders();
+      ui.root.classList.toggle("bct-cv-nofolders", bar.hidden);
+      if (bar.hidden) return;
+      const counts = folderCounts();
+      const current = state.filters.folder;
+      const tab = (id, name) => {
+        const button = el("button", "bct-cv-folder");
+        button.type = "button";
+        button.dataset.folder = id;
+        button.setAttribute("aria-pressed", String(current === id));
+        button.append(el("span", "bct-cv-folder-name", name), el("span", "bct-cv-folder-count", (counts[id] ?? 0).toLocaleString()));
+        return button;
+      };
+      const parts = [tab("all", "All")];
+      for (const f of state.folders.list) parts.push(tab(f.id, f.name));
+      parts.push(tab("none", "Not in a folder"));
+      const add = el("button", "bct-cv-folder-action", "+ New folder");
+      add.type = "button";
+      add.dataset.folderAction = "new";
+      parts.push(add);
+      if (state.folders.list.some((f) => f.id === current)) {
+        for (const [action, text] of [["rename", "Rename"], ["delete", "Delete folder"]]) {
+          const button = el("button", "bct-cv-folder-action", text);
+          button.type = "button";
+          button.dataset.folderAction = action;
+          parts.push(button);
+        }
+      }
+      bar.replaceChildren(...parts);
+    }
+
+    function askFolderName(question, initial) {
+      const name = prompt(question, initial ?? "");
+      return name == null ? null : name;
+    }
+
+    async function newFolder(keys) {
+      const name = askFolderName("Name of the new folder:");
+      if (name == null) return null;
+      try {
+        const { folders, id } = CollectionOrder.addFolder(state.folders, name);
+        const moved = keys?.length ? CollectionOrder.assign(folders, keys, id) : folders;
+        const label = folders.list.find((f) => f.id === id).name;
+        await saveFolders(moved, keys?.length ? `Made the folder "${label}" and moved ${what(keys)} into it.` : `Made the folder "${label}".`);
+        return id;
+      } catch (err) {
+        showMessage(`Couldn't make the folder: ${err.message}.`);
+        return null;
+      }
+    }
+
+    async function onFolderBarClick(event) {
+      const tab = event.target.closest(".bct-cv-folder");
+      if (tab) {
+        if (Date.now() - dragEndedAt < 300) return; // a drop onto the folder, not a click
+        state.filters.folder = tab.dataset.folder;
+        saveFilters();
+        applyView();
+        return;
+      }
+      const action = event.target.closest(".bct-cv-folder-action")?.dataset.folderAction;
+      const current = state.folders.list.find((f) => f.id === state.filters.folder);
+      if (action === "new") {
+        await newFolder(null); // stays on the folder shown; the new one appears in the bar
+      } else if (action === "rename" && current) {
+        const name = askFolderName(`New name for "${current.name}":`, current.name);
+        if (name == null) return;
+        try {
+          await saveFolders(CollectionOrder.renameFolder(state.folders, current.id, name), "");
+        } catch (err) {
+          showMessage(`Couldn't rename the folder: ${err.message}.`);
+        }
+      } else if (action === "delete" && current) {
+        const n = folderCounts()[current.id] ?? 0;
+        if (!confirm(`Delete the folder "${current.name}"? Its ${n.toLocaleString()} items stay in your collection, in no folder.`)) return;
+        await saveFolders(CollectionOrder.deleteFolder(state.folders, current.id), `Deleted the folder "${current.name}".`);
+      }
+    }
+
+    const what = (keys) => (keys.length === 1 ? "1 item" : `${keys.length.toLocaleString()} items`);
+
+    async function moveToFolder(keys, id) {
+      if (!keys.length) return;
+      const name = id ? state.folders.list.find((f) => f.id === id)?.name : null;
+      await saveFolders(CollectionOrder.assign(state.folders, keys, id), id ? `Moved ${what(keys)} to "${name}".` : `Took ${what(keys)} out of their folder.`);
+    }
+
+    // A small menu of folders under `anchor`: choose one, Not in a folder, or a new folder.
+    let folderMenu = null;
+    function closeFolderMenu() {
+      folderMenu?.remove();
+      folderMenu = null;
+      document.removeEventListener("pointerdown", outsideFolderMenu, true);
+      document.removeEventListener("keydown", folderMenuKey, true);
+    }
+    const outsideFolderMenu = (event) => { if (!folderMenu?.contains(event.target)) closeFolderMenu(); };
+    const folderMenuKey = (event) => { if (event.key === "Escape") closeFolderMenu(); };
+
+    function openFolderMenu(anchor, keys) {
+      closeFolderMenu();
+      if (!keys.length) return;
+      if (!useFolders()) return;
+      const menu = el("div", "bct-cv-foldermenu");
+      menu.setAttribute("role", "menu");
+      menu.append(el("div", "bct-cv-foldermenu-title", `Move ${what(keys)} to:`));
+      const option = (text, onPick) => {
+        const button = el("button", null, text);
+        button.type = "button";
+        button.setAttribute("role", "menuitem");
+        button.addEventListener("click", () => { closeFolderMenu(); onPick(); });
+        menu.append(button);
+        return button;
+      };
+      for (const f of state.folders.list) option(f.name, () => moveToFolder(keys, f.id));
+      option("Not in a folder", () => moveToFolder(keys, null));
+      option("+ New folder…", () => newFolder(keys));
+      document.body.append(menu);
+      const box = anchor.getBoundingClientRect();
+      menu.style.left = `${Math.max(4, Math.min(box.left, innerWidth - menu.offsetWidth - 4))}px`;
+      menu.style.top = `${box.bottom + 4 + menu.offsetHeight > innerHeight ? Math.max(4, box.top - menu.offsetHeight - 4) : box.bottom + 4}px`;
+      menu.querySelector("button")?.focus();
+      folderMenu = menu;
+      setTimeout(() => {
+        document.addEventListener("pointerdown", outsideFolderMenu, true);
+        document.addEventListener("keydown", folderMenuKey, true);
+      });
+    }
+
+    // ---- Export and import ----
+
+    function exportOrder() {
+      const favorites = state.order.filter(isFavorite);
+      const text = CollectionOrder.exportFile({ fanId: state.fanId, keys: state.order, folders: state.folders, favorites });
+      const link = el("a");
+      link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+      link.download = `bandcamp-${WISH ? "wishlist" : "collection"}-order-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+      showMessage(`Exported the order of ${state.order.length.toLocaleString()} items${state.folders.list.length ? ` and ${state.folders.list.length.toLocaleString()} folders` : ""}.`);
+    }
+
+    async function importOrder(file) {
+      let parsed;
+      try {
+        parsed = CollectionOrder.parseFile(await file.text());
+      } catch (err) {
+        showMessage(`Couldn't import: ${err.message}.`);
+        return;
+      }
+      if (parsed.fanId && parsed.fanId !== state.fanId && !confirm("This order was exported from a different Bandcamp account. Import it anyway?")) return;
+      const known = new Set(state.cache.items.map((i) => i.k));
+      const matching = parsed.keys.filter((key) => known.has(key)).length;
+      const keys = CollectionOrder.merge(parsed.keys, state.cache.items.map((i) => i.k));
+      const notes = [`Imported the order: ${matching.toLocaleString()} items placed`];
+      if (parsed.keys.length > matching) notes.push(`${(parsed.keys.length - matching).toLocaleString()} not in your collection skipped`);
+      if (keys.length > matching) notes.push(`${(keys.length - matching).toLocaleString()} not in the file put on top`);
+      if (parsed.favorites) {
+        // For items you own, favorites become those in the file; stars on other releases stay.
+        const owned = state.cache.items.map((i) => i.k);
+        const wanted = new Set(parsed.favorites);
+        await Marks.setMany(owned.filter((key) => !wanted.has(key)), "f", false);
+        state.marks = await Marks.setMany(owned.filter((key) => wanted.has(key)), "f", true);
+        notes.push(`${owned.filter((key) => wanted.has(key)).length.toLocaleString()} favorites`);
+      }
+      if (parsed.folders) {
+        const folders = CollectionOrder.cleanFolders(parsed.folders, state.cache.items.map((i) => i.k));
+        notes.push(`${folders.list.length.toLocaleString()} folders with ${Object.keys(folders.of).length.toLocaleString()} items`);
+        await saveFolders(folders);
+      }
+      await saveOrder(keys, `${notes.join(", ")}.`);
+    }
+
+    async function resetOrder() {
+      if (!confirm(`Forget your custom order and go back to date ${WISH ? "added" : "bought"}, newest first?`)) return;
+      state.savedOrder = null;
+      await browser.storage.local.remove(orderKey());
+      state.order = CollectionOrder.merge(null, state.cache.items.map((i) => i.k));
+      applyView();
+      showMessage(`Custom order reset to date ${WISH ? "added" : "bought"}.`);
+    }
+
+    // ---- Cache ------------------------------------------------------------------------------------
+
+    // Another fan's collection is kept apart from yours (cleared with fan profiles in the hub).
+    // Your wishlist: not "collection:…" (album-page.js takes any such key for your collection).
+    const cacheKey = () => `${WISH ? "wishlistview" : state.own ? "collection" : "othercollection"}:${state.fanId}`;
+
+    // Fetches everything again when the page's counts differ from those at the last fetch (a
+    // purchase, an item hidden or removed), or when asked to. The old cache shows meanwhile.
+    async function refreshCache(force) {
+      if (state.fetching || scanning) return;
+      const same = state.cache?.v === cacheVersion() && JSON.stringify(state.cache.pageCounts) === JSON.stringify(state.pageCounts);
+      if (!force && same) return;
+      state.fetching = true;
+      ui.refresh.disabled = true;
+      ui.progress.hidden = false;
+      const expected = (state.pageCounts.visible ?? 0) + (state.own ? state.pageCounts.hidden ?? 0 : 0);
+      const whose = WISH ? "your wishlist" : state.own ? "your collection" : "this collection";
+      ui.progress.max = expected || 1;
+      let loaded = 0;
+      const onBatch = (n) => {
+        loaded += n;
+        ui.progress.value = Math.min(loaded, ui.progress.max);
+        showStatus(`Caching ${whose}… ${loaded.toLocaleString()} of about ${expected.toLocaleString()}`);
+      };
+      try {
+        const visible = await fetchAll(WISH ? "wishlist_items" : "collection_items", state.fanId, onBatch);
+        const hidden = state.own && !WISH ? await fetchAll("hidden_items", state.fanId, onBatch).catch(() => []) : [];
+        const seen = new Set();
+        const items = [...visible, ...hidden.map((i) => ({ ...i, h: true }))]
+          .filter((i) => !seen.has(i.k) && seen.add(i.k))
+          .sort((a, b) => (b.b ?? 0) - (a.b ?? 0));
+        state.cache = { v: cacheVersion(), fanId: state.fanId, fetched: Date.now(), pageCounts: state.pageCounts, items };
+        await browser.storage.local.set({ [cacheKey()]: state.cache });
+        showMessage("");
+        render();
+      } catch (err) {
+        showMessage(`Couldn't cache ${whose}: ${err.message}. ${state.cache ? "Showing the last cached copy." : "Bandcamp's grid is shown instead."}`);
+      } finally {
+        state.fetching = false;
+        ui.refresh.disabled = false;
+        ui.progress.hidden = true;
+        showStatus();
+        showGenres();
+      }
+    }
+
+    // ---- Start ------------------------------------------------------------------------------------
+
+    let started = false;
+    async function start() {
+      const container = document.getElementById(WISH ? "wishlist-grid" : "collection-grid");
+      const blob = pageData();
+      // Your own collection (logged in), or another fan's, read-only; your own wishlist only.
+      if (!container || !blob.fan_data?.fan_id || (WISH && !blob.fan_data.is_own_page)) return;
+      started = true;
+      state.own = Boolean(blob.fan_data.is_own_page);
+      state.fanId = blob.fan_data.fan_id;
+      state.me = WISH ? state.fanId : state.own ? null : blob.identities?.fan?.id ?? null;
+      state.pageCounts = WISH
+        ? { visible: blob.wishlist_data?.item_count ?? null, hidden: null }
+        : { visible: blob.collection_data?.item_count ?? null, hidden: blob.hidden_data?.item_count ?? null };
+      const stored = await browser.storage.local.get([cacheKey(), STATE_KEY, orderKey(), foldersKey(), downloadedKey(), PLAYS_KEY, GENRES_KEY, RELEASED_KEY, FACTS_KEY]);
+      state.plays = stored[PLAYS_KEY] ?? {};
+      state.genres = stored[GENRES_KEY] ?? {};
+      state.released = stored[RELEASED_KEY] ?? {};
+      state.facts = stored[FACTS_KEY] ?? {};
+      // Lengths and prices read in another tab.
+      browser.storage.onChanged.addListener((changes, area) => {
+        if (area !== "local" || !changes[FACTS_KEY]) return;
+        state.facts = { ...(changes[FACTS_KEY].newValue ?? {}), ...(scanning ? state.facts : {}) };
+        if (!state.own && !scanning) applyView();
+      });
+      // Release dates read in another tab: kept for the next sort.
+      browser.storage.onChanged.addListener((changes, area) => {
+        if (area !== "local" || !changes[RELEASED_KEY]) return;
+        state.released = { ...(changes[RELEASED_KEY].newValue ?? {}), ...(scanning ? state.released : {}) };
+        sorted.sort = null;
+      });
+      // Genres read in another tab (or cleared in the hub).
+      browser.storage.onChanged.addListener((changes, area) => {
+        if (area !== "local" || !changes[GENRES_KEY]) return;
+        state.genres = { ...(changes[GENRES_KEY].newValue ?? {}), ...(scanning ? state.genres : {}) };
+        showGenresSoon();
+        if (state.filters.genre) applyView({ keep: true });
+      });
+      state.downloaded = stored[downloadedKey()] ?? {};
+      if (stored[STATE_KEY]?.format) state.format = stored[STATE_KEY].format;
+      if (stored[STATE_KEY]?.genreOrder) state.genreOrder = stored[STATE_KEY].genreOrder;
+      state.cache = stored[cacheKey()] ?? null;
+      state.savedOrder = stored[orderKey()]?.keys ?? null;
+      state.folders = CollectionOrder.cleanFolders(stored[foldersKey()]);
+      state.marks = await Marks.load();
+      Marks.watch((marks) => {
+        state.marks = marks;
+        applyView({ keep: true });
+      });
+      browser.storage.onChanged.addListener((changes, area) => {
+        const change = changes[foldersKey()];
+        if (area !== "local" || !change) return;
+        const next = CollectionOrder.cleanFolders(change.newValue);
+        if (JSON.stringify(next) === JSON.stringify(state.folders)) return;
+        state.folders = next;
+        applyView({ keep: true });
+      });
+      // A play counted in the player: kept for the next sort; the list on screen stays put, so
+      // it doesn't jump while you look at it (marks update on the next redraw).
+      browser.storage.onChanged.addListener((changes, area) => {
+        if (area !== "local" || !changes[PLAYS_KEY]) return;
+        state.plays = changes[PLAYS_KEY].newValue ?? {};
+        sorted.sort = null;
+      });
+      // The order changed in another tab (or by an import there): follow it.
+      browser.storage.onChanged.addListener((changes, area) => {
+        const change = changes[orderKey()];
+        if (area !== "local" || !change || !state.cache) return;
+        const keys = change.newValue?.keys ?? null;
+        if (JSON.stringify(keys) === JSON.stringify(state.savedOrder)) return;
+        state.savedOrder = keys;
+        state.order = CollectionOrder.merge(keys, state.cache.items.map((i) => i.k));
+        applyView({ keep: true });
+      });
+      if (state.own) Object.assign(state.filters, stored[STATE_KEY] ?? {});
+      else state.filters.sort = "bought";
+      buildUi(container);
+      render();
+      loadWishlist().catch((err) => console.warn("Collection view: couldn't read your wishlist:", err));
+      fillReleaseDates().catch((err) => console.warn("Collection view: couldn't fill in release dates:", err));
+      refreshLabel();
+      if (state.cache) showStatus();
+      else showStatus(state.own ? "Not cached yet." : "Scan this collection to support searching and sorting");
+      // Another fan's collection is only cached when asked the first time (Cache collection);
+      // once cached, it's kept up to date like yours.
+      if (state.own || state.cache) refreshCache(false);
+      if (WISH) followWishlist();
+    }
+
+    // The wishlist changed somewhere else on this page or in another tab (a heart in the new
+    // releases tab or on an artist's page: the stored library's wishlist), or its tab's count
+    // differs from the cache when the tab is opened: read it again, once things settle.
+    let wishTimer = null;
+    function wishlistAgain() {
+      clearTimeout(wishTimer);
+      wishTimer = setTimeout(() => refreshCache(true), 1500);
+    }
+    function followWishlist() {
+      const cached = () => new Set((state.cache?.items ?? []).map((i) => i.k));
+      browser.storage.onChanged.addListener((changes, area) => {
+        const library = changes.library?.newValue;
+        if (area !== "local" || !library || library.fanId !== state.fanId || !state.cache) return;
+        const now = new Set(library.wishlist ?? []);
+        const had = cached();
+        if (now.size !== had.size || [...now].some((k) => !had.has(k))) wishlistAgain();
+      });
+      document.querySelector('#grid-tabs li[data-tab="wishlist"]')?.addEventListener("click", () => {
+        const count = Number.parseInt((document.querySelector('#grid-tabs li[data-tab="wishlist"] .count')?.textContent ?? "").replace(/[^\d]/g, ""), 10);
+        if (state.cache && Number.isFinite(count) && count !== state.cache.items.length) wishlistAgain();
+      });
+    }
+
+    function render() {
+      if (!ui) return;
+      // data-bct-cview: the toolkit's bar shows; -ready: a cache exists, so it replaces Bandcamp's grid.
+      root.toggleAttribute("data-bct-cview", Boolean(state.settings.enabled));
+      // The wishlist hides Bandcamp's wishlist grid instead (data-bct-wview-ready).
+      root.toggleAttribute(WISH ? "data-bct-wview-ready" : "data-bct-cview-ready", Boolean(state.settings.enabled && state.cache));
+      ui.root.classList.toggle("bct-cv-ready", Boolean(state.settings.enabled && state.cache));
+      layoutAttributes();
+      if (state.cache) drawAll();
+      showGenres();
+    }
+
+    // The playlists tab is a component with its own (shadow) DOM, which the page's stylesheets
+    // don't reach; inside, Bandcamp caps its grid at 1,656 px (a centred .page-wrapper, checked
+    // 2026-12-08). With the toolkit view on, a rule put inside lifts the cap, so the playlists
+    // fill the widened tab like the other tabs (the boxes around it: collection-view.css). The
+    // tab is drawn when it's opened, so it's looked for as the page changes (once a frame).
+    // Also: each card's title and track count / duration as wide as its picture. Bandcamp puts its
+    // "…" menu beside them (a flex row), which narrows them; the menu is moved to the top right
+    // corner of that text instead, on the date's line (which keeps clear of it).
+    const PLAYLISTS_FULL = ".page-wrapper { max-width: none !important; }"; // with full width only
+    const PLAYLISTS_WIDE = `.card-item .header { position: relative !important; }
+      .card-item .header > a { flex: 1 1 100% !important; width: 100% !important; }
+      .card-item .header > .header-action { position: absolute !important; top: 0; right: 0; z-index: 1; margin: 0 !important; }
+      .card-item .header:has(> .header-action) .date { padding-right: 36px; }
+      .card-grid-section .load-more-button { display: none !important; }`;
+    function widenPlaylists() {
+      const on = root.hasAttribute("data-bct-cview");
+      for (const host of document.querySelectorAll("collection-playlists-tab")) {
+        const shadow = host.shadowRoot;
+        if (!shadow) continue;
+        let style = shadow.querySelector("style[data-bct-cview]");
+        if (on && !style) {
+          style = document.createElement("style");
+          style.dataset.bctCview = "";
+          shadow.append(style);
+        } else if (!on && style) style.remove();
+        if (on) {
+          const text = (root.hasAttribute("data-bct-cview-wide") ? PLAYLISTS_FULL : "") + PLAYLISTS_WIDE;
+          if (style.textContent !== text) style.textContent = text;
+        }
+        loadAllPlaylists(host, shadow);
+      }
+    }
+
+    // Every playlist at once, without Bandcamp's "View more results" button (hidden, above): while
+    // the tab is in view, the button is clicked for Bandcamp, a page of 20 at a time, until it's
+    // gone. Not before the tab is opened, so a profile visit doesn't fetch them all.
+    const loadingAll = new WeakSet();
+    function loadAllPlaylists(host, shadow) {
+      if (loadingAll.has(host)) return;
+      loadingAll.add(host);
+      let visible = false;
+      let last = 0;
+      let timer = null;
+      const step = () => {
+        if (!visible || !root.hasAttribute("data-bct-cview")) return;
+        const more = shadow.querySelector(".load-more-button");
+        const button = more?.matches("button, a") ? more : more?.querySelector("button, a");
+        if (!button || button.disabled || button.getAttribute("aria-disabled") === "true") return;
+        const wait = 600 - (Date.now() - last); // one page at a time
+        if (wait > 0) {
+          clearTimeout(timer);
+          timer = setTimeout(step, wait);
+          return;
+        }
+        last = Date.now();
+        button.click();
+      };
+      new IntersectionObserver((entries) => {
+        visible = entries.some((e) => e.isIntersecting);
+        step();
+      }).observe(host);
+      new MutationObserver(step).observe(shadow, { childList: true, subtree: true });
+    }
+    let widenQueued = false;
+    if (!WISH) { // once for the page, by the collection's view
+      new MutationObserver(() => {
+        if (widenQueued) return;
+        widenQueued = true;
+        requestAnimationFrame(() => { widenQueued = false; widenPlaylists(); });
+      }).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-bct-cview", "data-bct-cview-wide"] });
+    }
+
+    Toolkit.load().then((all) => { state.layout = all.collectionLayout; });
+    // The collection layout's settings (grid or list, cover size, full width): the size is a CSS
+    // variable, so moving the hub's slider only sets it; the items are drawn again only when their
+    // pictures change size (largeArt), not on each step.
+    Toolkit.watch((all) => {
+      const before = JSON.stringify(state.layout);
+      state.layout = all.collectionLayout;
+      if (!ui || JSON.stringify(state.layout) === before) return;
+      layoutAttributes();
+      if (state.cache && largeArt(state.layout) !== drawnLarge) drawAll();
+    });
+    Toolkit.follow("collectionView", (settings) => {
+      state.settings = settings;
+      if (!settings.enabled) {
+        root.removeAttribute("data-bct-cview");
+        root.removeAttribute("data-bct-cview-wide");
+        root.removeAttribute(WISH ? "data-bct-wview-ready" : "data-bct-cview-ready");
+        return;
+      }
+      const go = async () => {
+        if (!state.layout) state.layout = (await Toolkit.load()).collectionLayout;
+        if (started) render();
+        else start();
+      };
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go, { once: true });
+      else go();
+    });
+  }
+
+  createView("collection");
+  createView("wishlist");
 })();

@@ -7,7 +7,9 @@
   const root = document.documentElement;
   const PAUSE = 500;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const on = () => root.hasAttribute("data-bct-cview");
+  // Not while the toolkit view shows the wishlist (collection-view.js, data-bct-wview-ready):
+  // Bandcamp's grid is hidden then, and the view has the prices.
+  const on = () => root.hasAttribute("data-bct-cview") && !root.hasAttribute("data-bct-wview-ready");
   const ask = (message) => browser.runtime.sendMessage(message).then((answer) => {
     if (answer?.error) throw new Error(answer.error);
     return answer;

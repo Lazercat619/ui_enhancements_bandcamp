@@ -65,9 +65,9 @@ Toolkit.watch((all) => {
 // plays aren't caches: never cleared here.
 const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 const CACHES = {
-  // Your own collection (the toolkit view).
+  // Your own collection and wishlist (the toolkit view).
   "collection:": {
-    prefixes: ["collection:"],
+    prefixes: ["collection:", "wishlistview:"],
     text: (_counts, values) => {
       const items = values.reduce((sum, c) => sum + (c.items?.length ?? 0), 0);
       const latest = Math.max(0, ...values.map((c) => c.fetched ?? 0));
