@@ -143,10 +143,11 @@ ui.drop.addEventListener("drop", (event) => {
 });
 if (/Android/i.test(navigator.userAgent)) ui.dropHint.hidden = true;
 
-/** Downloads a picture. Asks for access to its site first, if it is on the web. */
+/** Downloads a picture. Asks for access to its site first, if it is on the web. Only https:
+ * Mozilla's add-on policies require data from the web to come over an encrypted connection. */
 async function fetchPicture(address) {
   const url = new URL(address);
-  if (url.protocol === "http:" || url.protocol === "https:") {
+  if (url.protocol === "https:") {
     const origins = [`${url.origin}/*`];
     // permissions.request must come straight from the click, so no await before it.
     const allowed = await browser.permissions.request({ origins });
@@ -170,6 +171,11 @@ ui.urlForm.addEventListener("submit", (event) => {
   let host;
   try { host = new URL(address).host || "the picture"; } catch {
     ocrStatus("That isn't a web address.", { error: true });
+    return;
+  }
+  // Said before anything is asked for: no permission prompt for an address that can't be used.
+  if (/^http:/i.test(address)) {
+    ocrStatus("Addresses starting with http:// aren't allowed: Mozilla's add-on policies require pictures to come over an encrypted connection. Try the same address with https://, or save the picture and choose it with “Read codes from a picture…”.", { error: true });
     return;
   }
   fetchPicture(address).then(

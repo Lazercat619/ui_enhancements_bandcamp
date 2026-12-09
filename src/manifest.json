@@ -6,13 +6,13 @@
   "browser_specific_settings": {
     "gecko": {
       "id": "ui-enhancements-bandcamp@lazercat619",
-      "strict_min_version": "128.0",
+      "strict_min_version": "140.0",
       "data_collection_permissions": {
         "required": ["none"]
       }
     },
     "gecko_android": {
-      "strict_min_version": "128.0"
+      "strict_min_version": "142.0"
     }
   },
   "icons": {
@@ -28,7 +28,8 @@
   },
   "permissions": ["storage", "scripting", "downloads"],
   "host_permissions": ["https://bandcamp.com/*", "https://*.bandcamp.com/*"],
-  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "optional_host_permissions": ["https://*/*"],
+  "incognito": "not_allowed",
   "content_scripts": [
     {"matches": ["https://bandcamp.com/yum*"], "js": ["content/yum-main.js"], "world": "MAIN", "run_at": "document_idle"},
     {"matches": ["https://bandcamp.com/yum*"], "js": ["shared/platform.js", "content/yum-bridge.js"], "run_at": "document_idle"}

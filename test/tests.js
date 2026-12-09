@@ -494,7 +494,7 @@ await test("tries look-alikes when Bandcamp has no such code", async () => {
   eq(results[0].actual, "ws47-uqmx");
   eq(results[1].tried, 5); // eight look-alikes exist, capped at five
   eq(asked.slice(0, 3), ["ws47-ugmx", "zzzz-zzzz", lookalikeVariants("ws47-ugmx")[0]]); // look-alikes come last
-  eq(describe(results[0]), "Valid, not redeemed yet, as ws47-uqmx (a look-alike of the code read)");
+  eq(describe(results[0]), "Valid, not redeemed yet");
 });
 await test("tries look-alikes after a bare 'invalid' answer", async () => {
   // Bandcamp's answer for a real code with one character misread (2026-12-08).

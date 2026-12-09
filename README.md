@@ -1,6 +1,6 @@
 # UI Enhancements for Bandcamp
 
-A Firefox extension (desktop and Android, Firefox 128+) with small tools that make Bandcamp
+A Firefox extension (desktop Firefox 140+, Android 142+) with small tools that make Bandcamp
 easier to use. Not made by or affiliated with Bandcamp. The toolbar button opens the hub,
 where each feature is turned on and set up. Page layouts are off until you turn them on;
 small fixes to Bandcamp's own behavior are on.
@@ -126,7 +126,8 @@ Artists' own domains (not `*.bandcamp.com`) aren't covered yet.
 
 1. Click the toolbar button, then **Open Code Sifter**.
 2. Add codes: paste them, or read them from a picture (choose a file, paste or drop an image,
-   or give a picture address). The list starts empty each time Code Sifter opens.
+   or give a picture address: https:// only, as Mozilla's policies require). The list starts empty each
+   time Code Sifter opens.
    A new picture's codes replace what the list held (several pictures chosen at once are combined).
    OCR runs inside the extension with [tesseract.js](https://github.com/naptha/tesseract.js).
    Codes OCR was unsure of, or that contain easily confused characters, are listed for you to compare with the picture.
@@ -155,14 +156,15 @@ Android, where it hasn't been tried.
 
 ## Browser support
 
-Firefox only for now, on desktop and Android. Chrome is planned for later
+Firefox only for now, on desktop and Android. Not in private windows (`"incognito": "not_allowed"`):
+the extension's storage outlives a private session, so it doesn't run there. Chrome is planned for later
 (`docs/plan-chrome.md`), so the code keeps browser differences in `src/shared/platform.js`:
 use `browser.*`, load that file first in every extension page and content script, and listen
 for messages with `Platform.onMessage`.
 
 ## Develop
 
-Needs Firefox 128+ (tested on 161) and, for the npm scripts, Node.js.
+Needs Firefox 140+ on desktop or 142+ on Android, for Firefox's built-in data consent (tested on 161) and, for the npm scripts, Node.js.
 
 ```sh
 npm install
@@ -172,7 +174,9 @@ npm run start:android   # on a phone over USB (adb)
 npm run lint            # checks the manifest and code against addons.mozilla.org rules
 npm run build           # packages a .zip into dist/
 npm run build:xpi       # checks, lints and builds dist/ui-enhancements-for-bandcamp-<version>.xpi for AMO
-                        # (sh scripts/build-xpi.sh; add --test to run the tests first)
+                        # (sh scripts/build-xpi.sh; add --test to run the tests first, and --sign to have
+                        # Mozilla sign it for you alone (unlisted) as ...-signed.xpi: needs AMO API keys;
+                        # see docs/build-and-sign.md)
 ```
 
 `npm start` uses a Firefox profile kept in `.firefox-profile/` (git-ignored; settings in

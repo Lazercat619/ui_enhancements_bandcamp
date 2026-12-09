@@ -3,19 +3,29 @@
 #
 #   sh scripts/build-xpi.sh          lint, then build dist/ui-enhancements-for-bandcamp-<version>.xpi
 #   sh scripts/build-xpi.sh --test   also run the unit and smoke tests first (needs Python and Firefox)
+#   sh scripts/build-xpi.sh --sign   also have Mozilla sign it for you alone (AMO's unlisted channel):
+#                                    dist/ui-enhancements-for-bandcamp-<version>-signed.xpi installs
+#                                    for good in release Firefox. Needs AMO API credentials (below).
 #
 # Stops on any problem: missing vendored files, a version mismatch between src/manifest.json and
 # package.json, lint errors, failing tests, or files in the package that shouldn't ship.
+#
+# Signing: create an API key and secret at https://addons.mozilla.org/developers/addon/api/key/
+# and set WEB_EXT_API_KEY and WEB_EXT_API_SECRET in the environment, or put those two lines in
+# .env (git-ignored; only those two names are read from it). The package is uploaded to Mozilla;
+# AMO signs each version once, so bump the version in src/manifest.json and package.json first.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
 run_tests=no
+sign=no
 for arg in "$@"; do
   case "$arg" in
     --test) run_tests=yes ;;
-    -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
+    --sign) sign=yes ;;
+    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
     *) echo "Unknown option: $arg (try --help)" >&2; exit 2 ;;
   esac
 done
@@ -28,6 +38,20 @@ command -v node >/dev/null || fail "Node.js is needed (https://nodejs.org)."
 if [ ! -x node_modules/.bin/web-ext ] && [ ! -f node_modules/web-ext/package.json ]; then
   echo "Installing web-ext (npm ci)…"
   npm ci --no-audit --no-fund
+fi
+
+if [ "$sign" = yes ]; then
+  step "Checking signing credentials"
+  # From the environment, else only these two names from .env (never the rest of it).
+  for name in WEB_EXT_API_KEY WEB_EXT_API_SECRET; do
+    eval "current=\${$name:-}"
+    if [ -z "$current" ] && [ -f .env ]; then
+      current=$(sed -n "s/^[[:space:]]*\(export[[:space:]]\{1,\}\)\{0,1\}$name[[:space:]]*=[[:space:]]*//p" .env | tail -n 1 | tr -d '\r' | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/")
+      [ -n "$current" ] && export "$name=$current"
+    fi
+    [ -n "$current" ] || fail "$name isn't set: see the top of this script for how to get AMO API credentials."
+  done
+  echo "AMO API key and secret found (not shown)."
 fi
 
 step "Checking versions"
@@ -79,11 +103,32 @@ node -e '
   console.log(names.length + " files, manifest.json at the top, nothing unexpected.");
 ' "$xpi"
 
+if [ "$sign" = yes ]; then
+  step "Signing (AMO, unlisted channel)"
+  # web-ext reads WEB_EXT_API_KEY and WEB_EXT_API_SECRET itself. It uploads src/ as a package,
+  # waits for Mozilla's automatic checks, and downloads the signed file into a folder of its own.
+  signdir="dist/signing"
+  rm -rf "$signdir"
+  mkdir -p "$signdir"
+  npx --no-install web-ext sign --no-config-discovery --source-dir src --artifacts-dir "$signdir" --channel unlisted     || fail "Signing failed (see above). A version AMO has already signed can't be signed again: bump the version."
+  signed_src=$(ls -t "$signdir"/*.xpi 2>/dev/null | head -n 1)
+  [ -n "$signed_src" ] || fail "web-ext didn't download a signed package into $signdir."
+  signed="dist/ui-enhancements-for-bandcamp-$version-signed.xpi"
+  mv "$signed_src" "$signed"
+  rm -rf "$signdir"
+fi
+
 step "Done"
 size=$(wc -c < "$xpi" | tr -d ' ')
 echo "Package: $root/$xpi"
 echo "Size:    $((size / 1024)) KB"
 if command -v sha256sum >/dev/null; then echo "SHA-256: $(sha256sum "$xpi" | cut -d' ' -f1)"; fi
+if [ "$sign" = yes ]; then
+  echo
+  echo "Signed:  $root/$signed"
+  echo "Install it in Firefox: about:addons → gear menu → Install Add-on From File…"
+  exit 0
+fi
 echo
 echo "Upload it at https://addons.mozilla.org/developers/addon/submit/ (or as a new version of the"
 echo "existing listing). Reviewers may ask where the bundled tesseract.js files come from: they are"

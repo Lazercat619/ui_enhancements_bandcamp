@@ -129,7 +129,7 @@ const REASONS = {
 /** A short sentence for a result. */
 export function describe(result) {
   const text = describeStatus(result);
-  if (result.actual) return `${text}, as ${result.actual} (a look-alike of the code read)`;
+  if (result.actual) return `${text}`;
   if (result.tried) return `${text} (also tried ${result.tried} look-alike${result.tried === 1 ? "" : "s"})`;
   return text;
 }

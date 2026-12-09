@@ -1,0 +1,183 @@
+# Building and signing the extension
+
+`scripts/build-xpi.sh` turns `src/` into the `.xpi` package Firefox installs, and can have
+Mozilla sign it. Run it from the repository folder (Git Bash on Windows):
+
+```sh
+sh scripts/build-xpi.sh            # checks, lint, build
+sh scripts/build-xpi.sh --test     # the same, with the unit and smoke tests first
+sh scripts/build-xpi.sh --sign     # the same, then Mozilla signs it for you alone (unlisted)
+sh scripts/build-xpi.sh --help     # the options, from the top of the script
+```
+
+`npm run build:xpi` runs the same script; options go after `--`, for example
+`npm run build:xpi -- --test --sign`.
+
+## What you need
+
+- **Node.js.** The script installs `web-ext` (`npm ci`) the first time if it's missing.
+- **The bundled tesseract.js files** (OCR for Code Sifter) in `src/vendor/tesseract/`. If the
+  script says they're missing, run `npm run vendor` (`scripts/fetch-vendor.sh`).
+- **For `--test`:** Python and Firefox (`test/run.py`, `test/smoke.py`).
+- **For `--sign`:** AMO API credentials (see [Signing](#signing-for-yourself---sign)).
+
+## What the script does, in order
+
+1. **Checks the tools:** Node.js, and `web-ext` in `node_modules`.
+2. **Checks the signing credentials** (only with `--sign`), before anything is built.
+3. **Checks the versions:** `src/manifest.json` and `package.json` must have the same version.
+4. **Checks the vendored files:** `src/vendor/tesseract/VERSIONS` must be there; its contents
+   are printed.
+5. **Runs the tests** (only with `--test`): `python test/run.py`, then `python test/smoke.py`.
+6. **Lints** with `web-ext lint --source-dir src`. It fails on errors. Three warnings from
+   the bundled tesseract.js are known and expected.
+7. **Builds** `dist/ui-enhancements-for-bandcamp-<version>.xpi` (unsigned).
+8. **Checks the package's contents:** `manifest.json` at the top, and no files that shouldn't
+   ship (`.env`, `.firefox-profile`, `node_modules`, `test`, `temp`, `.git`, `.idea`,
+   `__pycache__`, hidden files, `.map`, `.log`, `.py`).
+9. **Signs** (only with `--sign`): see below.
+10. **Prints** the package's path, size and SHA-256 (and the signed file's path).
+
+It stops at the first problem with an `ERROR:` line saying what to fix.
+
+## Before each release
+
+1. Bump the version in **both** `src/manifest.json` and `package.json` (for example 0.3.2 →
+   0.3.3). AMO accepts each version number once, whether signed unlisted or listed.
+2. Commit the changes.
+3. Run `sh scripts/build-xpi.sh --test` and check that everything passes.
+
+## Signing for yourself (`--sign`)
+
+Firefox only installs add-ons signed by Mozilla for good. An unsigned package only loads
+temporarily (about:debugging → This Firefox → Load Temporary Add-on) and is gone when Firefox
+restarts. `--sign` uses AMO's **unlisted** channel: Mozilla signs the package after automatic
+checks (usually minutes), it isn't published on addons.mozilla.org, and you install the file
+yourself.
+
+### One-time setup
+
+1. Sign in at https://addons.mozilla.org and open **Developer Hub → Manage API Keys**
+   (https://addons.mozilla.org/developers/addon/api/key/). Generate credentials: a JWT issuer
+   (the key, like `user:12345:67`) and a JWT secret.
+2. Give them to the script in **one** of these ways:
+   - in the environment:
+     ```sh
+     export WEB_EXT_API_KEY="user:12345:67"
+     export WEB_EXT_API_SECRET="…"
+     ```
+   - or as two lines in `.env` at the repository's top (git-ignored, never committed):
+     ```
+     WEB_EXT_API_KEY=user:12345:67
+     WEB_EXT_API_SECRET=…
+     ```
+     The script reads only these two names from `.env`. `export`, quotes and Windows line
+     endings are fine.
+3. Keep the secret private: anyone with it can upload add-ons as you. If it leaks, revoke it
+   on the same AMO page and generate new credentials.
+
+### Each time
+
+```sh
+sh scripts/build-xpi.sh --test --sign
+```
+
+After the usual steps, it runs `web-ext sign --channel unlisted`: it uploads `src/` to AMO,
+waits for the signing and downloads the result. The signed file is saved as:
+
+```
+dist/ui-enhancements-for-bandcamp-<version>-signed.xpi
+```
+
+Install it in Firefox: **about:addons → gear menu → Install Add-on From File…**, then pick the
+signed file. It stays installed across restarts and updates in place when you install a newer
+signed version.
+
+The first signing creates the add-on on AMO (unlisted, under the ID in
+`src/manifest.json`: `ui-enhancements-bandcamp@lazercat619`). Later signings add versions
+to it.
+
+## Publishing on addons.mozilla.org (listed)
+
+`--sign` doesn't publish. To make the extension public (also the reliable way to install it
+on Firefox for Android; see `docs/notes.md`, "Installing on Android"):
+
+1. Bump the version and run `sh scripts/build-xpi.sh --test` (without `--sign`).
+2. Upload `dist/ui-enhancements-for-bandcamp-<version>.xpi` at
+   https://addons.mozilla.org/developers/addon/submit/, or as a new version of the existing
+   add-on in the Developer Hub.
+3. Fill in the listing (name, summary, description, categories, screenshots, support links,
+   privacy notes) and mark it compatible with Firefox for Android if wanted.
+4. Mozilla reviews listed add-ons. Reviewers may ask about the bundled tesseract.js files:
+   they're unmodified npm releases, listed with their versions in
+   `src/vendor/tesseract/VERSIONS` and fetched by `scripts/fetch-vendor.sh`. The rest of the
+   code isn't minified or generated, so no separate source archive is needed.
+
+An add-on can have unlisted and listed versions, but each version number is used once
+across both.
+
+## Mozilla's add-on policies
+
+Checked against https://extensionworkshop.com/documentation/publish/add-on-policies/ (last
+updated 2026-12-01) on 2026-12-08:
+
+- **Self-contained:** no remote code. OCR uses the bundled tesseract.js (its WebAssembly core
+  and English data load from the extension). No `eval` or `new Function` in the extension's
+  own code.
+- **Data:** nothing is sent to the developer or any third party; only bandcamp.com (as part of
+  what each feature does) and a picture address you give Code Sifter. Everything kept stays in
+  the extension's storage. The manifest declares `"data_collection_permissions": { "required":
+  ["none"] }` with no `optional` list (Firefox's built-in data consent,
+  https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/):
+  - Optional data collection is off until the user opts in after installing; it suits a feature
+    that sends data only once switched on. Every feature here talks to Bandcamp from the start,
+    so nothing fits that list.
+  - The page defines transmission as data handled "outside the add-on or the local browser".
+    Read literally that could include Bandcamp, so the reasoning goes in the reviewers' notes
+    (below). If a reviewer disagrees, the cautious declaration is `"required":
+    ["websiteActivity", "websiteContent"]`, which Firefox shows at install.
+  - Built-in consent needs Firefox 140 (desktop) and 142 (Android): `strict_min_version` is
+    `140.0` (`gecko`) and `142.0` (`gecko_android`), as the page suggests for new extensions.
+- **Encrypted connections only:** Code Sifter takes `https://` picture addresses (and `data:`);
+  an `http://` address gets a message saying Mozilla's policies don't allow it. The optional
+  permission is `https://*/*` only.
+- **Private browsing:** `"incognito": "not_allowed"`, so the extension never runs in private
+  windows. Its storage is shared with normal windows and isn't cleared when a private session
+  ends, so running there would keep private-window data.
+- **No surprises:** everything that changes your Bandcamp account (wishlist, Dismiss, favorite
+  track and comment, Redeem) is a direct click.
+
+For the listing and the reviewers' notes:
+
+- Say what it can change on your Bandcamp account, always on a click, and that most
+  features need a Bandcamp login. Keep "Unofficial" in the description.
+- Explain how to test without an account: dark mode, the discography table, Code Sifter's OCR
+  and the player work on public pages.
+- Describe Code Sifter plainly: it checks codes you already have (from your picture or typed),
+  1 second apart, and redeems only when you press Redeem.
+- tesseract.js is an unmodified npm release (`src/vendor/tesseract/VERSIONS`,
+  `scripts/fetch-vendor.sh`).
+- Why "no data collection": suggested wording for the notes to reviewers:
+
+  > The extension declares no data collection. Its only network traffic is to bandcamp.com,
+  > the site it enhances: the same requests Bandcamp's own pages make (reading release
+  > details, your collection and wishlist; adding to or removing from your wishlist, setting
+  > an album's favorite track and comment, dismissing a new release, checking or redeeming a
+  > download code), sent with your existing Bandcamp login and only to Bandcamp. Nothing is
+  > sent to the developer or any other party, and there are no analytics. Everything the
+  > extension keeps (settings, caches, play counts, favorites) stays in its own storage in the
+  > browser. The one other request is a picture address the user types into Code Sifter
+  > (https only), downloaded to read codes from it.
+
+## Troubleshooting
+
+| Message | What to do |
+| --- | --- |
+| `WEB_EXT_API_KEY isn't set` (or `…SECRET`) | Set the credentials (see One-time setup). |
+| `src/manifest.json says X but package.json says Y` | Make the two versions match. |
+| `src/vendor/tesseract is missing` | Run `npm run vendor`. |
+| Lint errors | Fix what `web-ext lint` lists. The three tesseract.js warnings alone don't stop the build. |
+| `Files that should not ship` | Move the listed files out of `src/`. |
+| `Signing failed` saying the version exists | That version was already signed or uploaded: bump the version. |
+| `Signing failed` with an authentication error | Wrong or revoked key or secret: check them on AMO's API keys page. |
+| Signing waits a long time | Mozilla's checks are taking a while. `web-ext` keeps waiting; if it gives up, the signed file can also be downloaded from the add-on's page in the Developer Hub. |

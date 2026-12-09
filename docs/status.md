@@ -46,6 +46,8 @@ Last updated 2026-12-07. Read this first when resuming.
   track. Price label on each story ("$1 or more", "Name your price"). Track list beside each
   album's cover, supported by under it.
 - `docs/plan-chrome.md`: Firefox first; the Chrome port starts once the UI design is settled.
+- `docs/build-and-sign.md`: building the .xpi, signing it for yourself (`--sign`, unlisted) and
+  publishing on addons.mozilla.org.
 - `docs/plan-new-releases-tab.md`: a tab on your own profile page
   listing recent releases by followed artists (from the feed page's 40, kept 60 days),
   newest first, Albums/Tracks/Name your price only checkboxes, New marks, artist filter,

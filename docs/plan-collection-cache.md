@@ -4,7 +4,7 @@ Started 2026-12-07. Status: planning, nothing built yet.
 
 ## Goals
 
-1. **Speed.** A large collection (`bandcamp.com/smug_dog` has 5,103 items) shows in full at
+1. **Speed.** A large collection shows in full at
    once from a copy kept in the browser, instead of 20 items at a time as you scroll.
 2. **Custom order.** Arrange the collection in your own order, and see it that way on your
    collection page.
