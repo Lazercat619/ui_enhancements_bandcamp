@@ -1,6 +1,6 @@
 # Plan: cached collection and custom order
 
-Started 2026-12-07. Status: planning, nothing built yet.
+Started 2026-12-07. Status: built 2026-12-07 (0.3.x), syncing between devices still to come.
 
 ## Goals
 

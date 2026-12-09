@@ -6,15 +6,10 @@ and testing, not a rewrite.
 
 ## Already done
 
-- `src/shared/platform.js` is the only place that knows which browser it is. It's loaded
-  first in every extension context (background, pages, content scripts).
-  - In Chrome it points `browser` at `chrome`. Chrome's Manifest V3 APIs return promises too,
-    so `browser.tabs.query(...)` and the like work unchanged.
-  - `Platform.onMessage(listener)` replaces `browser.runtime.onMessage.addListener`. Firefox
-    lets a listener return a promise; Chrome needs `sendResponse`, which both support.
-- Everything else already works in both: page-context scripts use `world: "MAIN"` (not
-  Firefox's `wrappedJSObject`), OCR runs in an extension page with `'wasm-unsafe-eval'`,
-  and the layouts are standard CSS (`:has()` included).
+`src/shared/platform.js` (see `architecture.md`, How the code is organized) and run-time script
+registration (`background/content-scripts.js`) work the same way in Chrome: `browser` points at
+`chrome`, whose Manifest V3 APIs return promises; MAIN-world scripts can be registered since
+Chrome 111. OCR's `'wasm-unsafe-eval'` and the layouts' CSS (`:has()` included) work in both.
 
 ## Rules for new code
 
@@ -48,12 +43,3 @@ and testing, not a rewrite.
    Firefox-only.
 6. **Publishing:** the Chrome Web Store needs its own listing, review and a one-time
    developer fee.
-
-## Feature scripts registered at run time (2026-12-07)
-
-Feature scripts are no longer in the manifest: `src/background/content-scripts.js` registers
-them with `scripting.registerContentScripts` while each feature is on (MAIN-world ones
-included, `persistAcrossSessions: true`), and adds a feature to open tabs with
-`scripting.executeScript`/`insertCSS` when it's turned on. Chrome has the same API (MAIN world
-in registered scripts since Chrome 111); its service worker must register its listeners at
-the top level, as this file does.

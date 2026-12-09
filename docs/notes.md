@@ -1,8 +1,9 @@
 # Bandcamp code checker: Firefox extension, planning notes
 
-Notes from a Claude Code session on 2026-12-04, carried over from the Site Watcher
-project. Hand this file to Claude at the start of the first session in the new repo
-(for example, copy it in as `docs/notes.md`, or start with "read the notes in docs/notes.md").
+Research and the first design for Code Sifter, from 2026-12-04, before this project started.
+Kept for its findings about Bandcamp's redeem page, which still hold. Where the design below
+differs from what was built (1 s between codes, no right-click menu), `architecture.md` and the
+code are current.
 
 ## Goal
 

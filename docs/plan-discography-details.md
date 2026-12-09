@@ -1,6 +1,6 @@
 # Plan: release details on artist discography pages
 
-Started 2026-12-07. Status: planning, nothing built yet.
+Started 2026-12-07. Status: built 2026-12-07.
 
 ## Goal
 

@@ -42,8 +42,8 @@ It stops at the first problem with an `ERROR:` line saying what to fix.
 
 ## Before each release
 
-1. Bump the version in **both** `src/manifest.json` and `package.json` (for example 0.3.2 →
-   0.3.3). AMO accepts each version number once, whether signed unlisted or listed.
+1. Bump the version in `src/manifest.json`, `package.json` and `package-lock.json` (for
+   example 0.3.9 → 0.3.10). AMO accepts each version number once, whether signed unlisted or listed.
 2. Commit the changes.
 3. Run `sh scripts/build-xpi.sh --test` and check that everything passes.
 
