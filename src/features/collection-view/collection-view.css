@@ -60,7 +60,8 @@ html[data-bct-cview-ready] #collection-search { display: none !important; }
 .bct-cv-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .bct-cv-text { padding-top: 6px; line-height: 1.3; }
 .bct-cv-title { font-weight: bold; color: #333; }
-.bct-cv-item a:hover .bct-cv-title { text-decoration: underline; }
+/* Pointer on the title or the artist: both underlined (they open the release). */
+.bct-cv-title:hover, .bct-cv-title:hover + .bct-cv-artist, .bct-cv-text:has(.bct-cv-artist:hover) .bct-cv-title, .bct-cv-artist:hover { text-decoration: underline; }
 .bct-cv-artist { color: #555; }
 /* Another fan's collection: "appears in N collections". */
 .bct-cv-collected { color: #888; font-size: 11px; margin-top: 2px; }

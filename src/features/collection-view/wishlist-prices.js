@@ -149,6 +149,14 @@
     }).observe(root, { attributes: true, attributeFilter: ["data-bct-cview"] });
   }
 
+  // A wishlist item's title (Bandcamp's link opens a new tab) opens the release in this tab, while
+  // the view is on. Ctrl / Shift / middle click still open a new one.
+  document.addEventListener("click", (event) => {
+    if (!on() || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest?.("#wishlist-items a.item-link[href]");
+    if (link?.target === "_blank") link.removeAttribute("target");
+  }, true);
+
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
   else start();
 })();

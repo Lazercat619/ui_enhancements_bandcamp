@@ -155,9 +155,8 @@
     const li = el("li", `bct-cv-item${item.h ? " bct-cv-hidden" : ""}`);
     const link = el("a");
     link.href = item.u;
-    // Opens the release in a new tab, like Bandcamp's own collection grid.
-    link.target = "_blank";
-    link.rel = "noopener";
+    // Opens the release in this tab (Ctrl+click or middle click: a new one). With the player on, a
+    // click on the cover plays it instead (onGridClick).
     const cover = el("div", "bct-cv-cover");
     if (item.art) {
       const img = el("img");
@@ -243,8 +242,12 @@
 
   let entries = []; // { item, li, order, text }
 
+  // Covers drawn from the larger pictures: grid covers over 180 px.
+  const largeArt = (layout) => layout.view !== "list" && layout.gridSize > 180;
+  let drawnLarge = null; // largeArt when the items were last drawn
+
   function drawAll() {
-    const large = state.layout.view !== "list" && state.layout.gridSize > 180;
+    const large = drawnLarge = largeArt(state.layout);
     // Each item's element is made the first time it's drawn, not all 4,639 up front.
     entries = state.cache.items.map((item, order) => ({
       item, order, text: `${item.t} ${item.a}`.toLowerCase(),
@@ -1800,9 +1803,15 @@
   }).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-bct-cview", "data-bct-cview-wide"] });
 
   Toolkit.load().then((all) => { state.layout = all.collectionLayout; });
+  // The collection layout's settings (grid or list, cover size, full width): the size is a CSS
+  // variable, so moving the hub's slider only sets it; the items are drawn again only when their
+  // pictures change size (largeArt), not on each step.
   Toolkit.watch((all) => {
+    const before = JSON.stringify(state.layout);
     state.layout = all.collectionLayout;
-    if (ui) render();
+    if (!ui || JSON.stringify(state.layout) === before) return;
+    layoutAttributes();
+    if (state.cache && largeArt(state.layout) !== drawnLarge) drawAll();
   });
   Toolkit.follow("collectionView", (settings) => {
     state.settings = settings;

@@ -577,15 +577,13 @@
     const li = el("li", "bct-nr-item");
     li.dataset.key = item.k;
     // The cover and the text (title and artist, one link: both underlined together) each open
-    // the release's page in a new tab.
-    const newTab = (a) => {
+    // the release's page in this tab (Ctrl+click or middle click: a new one).
+    const toRelease = (a) => {
       a.href = item.u;
-      a.target = "_blank";
-      a.rel = "noopener";
       return a;
     };
-    const coverLink = newTab(el("a", "bct-nr-coverlink"));
-    const link = newTab(el("a", "bct-nr-link"));
+    const coverLink = toRelease(el("a", "bct-nr-coverlink"));
+    const link = toRelease(el("a", "bct-nr-link"));
     const cover = el("div", "bct-nr-cover");
     if (item.art) {
       const img = el("img");

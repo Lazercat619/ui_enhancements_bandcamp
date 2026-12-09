@@ -65,6 +65,11 @@
     // The scan's wait between releases: 0.25 to 3 s (the hub's slider); a longer one saved
     // before the slider changed (it went to 10 s) counts as 3 s.
     all.discographyTable.delay = Math.min(3000, Math.max(250, Number(all.discographyTable.delay) || 500));
+    // The grid's cover size: 100 to 300 px (the hub's slider); a larger one saved before the
+    // slider changed (it went to 400 px) counts as 300.
+    all.collectionLayout.gridSize = Math.min(300, Math.max(100, Number(all.collectionLayout.gridSize) || 180));
+    // Grid only: the hub's grid or list choice was removed (2026-12-08); a saved "list" counts as grid.
+    all.collectionLayout.view = "grid";
     return all;
   }
 
@@ -91,10 +96,19 @@
   const followed = new Set();
 
   // Calls apply(settings) with a feature's settings now and whenever they change.
+  // apply(settings) now and whenever this feature's settings change: not when another feature's
+  // do (a slider in the hub saves on each step, and redrawing on each one is slow).
   function follow(id, apply) {
     followed.add(id);
-    load().then((all) => apply(all[id]));
-    watch((all) => apply(all[id]));
+    let last = null;
+    const changed = (all) => {
+      const json = JSON.stringify(all[id]);
+      if (json === last) return;
+      last = json;
+      apply(all[id]);
+    };
+    load().then(changed);
+    watch(changed);
   }
 
   // Shows a layout feature's settings to its stylesheet as attributes on <html>, which

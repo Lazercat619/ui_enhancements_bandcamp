@@ -37,9 +37,10 @@ function fakeStorage(saved = {}) {
   return data;
 }
 await test("settings: defaults fill in what isn't saved", async () => {
-  fakeStorage({ features: { collectionLayout: { enabled: true, view: "list" } } });
+  // A saved "list" counts as grid: the grid or list choice is gone.
+  fakeStorage({ features: { collectionLayout: { enabled: true, fullWidth: false, view: "list" } } });
   const all = await Toolkit.load();
-  eq([all.collectionLayout.enabled, all.collectionLayout.view, all.collectionLayout.gridSize], [true, "list", 180]);
+  eq([all.collectionLayout.enabled, all.collectionLayout.fullWidth, all.collectionLayout.view, all.collectionLayout.gridSize], [true, false, "grid", 180]);
   eq(all.discographyTable, Toolkit.FEATURES.discographyTable);
 });
 await test("settings: update changes one feature and keeps the rest", async () => {

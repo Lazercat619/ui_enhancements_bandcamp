@@ -37,19 +37,14 @@
       <h3><label><input type="checkbox" name="enabled"> Collection and wishlist</label></h3>
       <p class="muted">How collections and wishlists look on fan pages (bandcamp.com/<i>name</i>):</p>
       <ul class="muted">
-        <li><b>Grid or list,</b> with the cover size you choose.</li>
+        <li><b>Cover size</b> of your choice.</li>
         <li><b>Full width:</b> use the whole window instead of Bandcamp's narrow column.</li>
         <li><b>Less clutter:</b> hide "appears in other collections", the favorite track menu, and the download and hide menus.</li>
         <li><b>Also used by</b> the custom profile layout's collection view.</li>
       </ul>
       <fieldset>
         <legend class="visually-hidden">Collection layout settings</legend>
-        <p class="row">View:
-          <label><input type="radio" name="view" value="grid"> Grid</label>
-          <label><input type="radio" name="view" value="list"> List</label>
-        </p>
-        <p class="size grid-only"><label>Cover size <input type="range" name="gridSize" min="100" max="400" step="10"></label> <output></output></p>
-        <p class="size list-only"><label>Cover size <input type="range" name="listSize" min="40" max="160" step="4"></label> <output></output></p>
+        <p class="size"><label>Cover size <input type="range" name="gridSize" min="100" max="300" step="10"></label> <output></output></p>
         <p><label><input type="checkbox" name="fullWidth"> Use the full window width</label></p>
         <p><label><input type="checkbox" name="hideCollectedBy"> Hide “appears in other collections”</label></p>
         <p><label><input type="checkbox" name="hideFavoriteTrack"> Hide set favorite track menu</label></p>
@@ -126,7 +121,7 @@
         <li><b>Hover cards:</b> a fan's numbers on their picture in followers and following; on another fan's artists &amp; labels, an artist's genre, releases and how many you both own.</li>
         <li><b>Wishlist and playlists:</b> full width, with prices on the wishlist.</li>
       </ul>
-      <p class="muted">Uses the grid or list setting above. Off: Bandcamp's own pages.</p>
+      <p class="muted">Uses the cover size above. Off: Bandcamp's own pages.</p>
       <fieldset>
         <legend class="visually-hidden">Collection view settings</legend>
         <!-- The new releases tab's own setting (data-feature: saved there). -->
