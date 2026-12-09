@@ -129,6 +129,11 @@
   const entryFor = (item) => (isRead(item) ? item : pickedStub(item));
 
   // Is `entry` the release `item` names? By key when both have one, else by page address.
+  // A single track's release (key t…, or a /track/ address), not an album.
+  function isTrackRelease(x) {
+    return Boolean(x?.key?.startsWith("t") || /\/track\//.test(x?.url ?? ""));
+  }
+
   function sameRelease(entry, item) {
     if (entry?.key && item?.key) return entry.key === item.key;
     return Boolean(entry?.url && item?.url && samePage(entry.url, item.url));
@@ -155,10 +160,13 @@
   // trackId, pick (one-track lists: a track id, or "featured") }. Returns "toggle" (it's the
   // release playing now, at the same track or none given), "replace" (clear the queue and play
   // it), { jump: { r, t } } (it's in the queue: play it there), or "ask" (the queue has more than
-  // one release and this isn't one of them).
+  // one release and this isn't one of them). A whole album asked for (no pick) isn't "in the
+  // queue" when only one of its tracks is (a featured track from the feed or the wishlist): it's
+  // played as a release not queued. (A single track's release is whole either way.)
   function playDecision(queue, at, clicked) {
     if (!queue?.length) return "replace";
-    const r = queue.findIndex((x) => sameRelease(x, clicked));
+    const partOf = (x) => x.pick != null && clicked.pick == null && !isTrackRelease(x) && !isTrackRelease(clicked);
+    const r = queue.findIndex((x) => sameRelease(x, clicked) && !partOf(x));
     if (r < 0) return queue.length > 1 ? "ask" : "replace";
     const release = queue[r];
     let t = null;

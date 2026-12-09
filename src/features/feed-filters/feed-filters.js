@@ -1,6 +1,8 @@
 // Feed filters (docs/plan-feed-filters.md): on your feed (bandcamp.com/<you>/feed), a bar above
 // the stories to show only the kinds you want (new releases, fans' purchases,
-// listening suggestions, …), name your price only, no preorders; a
+// listening suggestions, …), name your price only, no preorders, no single tracks (nor albums
+// of one track: their details read, one at a time, while that's on), none you've listened to; a
+// Listened box in the top-left corner of each release's cover; a
 // price label on each release; the stories as wide as the bar, with the sidebar hidden. Filtering only hides stories
 // (data-bct-ff-hidden), so turning a filter off shows them again at once; stories Bandcamp adds
 // while you scroll are filtered as they arrive. Prices come from the page's first stories and
@@ -73,6 +75,147 @@
   let settings = null;
   let ui = null;
 
+  // Listened, as in the discography table and on profiles (shared/marks.js): your own mark when
+  // you set one, otherwise ticked for releases you own and have played in the extension's player.
+  const listened = { marks: {}, plays: {}, owned: new Set(), loaded: false };
+  function isListened(key) {
+    const mark = listened.marks[key]?.l;
+    return mark === undefined ? Boolean(listened.owned.has(key) && listened.plays[key]?.n) : mark;
+  }
+  async function loadListened() {
+    if (listened.loaded) return;
+    listened.loaded = true;
+    let me = null;
+    try { me = JSON.parse(document.getElementById("pagedata")?.dataset.blob || "{}").identities?.fan?.id ?? null; } catch { /* no page data */ }
+    const { plays, library } = await browser.storage.local.get(["plays", "library"]);
+    listened.plays = plays ?? {};
+    if (me && library?.fanId === me) listened.owned = new Set(library.owned ?? []);
+    listened.marks = await Marks.load();
+    // Marked in another tab (or the player counting a play): the feed follows.
+    Marks.watch((marks) => {
+      listened.marks = marks;
+      paintBoxes();
+      if (settings?.hideListened) apply();
+    });
+    browser.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local") return;
+      if (changes.plays) listened.plays = changes.plays.newValue ?? {};
+      const lib = changes.library?.newValue;
+      if (me && lib?.fanId === me) listened.owned = new Set(lib.owned ?? []);
+      if (changes.plays || lib) paintBoxes();
+      if ((changes.plays || lib) && settings?.hideListened) apply();
+    });
+    paintBoxes();
+    if (settings?.hideListened) apply();
+  }
+
+  // ---- Single tracks ----
+  // A track's story is one by its key (t…). An album of one track is known from its details
+  // (background/releases.js, stored as "release:<key>": the feed layout's track lists read them
+  // too): those stored are read at the start; with Hide tracks on, the albums not known yet are
+  // asked for, one at a time, a pause after each network request. Until known, an album shows.
+  const trackCount = new Map(); // album key → number of tracks
+  const looked = new Set(); // album keys looked for in storage
+  const asked = new Set();
+  const askQueue = [];
+  let asking = false;
+  function albumStories() {
+    return [...document.querySelectorAll("#story-list > li.story")].filter((li) => /^a\d+$/.test(keyOf(li)) && RELEASE_TYPES.has(storyType(li)));
+  }
+  async function readStoredCounts() {
+    const keys = [...new Set(albumStories().map(keyOf))].filter((k) => !trackCount.has(k) && !looked.has(k));
+    if (!keys.length) return;
+    for (const k of keys) looked.add(k);
+    const stored = await browser.storage.local.get(keys.map((k) => `release:${k}`));
+    let found = false;
+    for (const k of keys) {
+      const tracks = stored[`release:${k}`]?.tracks;
+      if (Array.isArray(tracks)) {
+        trackCount.set(k, tracks.length);
+        found = true;
+      }
+    }
+    if (found && settings?.hideTracks) apply();
+  }
+  function askCounts() {
+    if (!settings?.hideTracks) return;
+    for (const li of albumStories()) {
+      const key = keyOf(li);
+      if (trackCount.has(key) || asked.has(key)) continue;
+      asked.add(key);
+      askQueue.push({ key, bandId: li.querySelector("[data-collect-band]")?.dataset.collectBand ?? "" });
+    }
+    drainCounts();
+  }
+  async function drainCounts() {
+    if (asking) return;
+    asking = true;
+    while (askQueue.length && settings?.enabled && settings.hideTracks) {
+      const job = askQueue.shift();
+      let network = false;
+      try {
+        if (!trackCount.has(job.key) && job.bandId) {
+          const answer = await browser.runtime.sendMessage({ type: "release:get", key: job.key, bandId: job.bandId });
+          if (answer?.error) throw new Error(answer.error);
+          network = answer.network;
+          if (Array.isArray(answer.entry?.tracks)) trackCount.set(job.key, answer.entry.tracks.length);
+          apply();
+        }
+      } catch {
+        // left shown
+      }
+      if (network && askQueue.length) await new Promise((r) => setTimeout(r, 500));
+    }
+    asking = false;
+  }
+  // Details read elsewhere (the track lists, another tab): their counts too.
+  browser.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local") return;
+    let found = false;
+    for (const [name, change] of Object.entries(changes)) {
+      if (!name.startsWith("release:a") || !Array.isArray(change.newValue?.tracks)) continue;
+      trackCount.set(name.slice(8), change.newValue.tracks.length);
+      found = true;
+    }
+    if (found && settings?.hideTracks) apply();
+  });
+  const isSingleTrack = (key) => key.startsWith("t") || trackCount.get(key) === 1;
+  // New stories (or the filter turned on): their stored counts, then, with the filter on, the rest.
+  let counting = Promise.resolve();
+  function countSoon() {
+    counting = counting.then(readStoredCounts).then(askCounts).catch(() => {});
+  }
+
+  // The Listened box on a release's cover: the same mark as the filter's (and the discography
+  // table's). Unticking one that's ticked for you is remembered (l: false), as there.
+  function addBox(li) {
+    const key = keyOf(li);
+    const art = li.querySelector(".tralbum-art-container");
+    if (!key || !RELEASE_TYPES.has(storyType(li)) || !art || art.querySelector(".bct-ff-listened")) return;
+    const box = el("input", "bct-ff-listened");
+    box.type = "checkbox";
+    box.dataset.key = key;
+    const title = li.querySelector(".collection-item-title")?.textContent.trim() ?? "";
+    box.setAttribute("aria-label", `Listened: ${title}`);
+    // Its own click only: not the cover's, which plays (Bandcamp's player; the extension's
+    // ignores clicks on the box).
+    for (const type of ["mousedown", "pointerdown", "click"]) box.addEventListener(type, (event) => event.stopPropagation());
+    box.addEventListener("change", () => {
+      const owned = Boolean(listened.owned.has(key) && listened.plays[key]?.n);
+      Marks.set(key, "l", box.checked, { keepFalse: owned }).catch(() => paintBox(box));
+    });
+    paintBox(box);
+    art.append(box);
+  }
+  function paintBox(box) {
+    const key = box.dataset.key;
+    box.checked = listened.loaded && isListened(key);
+    box.title = !box.checked ? "Mark as listened"
+      : listened.marks[key]?.l === undefined ? "Listened: you own this and have played it in the extension's player (click to untick)"
+      : "Listened (click to untick)";
+  }
+  const paintBoxes = () => document.querySelectorAll("#story-list .bct-ff-listened").forEach(paintBox);
+
   function hiddenBy(li) {
     const s = settings;
     const kind = kindOf(li);
@@ -84,6 +227,8 @@
       if (s.nyp && !(price && price.purchasable && !price.set && !price.min)) return true;
       if (s.hidePreorders && price?.preorder) return true;
     }
+    if (s.hideListened && release && isListened(key)) return true;
+    if (s.hideTracks && release && isSingleTrack(key)) return true;
     return false;
   }
 
@@ -115,8 +260,10 @@
       li.toggleAttribute("data-bct-ff-hidden", hide);
       if (!hide) shown++;
       showPrice(li);
+      addBox(li);
     }
     if (ui) showCounts(stories.length, shown, perKind);
+    if (albumStories().some((li) => !looked.has(keyOf(li)) || (settings.hideTracks && !trackCount.has(keyOf(li)) && !asked.has(keyOf(li))))) countSoon();
   }
 
   // ---- The bar ----
@@ -164,15 +311,19 @@
     const nyp = checkbox("Name your price only", settings.nyp, (on) => save({ nyp: on }),
       "Releases with no minimum price. Free downloads look the same in the feed's data, so they're included.");
     const pre = checkbox("Hide preorders", settings.hidePreorders, (on) => save({ hidePreorders: on }));
+    const singles = checkbox("Hide tracks", settings.hideTracks, (on) => save({ hideTracks: on }),
+      "Single tracks, and albums of only one track (each album's details are read, one at a time, while this is on).");
+    const heard = checkbox("Hide listened", settings.hideListened, (on) => save({ hideListened: on }),
+      "Releases you've marked Listened (the discography table, profiles), or own and have played in the extension's player.");
     const count = el("span", "bct-ff-count");
     count.setAttribute("aria-live", "polite");
     const all = el("button", "bct-ff-button", "Show all");
     all.type = "button";
     all.addEventListener("click", () => {
-      save({ kindsOff: [], nyp: false, hidePreorders: false });
+      save({ kindsOff: [], nyp: false, hidePreorders: false, hideListened: false, hideTracks: false });
       refreshBar();
     });
-    kindsRow.append(nyp.wrap, pre.wrap);
+    kindsRow.append(nyp.wrap, pre.wrap, singles.wrap, heard.wrap);
     itemRow.append(count, all);
 
     bar.append(kindsRow, itemRow);
@@ -180,7 +331,7 @@
     const wide = document.getElementById("dash-container");
     if (wide?.contains(list)) wide.prepend(bar);
     else list.before(bar);
-    ui = { bar, kindBoxes, kindCounts, nyp, pre, count, all };
+    ui = { bar, kindBoxes, kindCounts, nyp, pre, singles, heard, count, all };
     return true;
   }
 
@@ -189,6 +340,8 @@
     for (const [id, { input }] of ui.kindBoxes) input.checked = !settings.kindsOff.includes(id);
     ui.nyp.input.checked = settings.nyp;
     ui.pre.input.checked = settings.hidePreorders;
+    ui.heard.input.checked = Boolean(settings.hideListened);
+    ui.singles.input.checked = Boolean(settings.hideTracks);
     apply();
   }
 
@@ -210,6 +363,7 @@
   let observer = null;
   function start() {
     readInitialPrices();
+    loadListened().catch((err) => console.warn("Feed filters: couldn't read your Listened marks:", err));
     if (!buildBar()) return false;
     let pending = false;
     observer = new MutationObserver(() => {
@@ -228,7 +382,7 @@
     ui?.bar.remove();
     ui = null;
     for (const li of document.querySelectorAll("li.story[data-bct-ff-hidden]")) li.removeAttribute("data-bct-ff-hidden");
-    for (const label of document.querySelectorAll(".bct-ff-price")) label.remove();
+    for (const label of document.querySelectorAll(".bct-ff-price, .bct-ff-listened")) label.remove();
   }
 
   Toolkit.follow("feedFilters", (next) => {

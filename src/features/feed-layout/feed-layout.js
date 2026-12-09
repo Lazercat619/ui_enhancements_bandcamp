@@ -1,5 +1,6 @@
 // Music feed (bandcamp.com/<fan>/feed): shows each album story's track list to the right of
-// its cover, with Bandcamp's "supported by" under it and the release's description below.
+// its cover (setting showTracks, off by default), with Bandcamp's "supported by" under it and
+// the release's description below (unless hideAbout). Neither: no release details are requested.
 // Layout is in feed-layout.css, scoped by data-bct-feed on <html>.
 //
 // The feed's own data has only each story's featured track, so the list comes from the
@@ -195,9 +196,17 @@
   // Part of the feed filters feature: on whenever "New Music Feed Layout" is.
   Toolkit.follow("feedFilters", (settings) => {
     root.toggleAttribute("data-bct-feed", Boolean(settings.enabled));
-    root.toggleAttribute("data-bct-feed-about", Boolean(settings.enabled && settings.showAbout));
-    if (!settings.enabled) return stop();
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
-    else start();
+    root.toggleAttribute("data-bct-feed-tracks", Boolean(settings.enabled && settings.showTracks));
+    const showAbout = !settings.hideAbout;
+    root.toggleAttribute("data-bct-feed-about", Boolean(settings.enabled && showAbout));
+    root.toggleAttribute("data-bct-feed-nosupporters", Boolean(settings.enabled && settings.hideSupporters));
+    // The details are read for the track list or the description: with neither, not at all.
+    if (!settings.enabled || !(settings.showTracks || showAbout)) return stop();
+    const go = () => {
+      start();
+      document.querySelectorAll("li.story").forEach(prepare); // turned on with stories already there
+    };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go, { once: true });
+    else go();
   });
 })();

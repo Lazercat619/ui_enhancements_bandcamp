@@ -30,8 +30,12 @@
       kindsOff: [], // kinds of story hidden: nr, fp, df, np, nf, other
       nyp: false, // name your price only
       hidePreorders: false,
+      hideListened: false, // releases you've marked Listened (shared/marks.js), or own and have played
+      hideTracks: false, // single tracks, and albums of one track (from each album's details)
       prices: true, // a price label on each release
-      showAbout: true, // the release's description under the track list (feed-layout.js)
+      showTracks: false, // each album's track list beside its cover (feed-layout.js); a cover click then plays the whole album
+      hideAbout: false, // hide the release's description under the track list (feed-layout.js)
+      hideSupporters: false, // hide each story's "supported by" section (feed-layout.css)
     },
     player: {
       enabled: false, // the bar at the bottom of Bandcamp's pages and the play buttons
@@ -68,6 +72,10 @@
     // The grid's cover size: 100 to 300 px (the hub's slider); a larger one saved before the
     // slider changed (it went to 400 px) counts as 300.
     all.collectionLayout.gridSize = Math.min(300, Math.max(100, Number(all.collectionLayout.gridSize) || 180));
+    // "Show the album's description" became "Hide album description" (2026-12-09): unticked
+    // before, ticked now.
+    if (saved?.feedFilters?.hideAbout === undefined && saved?.feedFilters?.showAbout === false) all.feedFilters.hideAbout = true;
+    delete all.feedFilters.showAbout;
     // Grid only: the hub's grid or list choice was removed (2026-12-08); a saved "list" counts as grid.
     all.collectionLayout.view = "grid";
     return all;

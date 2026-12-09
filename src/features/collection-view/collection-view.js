@@ -201,6 +201,14 @@
         heart.hidden = true; // until your wishlist is known
         cover.append(heart);
       }
+      // Another fan's collection, logged in: your Listened mark in the top-left corner, the same
+      // mark as the discography table's Listened column (shared/marks.js).
+      if (!state.own && !WISH && state.me) {
+        const listened = el("input", "bct-cv-listened");
+        listened.type = "checkbox";
+        listened.setAttribute("aria-label", `Listened: ${item.t}`);
+        cover.append(listened);
+      }
       // Shown on hover while the player is on: a click on the cover plays the release in the bar.
       const play = el("span", "bct-cv-play");
       play.setAttribute("aria-hidden", "true");
@@ -313,8 +321,23 @@
       heart.setAttribute("aria-label", `${on ? "Remove from" : "Add to"} your wishlist: ${item.t}`);
     }
 
+    // Listened, as the discography table has it: your own mark when you set one, otherwise
+    // ticked for releases you own and have played in the extension's player.
+    const playedOwned = (key) => Boolean(state.mine.has(key) && state.plays[key]?.n);
+    function isListened(key) {
+      const mark = state.marks[key]?.l;
+      return mark === undefined ? playedOwned(key) : mark;
+    }
+
     // Selection tick, star and folder mark of a drawn item.
     function updateItem(e) {
+      const listened = e.li.querySelector(".bct-cv-listened");
+      if (listened) {
+        listened.checked = isListened(e.item.k);
+        listened.title = listened.checked
+          ? (state.marks[e.item.k]?.l === undefined ? "Listened: you own this and have played it in the extension's player (click to untick)" : "Unmark as listened")
+          : "Mark as listened";
+      }
       const heart = e.li.querySelector(".bct-cv-heart");
       if (heart) paintHeart(heart, e.item);
       const lengthLine = e.li.querySelector(".bct-cv-length");
@@ -616,7 +639,7 @@
           }
           done += 1;
           ui.progress.value = done;
-          showStatus(`Reading genres from unknown albums… ${done.toLocaleString()} of ${todo.length.toLocaleString()}`);
+          showStatus(`Reading item info... ${done.toLocaleString()} of ${todo.length.toLocaleString()}`);
           if (done % 25 === 0) {
             flush();
             showGenresSoon();
@@ -652,7 +675,7 @@
       const hidden = state.cache.items.filter((i) => i.h).length;
       const left = genresLeft();
       ui.status.textContent = `${state.cache.items.length.toLocaleString()} items${hidden ? ` (${hidden.toLocaleString()} hidden)` : ""} · updated ${ago(state.cache.fetched)}`
-        + (left ? ` · genres of ${left.toLocaleString()} not read yet (Refresh now reads them)` : "");
+        + (left ? ` · genres of ${left.toLocaleString()} items not read yet` : "");
     }
 
     function layoutAttributes() {
@@ -1104,9 +1127,15 @@
         const item = items.get(heart.closest("li")?.dataset.key);
         if (item) paintHeart(heart, item);
       }
+      if (!state.own && ui) for (const e of matched.slice(0, drawn)) updateItem(e); // Listened: what you own
     }
 
     function onGridClick(event) {
+      // The Listened box: its own click (onGridChange), not the cover's.
+      if (event.target.closest(".bct-cv-listened")) {
+        event.stopPropagation();
+        return;
+      }
       const heart = event.target.closest(".bct-cv-heart");
       if (heart) {
         event.preventDefault();
@@ -1177,6 +1206,13 @@
     }
 
     function onGridChange(event) {
+      if (event.target.matches(".bct-cv-listened")) {
+        const key = event.target.closest("li").dataset.key;
+        // Unticking one that's ticked for you is remembered (l: false), as in the discography table.
+        Marks.set(key, "l", event.target.checked, { keepFalse: playedOwned(key) })
+          .catch((err) => showMessage(`Couldn't save the Listened mark: ${err.message}`));
+        return;
+      }
       if (!event.target.matches(".bct-cv-pick")) return;
       const key = event.target.closest("li").dataset.key;
       if (event.target.checked) state.selected.add(key); else state.selected.delete(key);
@@ -1871,6 +1907,7 @@
         if (area !== "local" || !changes[PLAYS_KEY]) return;
         state.plays = changes[PLAYS_KEY].newValue ?? {};
         sorted.sort = null;
+        if (!state.own && ui) for (const e of matched.slice(0, drawn)) updateItem(e); // Listened
       });
       // The order changed in another tab (or by an import there): follow it.
       browser.storage.onChanged.addListener((changes, area) => {

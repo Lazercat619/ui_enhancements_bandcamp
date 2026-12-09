@@ -137,15 +137,17 @@
       <h3><label><input type="checkbox" name="enabled"> Custom music feed layout</label></h3>
       <p class="muted">Your music feed, reworked:</p>
       <ul class="muted">
-        <li><b>Filter bar:</b> show only the kinds of stories you want, name your price only, no preorders.</li>
-        <li><b>Track lists</b> beside each album's cover (loaded as you scroll, kept).</li>
+        <li><b>Filter bar:</b> show only the kinds of stories you want, name your price only, no preorders, no single tracks, none you've listened to.</li>
+        <li><b>Track lists</b> beside each album's cover, if you choose (loaded as you scroll, kept).</li>
         <li><b>Hover cards:</b> a fan's name or picture shows their numbers, as on album pages.</li>
         <li><b>Full width:</b> the sidebar is hidden; your new releases are in your profile's new releases tab.</li>
       </ul>
       <fieldset>
         <legend class="visually-hidden">Music feed filter settings</legend>
         <p><label><input type="checkbox" name="prices"> A price label on each release ("Name your price", "$1 or more")</label></p>
-        <p><label><input type="checkbox" name="showAbout"> Show the album's description under its track list</label></p>
+        <p><label><input type="checkbox" name="showTracks"> Show each album's track list beside its cover; a click on the cover then plays the whole album from the first track (otherwise its featured track)</label></p>
+        <p><label><input type="checkbox" name="hideAbout"> Hide album description</label></p>
+        <p><label><input type="checkbox" name="hideSupporters"> Hide the "supported by" section (the fans who bought each album)</label></p>
       </fieldset>
     </form>
 

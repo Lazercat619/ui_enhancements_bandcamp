@@ -3,6 +3,7 @@
    untouched. */
 
 html:not([data-bct-feed]) .bct-feed-tracks,
+html:not([data-bct-feed-tracks]) .bct-feed-tracks,
 html:not([data-bct-feed]) .bct-feed-about-slot,
 html:not([data-bct-feed-about]) .bct-feed-about-slot {
   display: none !important;
@@ -37,6 +38,8 @@ html[data-bct-feed] li.story .tralbum-wrapper-col2 {
   padding: 0 !important;
 }
 html[data-bct-feed] li.story .bct-feed-tracks { grid-area: tracks; }
+/* "Hide the supported by section" (setting hideSupporters). */
+html[data-bct-feed-nosupporters] li.story .tralbum-wrapper-col2 { display: none !important; }
 html[data-bct-feed] li.story .bct-feed-about-slot { grid-area: about; }
 
 .bct-feed-head {

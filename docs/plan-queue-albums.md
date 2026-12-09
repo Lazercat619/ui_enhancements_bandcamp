@@ -109,7 +109,10 @@ and track rows), discography covers, the music feed, the wishlist and other one-
 - **The clicked release is already in the queue** (not the one playing): jump to it, at the
   track clicked, with no prompt, since nothing is lost. This also keeps one-track lists usable:
   playing from the wishlist queues up to 250 items on each side, so clicking another wishlist
-  item jumps instead of asking every time.
+  item jumps instead of asking every time. But a whole album asked for (a cover with the feed's
+  track lists on, an album page's play button) isn't "in the queue" when only one of its tracks
+  is (a featured track queued from the feed or the wishlist): it's played as a release not
+  queued, by the rules above (2026-12-09: the feed's covers otherwise played one track).
 - **Queue mode's Play selected** replaces the queue with no prompt: the button says what it does.
 
 Matching "in the queue": by release key when the click knows it (collection items, album pages),

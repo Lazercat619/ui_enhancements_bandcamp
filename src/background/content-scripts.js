@@ -18,13 +18,13 @@
       sites: [BANDCAMP],
       lib: ["shared/marks.js", "shared/release-format.js", "shared/wishlist.js", "features/collection-view/order.js", "features/collection-view/bulk-download.js"],
       // supporter-cards: the hover card on fans' pictures in the followers and following tabs.
-      js: ["features/collection-search/collection-search.js", "features/collection-view/collection-view.js", "features/collection-view/wishlist-prices.js", "features/supporter-cards/supporter-cards.js"],
+      js: ["features/collection-search/collection-search.js", "features/collection-view/collection-view.js", "features/collection-view/wishlist-prices.js", "features/collection-view/wishlist-listened.js", "features/supporter-cards/supporter-cards.js"],
       css: ["features/collection-view/collection-view.css", "features/supporter-cards/supporter-cards.css"],
       mainIdle: ["features/collection-search/search-trim-main.js"],
     },
     feedFilters: {
       sites: [BANDCAMP],
-      lib: ["shared/release-format.js"],
+      lib: ["shared/release-format.js", "shared/marks.js"],
       // The supporter cards' hover numbers, on fans' names and pictures in the feed's stories.
       js: ["features/feed-layout/feed-layout.js", "features/feed-filters/feed-filters.js", "features/supporter-cards/supporter-cards.js"],
       css: ["features/feed-layout/feed-layout.css", "features/feed-filters/feed-filters.css", "features/supporter-cards/supporter-cards.css"],

@@ -586,8 +586,12 @@
   // The music feed: a story's play button (on its cover) plays that release's featured track in
   // the bar (the one Bandcamp's feed player plays), not the whole release, instead of the feed's
   // own player. As on the wishlist, Previous / Next go to the stories shown before and after it,
-  // one featured track each (a release in several stories once). (A track in the feed layout's
-  // track lists still plays the whole release from that track: feed-layout.js.)
+  // one featured track each (a release in several stories once). With the feed's track lists
+  // shown (feedFilters.showTracks), the cover plays the whole release from its first track
+  // instead, and Previous / Next go from release to release. (A track in those lists plays the
+  // whole release from that track: feed-layout.js.)
+  let feedWhole = false;
+  Toolkit.follow("feedFilters", (settings) => { feedWhole = Boolean(settings.showTracks); });
   function feedItem(story) {
     const art = story.querySelector(".tralbum-art-container.track_play_auxiliary");
     const link = story.querySelector(".item-link")?.href;
@@ -603,7 +607,7 @@
       title: text(".collection-item-title"),
       artist: text(".collection-item-artist").replace(/^by\s+/i, ""),
       art: art.querySelector("img")?.src || null,
-      pick: art.dataset.trackid || innards.trackid || "featured",
+      pick: feedWhole ? null : art.dataset.trackid || innards.trackid || "featured",
       trackTitle: text(".fav-track-title"),
     };
   }
@@ -631,6 +635,7 @@
   }
   function routeFeedPlay(event) {
     if (!enabled || (event.button ?? 0) !== 0) return;
+    if (event.target.closest?.(".bct-ff-listened")) return; // the Listened box on the cover (feed-filters.js)
     const art = event.target.closest?.("li.story .tralbum-art-container.track_play_auxiliary");
     if (!art) return;
     const story = art.closest("li.story");

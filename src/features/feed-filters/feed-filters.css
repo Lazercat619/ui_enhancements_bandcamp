@@ -37,3 +37,29 @@ html[data-bct-ff] #story-list .story-innards .tralbum-wrapper { width: auto !imp
 .bct-ff-count { color: #666; }
 .bct-ff-button { border: 1px solid #ccc; border-radius: 4px; background: #fff; padding: 0 8px; cursor: pointer; }
 .bct-ff-price { color: #777; font-size: 12px; margin-top: 2px; }
+
+/* The Listened box in the top-left corner of a release's cover (feed-filters.js): on a light
+   square like the profile's; always shown when ticked, otherwise on hover or focus (always on
+   touch screens). */
+html[data-bct-ff] li.story .tralbum-art-container { position: relative; }
+/* !important: a Bandcamp rule on the feed's checkboxes makes them relative, under the cover. */
+.bct-ff-listened {
+  position: absolute !important;
+  left: 6px !important;
+  top: 6px !important;
+  display: block !important;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  border-radius: 4px;
+  accent-color: #2a8b2a;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+  opacity: 0;
+  z-index: 2;
+}
+li.story .tralbum-art-container:hover .bct-ff-listened,
+.bct-ff-listened:is(:focus-visible, :checked) { opacity: 1; }
+@media (hover: none) { .bct-ff-listened { opacity: 1; } }

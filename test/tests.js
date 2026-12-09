@@ -292,6 +292,13 @@ await test("player: a play button while a queue plays: toggle, replace, jump or 
   eq(PlayerData.playDecision(queue, at, { url: "https://y.bandcamp.com/album/s", track: 3 }), { jump: { r: 2, t: 3 } });
   eq(PlayerData.playDecision(queue, at, { key: "t4", trackId: 77 }), { jump: { r: 3, t: 0 } }); // one track of it queued
   eq(PlayerData.playDecision(queue, { r: 3, t: 0 }, { key: "t4", pick: "88" }), "toggle");
+  // One track of an album queued (a featured track): the whole album asked for isn't "in the
+  // queue" (several queued: ask; that one alone: replace); its featured track asked for is.
+  const featured = [PlayerData.entryFor({ url: "https://f.bandcamp.com/album/f", key: "a5", pick: "featured" }), PlayerData.entryFor({ url: "https://g.bandcamp.com/album/g", key: "a6", pick: "featured" })];
+  eq(PlayerData.playDecision(featured, { r: 0, t: 0 }, { key: "a6", url: "https://g.bandcamp.com/album/g" }), "ask");
+  eq(PlayerData.playDecision(featured, { r: 0, t: 0 }, { key: "a6", pick: "featured" }), { jump: { r: 1, t: 0 } });
+  eq(PlayerData.playDecision(featured.slice(0, 1), { r: 0, t: 0 }, { key: "a5", pick: null }), "replace");
+  eq(PlayerData.playDecision(featured.slice(0, 1), { r: 0, t: 0 }, { key: "a5", pick: "featured" }), "toggle");
 });
 
 await test("player: counts a play after 30 s, or half of a short track", () => {

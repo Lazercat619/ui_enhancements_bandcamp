@@ -283,6 +283,84 @@ html.bct-cv-dragging-now, html.bct-cv-dragging-now * { cursor: grabbing !importa
 /* While the cached items are read: the toolbar is shown; Arrange, Queue albums, Bulk download and
    Refresh now wait for them. */
 .bct-cv-loading :is(.bct-cv-modes, .bct-cv-bar .bct-cv-button) { pointer-events: none; opacity: 0.5; }
+/* Another fan's collection: your Listened mark in the top-left corner, on a light square like the
+   star's circle; always shown when ticked, otherwise on hover or focus (always on touch screens). */
+.bct-cv-listened {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  border-radius: 4px;
+  accent-color: #2a8b2a;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+  opacity: 0;
+  z-index: 1;
+}
+.bct-cv-item:hover .bct-cv-listened, .bct-cv-listened:focus-visible, .bct-cv-listened:checked { opacity: 1; }
+@media (hover: none) { .bct-cv-listened { opacity: 1; } }
+/* The same box on another fan's wishlist tab (Bandcamp's grid; wishlist-listened.js). */
+.bct-wl-listened { display: none; }
+html[data-bct-cview] #wishlist-items .collection-item-art-container { position: relative; }
+html[data-bct-cview] #wishlist-items .bct-wl-listened {
+  display: block;
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  border-radius: 4px;
+  accent-color: #2a8b2a;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+  opacity: 0;
+  z-index: 2;
+}
+html[data-bct-cview] #wishlist-items .collection-item-art-container:hover .bct-wl-listened,
+html[data-bct-cview] #wishlist-items .bct-wl-listened:is(:focus-visible, :checked) { opacity: 1; }
+@media (hover: none) { html[data-bct-cview] #wishlist-items .bct-wl-listened { opacity: 1; } }
+
+/* Bandcamp's grids on a profile (another fan's wishlist, a collection not scanned yet): the play
+   button on hover drawn as the toolkit view's (.bct-cv-play), round and in the middle, instead of
+   Bandcamp's dark square with a ▶ from its picture strip. Laid over the cover whatever its size. */
+html[data-bct-cview] .collection-grid .collection-item-art-container { position: relative; }
+html[data-bct-cview] .collection-grid .collection-item-art-container .item_link_play {
+  position: absolute !important;
+  inset: 0 !important;
+  width: auto !important;
+  height: auto !important;
+}
+html[data-bct-cview] .collection-grid .collection-item-art-container :is(.item_link_play_bkgd, .item_link_play_widget) {
+  top: 50% !important;
+  left: 50% !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform: translate(-50%, -50%);
+}
+html[data-bct-cview] .collection-grid .collection-item-art-container .item_link_play_bkgd {
+  width: 46px !important;
+  height: 46px !important;
+  border-radius: 50% !important;
+  background: rgba(0, 0, 0, 0.6) !important;
+  opacity: 0 !important;
+}
+html[data-bct-cview] .collection-grid .collection-item-art-container .item_link_play_widget {
+  width: 23px !important;
+  height: 23px !important;
+  background: #fff !important;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 5v14l11-7z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 5v14l11-7z'/%3E%3C/svg%3E") center / contain no-repeat;
+  opacity: 0 !important;
+}
+html[data-bct-cview] .collection-grid .collection-item-art-container:is(:hover, :focus-within) :is(.item_link_play_bkgd, .item_link_play_widget) { opacity: 1 !important; }
+.bct-cv[data-view="list"] .bct-cv-listened { width: 16px; height: 16px; left: 2px; top: 2px; }
 /* Your wishlist: the ♥ (to remove it) in the bottom-left corner, the favorite star keeps the right. */
 .bct-cv-wish .bct-cv-heart { right: auto; left: 4px; }
 /* Another fan's collection (read-only): no favorites, selection or moves. */
