@@ -8,7 +8,7 @@ first, then `docs/features.md` (what's built and how each part was tested) and `
 
 - **Firefox first, Manifest V3, plain JavaScript.** No bundler, no framework, no build step: the
   files in `src/` are the extension. Desktop Firefox 140+, Android 142+ (the built-in data
-  consent, `data_collection_permissions: none`). A Chrome port is planned (`docs/plan-chrome.md`),
+  consent, `data_collection_permissions: none`). A Chrome port is planned,
   so browser differences stay in one file (`src/shared/platform.js`).
 - **addons.mozilla.org rules**: no code loaded from the network (tesseract.js and its WebAssembly
   are bundled in `src/vendor/`), `npm run lint` must pass (3 known warnings, all in the bundled
@@ -224,6 +224,5 @@ Without Node: `about:debugging#/runtime/this-firefox` → **Load Temporary Add-o
 
 - `docs/features.md`: every built feature, its files, how it was tested, what wasn't.
 - `docs/status.md`: where work stands, what's next.
-- `docs/plan-*.md`: one design per feature, with the decisions the owner made and their dates.
 - `docs/notes.md`: Code Sifter's original research.
 - `docs/build-and-sign.md`: building, signing and publishing.

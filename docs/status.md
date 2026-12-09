@@ -12,25 +12,23 @@ Last updated 2026-12-09. Read this first when resuming, after `architecture.md`.
 - Tests: `python test/run.py` (72 pass), `python test/smoke.py` (passes), `npm run lint`
   (3 known warnings in the bundled tesseract files).
 
-## Plans
+## Features
 
-Each feature's design and the owner's decisions, with dates:
-
-| Plan | State |
+| Feature | State |
 | --- | --- |
-| `plan-collection-cache.md` | built; syncing order, folders, favorites and Listened between devices is later |
-| `plan-discography-details.md` | built |
-| `plan-feed-filters.md` | built; "Hide what I own" and genre filters are later |
-| `plan-new-releases-tab.md` | built |
-| `plan-player.md` | built (desktop) |
-| `plan-queue-albums.md` | built |
-| `plan-supporter-cards.md` | built; a Follow button on the cards is later |
-| `plan-wishlist-folders.md` | built |
-| `plan-chrome.md` | waiting: the Chrome port starts once the Firefox UI is settled |
+| Collection cache | built; syncing order, folders, favorites and Listened between devices is later |
+| Discography details | built |
+| Feed filters | built; "Hide what I own" and genre filters are later |
+| New releases tab | built |
+| Player | built (desktop) |
+| Queue several albums | built |
+| Supporter cards | built; a Follow button on the cards is later |
+| Wishlist folders | built |
+| Chrome port | waiting: starts once the Firefox UI is settled |
 
 ## Next
 
-1. The owner brings new features one at a time; each gets a plan or a row in `features.md`.
+1. The owner brings new features one at a time; each gets a row in `features.md`.
 2. Phone testing (Firefox for Android) waits until everything is tested on desktop (decided
    2026-12-07).
 3. Publishing on addons.mozilla.org: `build-and-sign.md`.

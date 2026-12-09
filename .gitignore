@@ -10,3 +10,9 @@ __pycache__/
 
 # Firefox profile kept between `npm start` runs (logins, extension data); never commit.
 .firefox-profile/
+
+# Future development plans; kept locally, not in the repo.
+docs/plan-*.md
+
+# Local Claude Code notes (links to the plans above); never commit.
+CLAUDE.local.md
