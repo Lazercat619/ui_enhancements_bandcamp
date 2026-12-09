@@ -17,3 +17,19 @@ html[data-bct-sc] .collected-by .tooltip .bct-sc {
 html[data-bct-sc] .collected-by .bct-sc-follow { color: #7fdc9a; font-weight: bold; }
 /* Keyboard: Bandcamp shows the box on hover only; show it on focus too. */
 html[data-bct-sc] .collected-by a.pic:focus-visible .tooltip { display: block; }
+/* The feed: the extension's own card under a fan's name or picture (no Bandcamp box there). */
+html[data-bct-sc] .bct-sc.bct-sc-float {
+  position: fixed;
+  z-index: 2147483000;
+  max-width: 220px;
+  padding: 5px 9px;
+  background: rgba(24, 24, 24, 0.94);
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  font-size: 12px;
+  line-height: 1.5;
+  color: #eee;
+  pointer-events: none;
+}
+html[data-bct-sc] .bct-sc-float .bct-sc-name { font-weight: bold; }
+html[data-bct-sc] .bct-sc-float .bct-sc-follow { color: #7fdc9a; font-weight: bold; }

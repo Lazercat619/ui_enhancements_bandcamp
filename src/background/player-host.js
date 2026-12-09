@@ -81,6 +81,17 @@
     return undefined;
   });
 
+  // The bars live on Bandcamp's pages only, so once the last Bandcamp tab is closed nothing can
+  // control the Player tab: close it too (it saves its track and position, paused, as it goes).
+  // The host permissions are enough for tabs.query to match on URL.
+  const BANDCAMP_TABS = ["https://bandcamp.com/*", "https://*.bandcamp.com/*"];
+  browser.tabs.onRemoved.addListener(async (tabId) => {
+    const where = await host();
+    if (!where || where.tabId === tabId) return;
+    const left = (await browser.tabs.query({ url: BANDCAMP_TABS })).filter((t) => t.id !== tabId);
+    if (!left.length) await browser.tabs.remove(where.tabId).catch(() => {});
+  });
+
   // A new browser session starts with no player.
   browser.runtime.onStartup.addListener(() => browser.storage.local.remove(KEY));
 })();

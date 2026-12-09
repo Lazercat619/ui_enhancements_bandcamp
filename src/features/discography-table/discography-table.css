@@ -19,10 +19,16 @@ html[data-bct-dtable="table"] #pgBd:has(ol#music-grid) {
 }
 html[data-bct-dtable="table"] .leftMiddleColumns:has(ol#music-grid) { width: calc(100% - 150px) !important; }
 
+/* Colours from the artist's page design (discography-table.js sets --bct-fg and --bct-bg):
+   the text in their text colour, lines and greys as shades of it, over their background. */
 .bct-dt {
+  --fg: var(--bct-fg, #333);
+  --bg: var(--bct-bg, #fff);
+  --muted: color-mix(in srgb, var(--fg) 60%, transparent);
+  --line: color-mix(in srgb, var(--fg) 25%, transparent);
   font-size: 13px;
   line-height: 1.4;
-  color: #333;
+  color: var(--fg);
   margin: 0 0 16px;
 }
 .bct-dt button,
@@ -31,6 +37,11 @@ html[data-bct-dtable="table"] .leftMiddleColumns:has(ol#music-grid) { width: cal
   font: inherit;
   color: inherit;
 }
+.bct-dt select,
+.bct-dt input:not([type="checkbox"]) { background: var(--bg); border: 1px solid var(--line); }
+/* Bandcamp's link colour (and an artist's link rules) don't reach the titles. */
+.bct-dt a.bct-dt-title,
+.bct-dt a.bct-dt-title:visited { color: var(--fg) !important; }
 .bct-dt-top,
 .bct-dt-filters,
 .bct-dt-scan {
@@ -43,20 +54,20 @@ html[data-bct-dtable="table"] .leftMiddleColumns:has(ol#music-grid) { width: cal
 .bct-dt-scan { margin-left: auto; } /* on the right, also when the layout switch is elsewhere */
 .bct-dt-filters { margin-bottom: 8px; }
 
-.bct-dt-switch { display: inline-flex; border: 1px solid #ccc; border-radius: 4px; overflow: hidden; }
+.bct-dt-switch { display: inline-flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
 .bct-dt-switch button {
   border: 0;
-  background: #fff;
+  background: var(--bg);
   padding: 4px 12px;
   cursor: pointer;
 }
-.bct-dt-switch button + button { border-left: 1px solid #ccc; }
-.bct-dt-switch button[aria-pressed="true"] { background: #333; color: #fff; }
+.bct-dt-switch button + button { border-left: 1px solid var(--line); }
+.bct-dt-switch button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
 
 .bct-dt-scan button {
-  border: 1px solid #ccc;
+  border: 1px solid var(--line);
   border-radius: 4px;
-  background: #fff;
+  background: var(--bg);
   padding: 3px 10px;
   cursor: pointer;
 }
@@ -69,12 +80,12 @@ html[data-bct-dtable="table"] .leftMiddleColumns:has(ol#music-grid) { width: cal
 .bct-dt:not(.bct-scanning) .bct-dt-scan progress[value="0"] { display: none; }
 .bct-dt-progress-text { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.bct-dt-text { width: 200px; padding: 3px 6px; border: 1px solid #ccc; border-radius: 4px; }
+.bct-dt-text { width: 200px; padding: 3px 6px; border-radius: 4px; }
 .bct-dt-check { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
-.bct-dt-count { margin-left: auto; color: #777; }
-.bct-dt-message { margin: 4px 0 8px; padding: 6px 10px; background: #fff4e5; border-radius: 4px; }
+.bct-dt-count { margin-left: auto; color: var(--muted); }
+.bct-dt-message { margin: 4px 0 8px; padding: 6px 10px; background: #fff4e5; color: #333; border-radius: 4px; }
 .bct-dt-library { margin: 0 0 8px; }
-.bct-muted { color: #999; }
+.bct-muted { color: var(--muted); }
 
 .bct-dt-wrap { overflow-x: auto; }
 .bct-dt-table { width: 100%; border-collapse: collapse; }
@@ -82,8 +93,8 @@ html[data-bct-dtable="table"] .leftMiddleColumns:has(ol#music-grid) { width: cal
   position: sticky;
   top: 0;
   z-index: 1;
-  background: #fff;
-  border-bottom: 2px solid #ddd;
+  background: var(--bg);
+  border-bottom: 2px solid var(--line);
   text-align: left;
   font-weight: normal;
   white-space: nowrap;
@@ -95,22 +106,22 @@ html[data-bct-dtable="table"] .leftMiddleColumns:has(ol#music-grid) { width: cal
   padding: 6px 8px;
   cursor: pointer;
   font-weight: bold;
-  color: #555;
+  color: inherit;
 }
 .bct-dt-table th[aria-sort="ascending"] .bct-sort::after { content: " ▲"; font-size: 9px; }
 .bct-dt-table th[aria-sort="descending"] .bct-sort::after { content: " ▼"; font-size: 9px; }
 .bct-dt-table td {
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid color-mix(in srgb, var(--fg) 12%, transparent);
   padding: 4px 8px;
   vertical-align: middle;
   white-space: nowrap;
 }
-.bct-dt-table tr:hover td { background: #f7f9fa; }
+.bct-dt-table tr:hover td { background: color-mix(in srgb, var(--fg) 7%, transparent); }
 .bct-dt-table td.bct-col-cover { width: 40px; padding: 3px 4px; }
 .bct-dt-table td.bct-col-cover img { width: 40px; height: 40px; object-fit: cover; display: block; }
 .bct-dt-table td.bct-col-title { white-space: normal; min-width: 200px; }
 .bct-dt-title { font-weight: bold; }
-.bct-dt-artist { color: #777; font-size: 12px; }
+.bct-dt-artist { color: var(--muted); font-size: 12px; }
 .bct-dt-table td.bct-col-tracks,
 .bct-dt-table td.bct-col-duration { font-variant-numeric: tabular-nums; }
 /* Numbers and marks centred under their column titles (the titles too, so they line up). */
@@ -125,7 +136,7 @@ html[data-bct-dtable="table"] .leftMiddleColumns:has(ol#music-grid) { width: cal
   cursor: pointer;
   font-size: 18px;
   line-height: 1;
-  color: #999;
+  color: var(--muted);
 }
 /* Bandcamp's own styles underline buttons on the artist's page; not the heart or the star. */
 :is(.bct-heart, .bct-star),
@@ -133,9 +144,9 @@ html[data-bct-dtable="table"] .leftMiddleColumns:has(ol#music-grid) { width: cal
 .bct-heart.bct-on { color: #d33; }
 .bct-star.bct-on { color: #e0a800; }
 
-.bct-phys { display: inline-flex; margin-right: 4px; color: #333; cursor: default; }
+.bct-phys { display: inline-flex; margin-right: 4px; color: inherit; cursor: default; }
 .bct-phys svg { width: 16px; height: 16px; }
-.bct-phys.bct-soldout { color: #bbb; }
+.bct-phys.bct-soldout { color: var(--line); }
 
 .bct-visually-hidden {
   position: absolute !important;

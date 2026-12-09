@@ -493,6 +493,22 @@
     return b;
   }
 
+  // The artist's own colours (their page design: often light text on a dark or coloured
+  // background) where the box sits: its text colour and the first background behind it that
+  // isn't see-through. The stylesheet draws the table from these (--bct-fg, --bct-bg), so its
+  // text, links and lines stay readable on any design.
+  function theme(box) {
+    const parent = box.parentElement;
+    if (!parent) return;
+    let bg = "";
+    for (let node = parent; node && node.nodeType === Node.ELEMENT_NODE; node = node.parentElement) {
+      const color = getComputedStyle(node).backgroundColor;
+      if (color && color !== "transparent" && !/rgba\([^)]*,\s*0\)$/.test(color)) { bg = color; break; }
+    }
+    box.style.setProperty("--bct-fg", getComputedStyle(parent).color);
+    box.style.setProperty("--bct-bg", bg || "#fff");
+  }
+
   function buildUi(grid) {
     const box = el("div", "bct-dt");
     box.setAttribute("role", "region");
@@ -560,7 +576,9 @@
       bar.append(barTop);
       selector.before(bar);
       box.classList.add("bct-dt-split");
+      theme(bar);
     }
+    theme(box);
     ui = { root: box, toBandcamp, toTable, progress, progressText, scanInfo, count, message, library, tableWrap, tbody: null, thead: null };
   }
 

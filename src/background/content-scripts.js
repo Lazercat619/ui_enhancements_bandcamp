@@ -24,8 +24,9 @@
     feedFilters: {
       sites: [BANDCAMP],
       lib: ["shared/release-format.js"],
-      js: ["features/feed-layout/feed-layout.js", "features/feed-filters/feed-filters.js"],
-      css: ["features/feed-layout/feed-layout.css", "features/feed-filters/feed-filters.css"],
+      // The supporter cards' hover numbers, on fans' names and pictures in the feed's stories.
+      js: ["features/feed-layout/feed-layout.js", "features/feed-filters/feed-filters.js", "features/supporter-cards/supporter-cards.js"],
+      css: ["features/feed-layout/feed-layout.css", "features/feed-filters/feed-filters.css", "features/supporter-cards/supporter-cards.css"],
       mainStart: ["features/feed-filters/feed-filters-main.js"],
     },
     newReleasesTab: {
@@ -40,9 +41,8 @@
       js: ["features/discography-table/discography-table.js"],
       css: ["features/discography-table/discography-table.css"],
     },
-    // On artists' subdomains only for daily.bandcamp.com and for a music page in the discography
-    // table's Table layout (dark-mode.js checks; its rules all need the attribute it sets, so
-    // elsewhere they do nothing).
+    // On artists' subdomains only for daily.bandcamp.com (dark-mode.js checks; its rules all need
+    // the attribute it sets, so elsewhere they do nothing).
     darkMode: { sites: [BANDCAMP, ARTISTS], js: ["features/dark-mode/dark-mode.js"], css: ["features/dark-mode/dark-mode.css"] },
     // "Custom album page layout": the supporter cards and the album page's own changes.
     supporterCards: { sites: [ARTISTS], lib: ["shared/marks.js", "shared/bandcamp-frame.js"], js: ["features/supporter-cards/supporter-cards.js", "features/album-page/album-page.js"], css: ["features/supporter-cards/supporter-cards.css", "features/album-page/album-page.css"] },

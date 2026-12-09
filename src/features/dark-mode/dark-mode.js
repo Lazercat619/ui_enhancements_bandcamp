@@ -1,15 +1,14 @@
 // Dark mode: every page of bandcamp.com (the feed, profiles and collections, playlists,
 // Discover, the home page, gift cards, radio…) and Bandcamp Daily, one setting. Artists' own
-// pages (their subdomains and custom domains) keep their own colours, except a music page while
-// the discography table's Table layout is shown (html[data-bct-dtable="table"]). The whole page is turned
+// pages (their subdomains and custom domains) keep their own colours, the discography table's
+// Table layout included. The whole page is turned
 // dark by one see-through layer over the window and pictures are turned back (dark-mode.css),
 // which works on any of Bandcamp's layouts with no rules of its own per page.
 (() => {
   if (window !== window.top) return;
   const root = document.documentElement;
-  // On an artist's site, only while the discography table is shown (it sets the attribute).
-  const artistSite = location.hostname !== "bandcamp.com" && location.hostname !== "daily.bandcamp.com";
-  const pageWanted = () => !artistSite || root.getAttribute("data-bct-dtable") === "table";
+  // Not on an artists' site.
+  if (location.hostname !== "bandcamp.com" && location.hostname !== "daily.bandcamp.com") return;
   let settings = null;
 
   // Bandcamp's top bar, footer and a profile's playlists tab are components with their own
@@ -39,7 +38,7 @@
   // The layer, outside <body> so nothing in the page can cover or restyle it.
   let layer = null;
   const apply = () => {
-    const on = Boolean(settings?.enabled) && pageWanted();
+    const on = Boolean(settings?.enabled);
     root.toggleAttribute("data-bct-dark", on);
     if (on && !layer?.isConnected) {
       layer = document.createElement("div");
@@ -135,6 +134,4 @@
   window.addEventListener("load", () => { fixShadows(); setTimeout(fixShadows, 1000); setTimeout(fixShadows, 4000); });
 
   Toolkit.follow("darkMode", (s) => { settings = s; apply(); });
-  // Switching between Bandcamp's layout and the table, or the table feature turned on or off.
-  if (artistSite) new MutationObserver(() => { if (settings) apply(); }).observe(root, { attributes: true, attributeFilter: ["data-bct-dtable"] });
 })();
