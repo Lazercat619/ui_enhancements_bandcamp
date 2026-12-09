@@ -180,7 +180,7 @@
     const wide = document.getElementById("dash-container");
     if (wide?.contains(list)) wide.prepend(bar);
     else list.before(bar);
-    ui = { bar, kindBoxes, kindCounts, nyp, pre, count };
+    ui = { bar, kindBoxes, kindCounts, nyp, pre, count, all };
     return true;
   }
 
@@ -201,7 +201,8 @@
     }
     ui.count.textContent = shown === total
       ? `${total.toLocaleString()} stories`
-      : `showing ${shown.toLocaleString()} of ${total.toLocaleString()}, ${(total - shown).toLocaleString()} hidden by filters`;
+      : `showing ${shown.toLocaleString()} of ${total.toLocaleString()}, ${(total - shown).toLocaleString()} stories hidden by filters`;
+    ui.all.hidden = shown === total; // "Show all" only when a filter hides something
   }
 
   // ---- Start, and turning it on and off ----

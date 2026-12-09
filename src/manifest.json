@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "UI Enhancements for Bandcamp",
-  "version": "0.3.2",
-  "description": "Unofficial tools for Bandcamp: a player that keeps playing as you browse, a cached collection with custom order, folders and bulk download, sortable artist discographies, a new releases tab, feed filters, and Code Sifter for download codes.",
+  "version": "0.3.3",
+  "description": "Provides a suite of tools and page customization to make Bandcamp faster and easier to navigate. It is designed for users who follow many different artists/labels and have very large album collections.",
   "browser_specific_settings": {
     "gecko": {
       "id": "ui-enhancements-bandcamp@lazercat619",
@@ -20,7 +20,7 @@
     "96": "icons/icon.svg"
   },
   "background": {
-    "scripts": ["shared/platform.js", "features/settings.js", "background/content-scripts.js", "shared/release-format.js", "background/releases.js", "background/fans.js", "shared/player-data.js", "background/player-host.js", "background/downloads.js", "background/background.js"]
+    "scripts": ["shared/platform.js", "features/settings.js", "background/content-scripts.js", "shared/release-format.js", "background/releases.js", "background/fans.js", "background/artists.js", "shared/player-data.js", "background/player-host.js", "background/downloads.js", "background/background.js"]
   },
   "action": {
     "default_title": "UI Enhancements for Bandcamp",

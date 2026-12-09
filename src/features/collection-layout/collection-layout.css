@@ -23,6 +23,15 @@ html[data-bct-collection] ol.collection-grid > li.collection-item-container {
 html[data-bct-collection] .collection-grid .collection-item-fav-track {
   min-height: 0 !important;
 }
+/* On another fan's page (no .mine) it only ever shows when they chose a favorite track
+   (.fav-track-set); otherwise it's invisible but still takes its two lines: none. */
+html[data-bct-collection] .fan-container:not(.mine) .collection-grid .collection-item-fav-track:not(.fav-track-set) {
+  display: none !important;
+}
+/* Each item as tall as its own content, not stretched to the tallest in its row. */
+html[data-bct-collection="grid"] ol.collection-grid {
+  align-items: start;
+}
 
 /* ---- Grid view: covers fill their column ---- */
 

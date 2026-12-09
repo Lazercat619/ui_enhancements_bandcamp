@@ -37,6 +37,8 @@ html[data-bct-cview-ready] #collection-search { display: none !important; }
   padding: 2px 10px;
   cursor: pointer;
 }
+/* The genre menu's order, A–Z or Most: the same width either way, so the row doesn't shift. */
+.bct-cv-genreorder { min-width: 52px; }
 .bct-cv-search { width: 240px; padding: 4px 8px; border: 1px solid #ccc; border-radius: 4px; }
 .bct-cv-kinds { display: inline-flex; gap: 10px; }
 .bct-cv-kinds label { cursor: pointer; }
@@ -60,6 +62,10 @@ html[data-bct-cview-ready] #collection-search { display: none !important; }
 .bct-cv-title { font-weight: bold; color: #333; }
 .bct-cv-item a:hover .bct-cv-title { text-decoration: underline; }
 .bct-cv-artist { color: #555; }
+/* Another fan's collection: "appears in N collections". */
+.bct-cv-collected { color: #888; font-size: 11px; margin-top: 2px; }
+/* Hidden with the collection layout's "Hide “appears in other collections”" (collection-layout.js sets the attribute). */
+html[data-bct-collection-no-collected-by] .bct-cv-collected { display: none; }
 .bct-cv-mark {
   display: inline-block;
   margin: 3px 4px 0 0;
@@ -205,6 +211,7 @@ html.bct-cv-dragging-now, html.bct-cv-dragging-now * { cursor: grabbing !importa
 .bct-cv-folder.bct-cv-folder-drop { background: #1da0c3; border-color: #1da0c3; color: #fff; transform: scale(1.06); }
 .bct-cv-foldermark { background: #e7f4f8; color: #1a7d98; }
 .bct-cv-foldermark[hidden] { display: none; }
+.bct-cv-playsmark[hidden], .bct-cv-releasedmark[hidden] { display: none; } /* the marks' inline-block would show it anyway */
 /* The folder's name under an item only while arranging (Arrange items). */
 .bct-cv:not(.bct-cv-arranging) .bct-cv-foldermark { display: none; }
 
@@ -261,6 +268,33 @@ html.bct-cv-dragging-now, html.bct-cv-dragging-now * { cursor: grabbing !importa
 .bct-cv-star[aria-pressed="true"] { color: #e0a800; }
 /* Another fan's collection (read-only): no favorites, selection or moves. */
 .bct-cv-readonly .bct-cv-star, .bct-cv-readonly .bct-cv-tools { display: none !important; }
+
+/* Another fan's collection: a wishlist heart in the star's corner, shown like it (always when
+   on your wishlist, otherwise on hover or focus). */
+.bct-cv-heart {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  color: #888;
+  font-size: 18px;
+  line-height: 28px;
+  padding: 0;
+  cursor: pointer;
+  opacity: 0;
+}
+.bct-cv-heart[hidden] { display: none; }
+.bct-cv-item:hover .bct-cv-heart,
+.bct-cv-heart:focus-visible,
+.bct-cv-heart[aria-pressed="true"] { opacity: 1; }
+.bct-cv-heart[aria-pressed="true"], .bct-cv-heart:hover { color: #d33; text-decoration: none; }
+.bct-cv-heart:disabled { cursor: progress; }
+@media (hover: none) { .bct-cv-heart { opacity: 1; } }
+.bct-cv[data-view="list"] .bct-cv-heart { width: 22px; height: 22px; font-size: 14px; line-height: 22px; right: 2px; bottom: 2px; }
 
 /* Bandcamp underlines every button on hover (button:hover); not these icon buttons. */
 .bct-cv-star:hover { color: #e0a800; text-decoration: none; }

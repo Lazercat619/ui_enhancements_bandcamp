@@ -86,7 +86,7 @@
 
     <form class="card" data-feature="collectionView">
       <h3><label><input type="checkbox" name="enabled"> Custom user profile layout</label></h3>
-      <p class="muted">Turns on the extension's changes to fans' profile pages: the toolkit view of collections, a "new releases" tab (releases from artists you follow, newest first, read from your feed and kept so the list grows past Bandcamp's 40), the following tab's favorite stars and search, full-width wishlist with prices, and playlists. On your own collection page (logged in), your whole collection is cached in the browser and shown at once, in place of Bandcamp's grid: search, sort, Albums and Tracks. <b>Refresh now</b> also reads each release's genre tags (one request per release not read yet, kept), for the Genre menu and the search. Other fans' collections get the same view, read-only (search, sorts, genres; no arranging, folders, favorites or downloads). It uses the grid or list setting above. Off: Bandcamp's own grid.</p>
+      <p class="muted">Turns on the extension's changes to fans' profile pages: the toolkit view of collections, a "new releases" tab (releases from artists you follow, newest first, read from your feed and kept so the list grows past Bandcamp's 40), the following tab's favorite stars and search, full-width wishlist with prices, and playlists. On your own collection page (logged in), your whole collection is cached in the browser and shown at once, in place of Bandcamp's grid: search, sort, Albums and Tracks. <b>Refresh now</b> also reads each release's genre tags (one request per release not read yet, kept), for the Genre menu. Other fans' collections get the same view, read-only (search, sorts, genres; no arranging, folders, favorites or downloads), once you press <b>Cache collection</b> on their page, with a ♡ on each cover to add it to your own wishlist. In the followers and following tabs, resting the pointer on a fan's picture shows their numbers (collection size, items in common, artists followed, followers). On another fan's artists &amp; labels tab, an artist's picture shows their main genre, number of releases, and how many are in your collection and theirs (if cached). It uses the grid or list setting above. Off: Bandcamp's own grid.</p>
       <fieldset>
         <legend class="visually-hidden">Collection view settings</legend>
         <p><label><input type="checkbox" name="showHidden"> Include your hidden items</label></p>
@@ -124,8 +124,8 @@
         <button type="button" data-clear-cache="release:">Clear cache</button>
       </div>
       <div class="cache-row">
-        <div><b>Other fans</b>
-          <span class="muted">Fans' profiles for the album page hover box, and other fans' collections and followed artists and genres you've looked at.</span>
+        <div><b>Other fans and artists</b>
+          <span class="muted">Fans' profiles and artists' details for the hover cards, and other fans' collections and followed artists and genres you've looked at.</span>
           <span class="cache-status" data-cache-status="fan:"></span></div>
         <button type="button" data-clear-cache="fan:">Clear cache</button>
       </div>

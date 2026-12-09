@@ -291,6 +291,31 @@ await test("supporter cards: read a fan's profile", () => {
   eq([out.items, out.inCommon, out.following, out.followers, out.artists], [5, null, null, 3, null]);
 });
 
+await test("artist cards: read band details and the artist's page", () => {
+  const a = Artists.fromDetails({
+    name: "Solitude Solutions", location: "Tokyo, Japan", bandcamp_url: "https://solitudesolutions.bandcamp.com",
+    discography: [
+      { item_id: 2978512325, item_type: "album", release_date: "15 Nov 2026 00:00:00 GMT" },
+      { item_id: 11, item_type: "track" },
+      { item_id: 2978512325, item_type: "album" }, // listed twice: counted once
+      { item_id: 12, item_type: "merch" },
+    ],
+  });
+  eq([a.name, a.location, a.count, a.keys], ["Solitude Solutions", "Tokyo, Japan", 2, ["a2978512325", "t11"]]);
+  // Other artists its releases are credited to (its own name, case and spacing ignored, isn't one).
+  const rel = (artist_name, i) => ({ item_id: i, item_type: "album", artist_name });
+  eq(Artists.fromDetails({ name: "Hiraeth Records", discography: ["Zuwe", "Pizza Hotline", "glaciære", "zuwe "].map(rel) }).artists, 3);
+  eq(Artists.fromDetails({ name: "Ana", discography: ["Ana", " ana", "Ana & Bo"].map(rel) }).artists, 1);
+  const attr = (name, o) => `<div data-${name}="${JSON.stringify(o).replace(/"/g, "&quot;")}"></div>`;
+  // The genre's name from the page's own list, or the built-in one without it.
+  eq(Artists.fromPage(attr("band", { genre_id: 23, is_label: true }) + attr("blob", { signup_params: { genres: [{ id: 23, name: "rock" }] } })), { genre: "rock", label: true });
+  eq(Artists.fromPage(attr("band", { genre_id: 3, is_label: false })), { genre: "ambient", label: false });
+  eq(Artists.fromPage("<p>no band data</p>"), { genre: null, label: null });
+  // A single-release artist's page redirects to the release: artist or label from the community page.
+  eq(Artists.labelFromCommunity(attr("blob", { community: { band: { id: 2169643551, is_label: false } } })), false);
+  eq(Artists.labelFromCommunity(attr("blob", {})), null);
+});
+
 await test("new releases: dismissed releases are never added again", () => {
   const N = NewReleasesData;
   const item = (k, pub) => ({ k, type: k[0], t: k, pub });

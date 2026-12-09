@@ -80,12 +80,13 @@ const CACHES = {
     text: ([n]) => (n ? `${plural(n, "release")}` : "Nothing cached"),
   },
   // Other fans: their profiles (supporter cards), their collections (toolkit view, read-only)
-  // and the artists and genres they follow (the following tab).
+  // and the artists and genres they follow (the following tab); and artists (artist cards).
   "fan:": {
-    prefixes: ["fan:", "othercollection:", "otherfollowing:", "otherfollowedgenres:"],
-    text: ([profiles, collections, following, genres]) => {
+    prefixes: ["fan:", "othercollection:", "otherfollowing:", "otherfollowedgenres:", "artist:"],
+    text: ([profiles, collections, following, genres, artists]) => {
       const parts = [
         profiles && plural(profiles, "profile"),
+        artists && plural(artists, "artist"),
         collections && plural(collections, "collection"),
         following && `${plural(following, "list")} of followed artists`,
         genres && `${plural(genres, "list")} of followed genres`,

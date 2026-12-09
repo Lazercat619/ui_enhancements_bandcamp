@@ -16,9 +16,10 @@
     collectionLayout: { sites: [BANDCAMP], js: ["features/collection-layout/collection-layout.js"], css: ["features/collection-layout/collection-layout.css"] },
     collectionView: {
       sites: [BANDCAMP],
-      lib: ["shared/marks.js", "shared/release-format.js", "features/collection-view/order.js", "features/collection-view/bulk-download.js"],
-      js: ["features/collection-search/collection-search.js", "features/collection-view/collection-view.js", "features/collection-view/wishlist-prices.js"],
-      css: ["features/collection-view/collection-view.css"],
+      lib: ["shared/marks.js", "shared/release-format.js", "shared/wishlist.js", "features/collection-view/order.js", "features/collection-view/bulk-download.js"],
+      // supporter-cards: the hover card on fans' pictures in the followers and following tabs.
+      js: ["features/collection-search/collection-search.js", "features/collection-view/collection-view.js", "features/collection-view/wishlist-prices.js", "features/supporter-cards/supporter-cards.js"],
+      css: ["features/collection-view/collection-view.css", "features/supporter-cards/supporter-cards.css"],
       mainIdle: ["features/collection-search/search-trim-main.js"],
     },
     feedFilters: {

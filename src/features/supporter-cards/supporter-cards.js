@@ -7,17 +7,27 @@
 // - Your music feed (part of the custom feed layout, feedFilters setting): any link to a fan's
 //   profile in the stories, their name or picture; in Bandcamp's hover box where it shows one
 //   ("supported by"), otherwise in a small card of the extension's own under the link.
+// - Profile pages (part of the custom profile layout, collectionView setting): the fans'
+//   pictures in the "followers" and "following" tabs, in the extension's own card. On another
+//   fan's profile, the artists' and labels' pictures in "following" › "artists & labels" get an
+//   artist card: artist or label and their main genre, releases, and how many of them are in
+//   your collection and in theirs (from the collections cached here). Read by the background
+//   (artists.js), kept until cleared in the hub.
 (() => {
   if (window !== window.top) return;
+  // On bandcamp.com (the feed or a profile): the extension's own card where Bandcamp has no box.
   const FEED = location.hostname === "bandcamp.com";
-  if (FEED && !/^\/[^/]+\/feed\/?$/.test(location.pathname)) return;
-  const SETTING = FEED ? "feedFilters" : "supporterCards";
-  const AREA = FEED ? "#story-list" : ".collected-by"; // where fans' links are looked for
+  const MODE = !FEED ? "album" : /^\/[^/]+\/feed\/?$/.test(location.pathname) ? "feed" : /^\/[^/]+(\/[^/]+)?\/?$/.test(location.pathname) ? "profile" : null;
+  if (!MODE) return;
+  const SETTING = { album: "supporterCards", feed: "feedFilters", profile: "collectionView" }[MODE];
+  // Where fans' links are looked for (on a profile, the pictures in the followers / following grids).
+  const AREA = { album: ".collected-by", feed: "#story-list", profile: ".follow-grid .fan-image" }[MODE];
   const WAIT = 120; // ms on a link before its profile is asked for (passing over loads nothing)
   const PROFILE = /^https:\/\/bandcamp\.com\/([\w.-]+)\/?$/;
   let enabled = false;
   let timer = null;
   const fans = new Map(); // username -> numbers, for this page
+  const artists = new Map(); // band ID -> artist, for this page
 
   function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -35,7 +45,35 @@
     }
   };
 
+  function pageData() {
+    try {
+      return JSON.parse(document.getElementById("pagedata")?.dataset.blob || "{}");
+    } catch {
+      return {};
+    }
+  }
+  // Artist cards: on another fan's profile only. Asked when needed: the script runs before the
+  // page (and its data) has loaded.
+  let ownPage = null;
+  function artistCards() {
+    if (MODE !== "profile") return false;
+    ownPage ??= pageData().fan_data?.is_own_page ?? null;
+    return ownPage === false;
+  }
+
+  // An artist's or label's picture in "artists & labels": Bandcamp's item
+  // (id="follow-grid-item-band_<id>") or the following tab search's (data-bct-band).
+  function artistLink(target) {
+    const link = target?.closest?.("#following-bands-container .fan-image a[href]");
+    if (!link || !artistCards()) return null;
+    const item = link.closest("[data-bct-band], [id^='follow-grid-item-band_']");
+    const bandId = item?.dataset.bctBand ?? item?.id.match(/_(\d+)$/)?.[1];
+    return bandId ? { link, bandId, url: link.href } : null;
+  }
+
   const fanLink = (target) => {
+    const artist = artistLink(target);
+    if (artist) return artist;
     const link = target?.closest?.(FEED ? `${AREA} a[href]` : ".collected-by a.pic[href]");
     if (link?.closest(".bct-sc")) return null;
     const username = link ? profileOf(link) : null;
@@ -51,34 +89,102 @@
     if (fan.items != null) out.push(`${count(fan.items, "item")} in collection`);
     if (fan.inCommon != null) out.push(`${count(fan.inCommon, "item")} in common`);
     if (fan.artists != null) out.push(`${count(fan.artists, "artist")} followed`); // Bandcamp counts labels too
+    if (fan.fans != null) out.push(`${count(fan.fans, "user")} followed`);
     if (fan.followers != null) out.push(count(fan.followers, "follower"));
     if (fan.own) out.push("That's you!");
     else if (fan.following === true) out.push("✓ Following");
     return out.length ? out : ["–"];
   }
 
-  function fill(card, fan) {
-    if (!fan) {
+  // ---- Artist cards ----
+  // Your collection and the profile's fan's, as cached by the collection view: read once, when
+  // the first card opens.
+  let known = null;
+  function knowledge() {
+    known ??= (async () => {
+      const data = pageData();
+      const me = data.identities?.fan?.id;
+      const them = data.fan_data?.fan_id;
+      const keys = [me && `collection:${me}`, them && `othercollection:${them}`].filter(Boolean);
+      const stored = keys.length ? await browser.storage.local.get(keys) : {};
+      return {
+        mine: stored[`collection:${me}`]?.items ?? null,
+        theirs: stored[`othercollection:${them}`]?.items ?? null,
+      };
+    })();
+    return known;
+  }
+  // Items of a collection by the artist: their releases (for a label, its artists' too), or with their band ID.
+  function byArtist(items, artist, bandId) {
+    if (!items) return null;
+    const releases = new Set(artist.keys ?? []);
+    return items.filter((i) => releases.has(i.k) || i.bid === String(bandId)).length;
+  }
+
+  async function artistLines(artist, bandId) {
+    if (artist.error) return ["Couldn't load: " + artist.error];
+    const { mine, theirs } = await knowledge();
+    const out = [];
+    const kind = [artist.label === true ? "Label" : artist.label === false ? "Artist" : null, artist.genre].filter(Boolean).join(" · ");
+    if (kind) out.push(kind);
+    if (artist.count != null) out.push(count(artist.count, "release"));
+    const yours = byArtist(mine, artist, bandId);
+    if (yours != null) out.push(`${yours.toLocaleString()} in your collection`);
+    const theirsCount = byArtist(theirs, artist, bandId);
+    if (theirsCount != null) out.push(`${theirsCount.toLocaleString()} in their collection`);
+    return out.length ? out : ["–"];
+  }
+
+  // info: null while loading, else { name, lines }.
+  function fill(card, info) {
+    if (!info) {
       card.replaceChildren(el("div", "bct-sc-line", "…"));
       return;
     }
     // The name only in the floating card: Bandcamp's box shows it already.
-    const name = card.classList.contains("bct-sc-float") && fan.name && !fan.error ? [el("div", "bct-sc-line bct-sc-name", fan.name)] : [];
-    card.replaceChildren(...name, ...lines(fan).map((line) => el("div", line.startsWith("✓") ? "bct-sc-line bct-sc-follow" : "bct-sc-line", line)));
+    const name = card.classList.contains("bct-sc-float") && info.name ? [el("div", "bct-sc-line bct-sc-name", info.name)] : [];
+    card.replaceChildren(...name, ...info.lines.map((line) => el("div", line.startsWith("✓") ? "bct-sc-line bct-sc-follow" : "bct-sc-line", line)));
   }
+  const fanInfo = (fan) => ({ name: fan.error ? null : fan.name, lines: lines(fan) });
 
   // ---- The card: in Bandcamp's hover box when the link has one, else floating under the link ----
-  let floating = null; // { card, link }
+  let floating = null; // { card, link, since, timer }
+  const ZOOM_WAIT = 1500; // ms the card waits for Bandcamp's zoomed picture before showing anyway
   function hideFloating() {
-    floating?.card.remove();
+    if (!floating) return;
+    clearInterval(floating.timer);
+    floating.card.remove();
     floating = null;
   }
-  function place(card, link) {
-    const r = link.getBoundingClientRect();
+  // Bandcamp's zoomed picture for the link, if it's on screen: on the feed's story picture its
+  // script shows the box (<div class="round3"> with the picture and <div class="name">) a moment
+  // after the pointer arrives.
+  function zoomBox(link) {
+    const name = link.querySelector(".tooltip .name")?.textContent.trim();
+    if (!name) return null;
+    // The box is a .round3 (picture and name), wherever Bandcamp's script puts it.
+    for (const box of document.querySelectorAll(".round3")) {
+      if (box.closest(".collected-by") || box.querySelector(".name")?.textContent.trim() !== name) continue;
+      const r = box.getBoundingClientRect();
+      if (r.width && r.height && box.checkVisibility()) return r;
+    }
+    return null;
+  }
+  // Directly under Bandcamp's zoomed picture when it shows, else under the link (above it near
+  // the bottom of the window). A link with a zoomed picture (the story picture) keeps the card
+  // hidden until the picture appears, or ZOOM_WAIT has passed.
+  function place(card, link, since) {
+    const zoom = zoomBox(link);
+    const waiting = !zoom && link.querySelector(".tooltip .name") && Date.now() - since < ZOOM_WAIT;
+    card.style.visibility = waiting ? "hidden" : "";
+    card.style.minWidth = zoom ? `${Math.round(zoom.width)}px` : "";
+    card.classList.toggle("bct-sc-zoom", Boolean(zoom)); // the box above shows the name already
+    const r = zoom ?? link.getBoundingClientRect();
+    const gap = zoom ? 0 : 6;
     const width = card.offsetWidth;
     card.style.left = `${Math.max(8, Math.min(r.left, innerWidth - width - 8))}px`;
-    const below = r.bottom + 6;
-    card.style.top = `${below + card.offsetHeight > innerHeight - 8 ? Math.max(8, r.top - card.offsetHeight - 6) : below}px`;
+    const below = r.bottom + gap;
+    card.style.top = `${below + card.offsetHeight > innerHeight - 8 ? Math.max(8, r.top - card.offsetHeight - gap) : below}px`;
   }
   function show(link, fan) {
     // Bandcamp's box, in "supported by" only: the feed's story picture has one too, but it
@@ -98,15 +204,36 @@
     if (!FEED) return;
     if (floating?.link !== link) {
       hideFloating();
-      floating = { card: el("div", "bct-sc bct-sc-float"), link };
-      floating.card.setAttribute("role", "tooltip");
-      document.body.append(floating.card);
+      const card = el("div", "bct-sc bct-sc-float");
+      card.setAttribute("role", "tooltip");
+      document.body.append(card);
+      // Bandcamp's box may show (or move) after the card: placed again while it's shown.
+      const since = Date.now();
+      floating = { card, link, since, timer: setInterval(() => place(card, link, since), 50) };
     }
     fill(floating.card, fan);
-    place(floating.card, link);
+    place(floating.card, link, floating.since);
+  }
+
+  async function loadArtist({ link, bandId, url }) {
+    let artist = artists.get(bandId);
+    if (!artist) {
+      show(link, null);
+      try {
+        artist = await browser.runtime.sendMessage({ type: "artist:get", bandId, url });
+      } catch (err) {
+        artist = { error: err.message };
+      }
+      artist ??= { error: "no answer" };
+      if (!artist.error) artists.set(bandId, artist);
+    }
+    const info = { name: artist.error ? null : artist.name, lines: await artistLines(artist, bandId) };
+    if (!enabled || !hovered?.contains(link)) return;
+    show(link, info);
   }
 
   async function load(found) {
+    if (found.bandId) return loadArtist(found);
     const { link, username } = found;
     let fan = fans.get(username);
     if (!fan) {
@@ -122,7 +249,7 @@
     if (!enabled || !hovered?.contains(link)) return;
     // On the feed a link to bandcamp.com/<something> may not be a fan (a page of Bandcamp's own).
     if (FEED && fan.error === "not a fan's page") return hideFloating();
-    show(link, fan);
+    show(link, fanInfo(fan));
   }
 
   // The background script sleeps when idle and takes a moment to wake: wake it as the pointer

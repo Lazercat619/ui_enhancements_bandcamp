@@ -22,6 +22,7 @@ html[data-bct-sc] .bct-sc.bct-sc-float {
   position: fixed;
   z-index: 2147483000;
   max-width: 220px;
+  box-sizing: border-box;
   padding: 5px 9px;
   background: rgba(24, 24, 24, 0.94);
   border-radius: 4px;
@@ -32,4 +33,6 @@ html[data-bct-sc] .bct-sc.bct-sc-float {
   pointer-events: none;
 }
 html[data-bct-sc] .bct-sc-float .bct-sc-name { font-weight: bold; }
+/* Under Bandcamp's zoomed picture, which has the name. */
+html[data-bct-sc] .bct-sc-float.bct-sc-zoom .bct-sc-name { display: none; }
 html[data-bct-sc] .bct-sc-float .bct-sc-follow { color: #7fdc9a; font-weight: bold; }
