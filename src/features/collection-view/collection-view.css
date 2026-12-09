@@ -277,6 +277,12 @@ html.bct-cv-dragging-now, html.bct-cv-dragging-now * { cursor: grabbing !importa
 .bct-cv-star:focus-visible,
 .bct-cv-star[aria-pressed="true"] { opacity: 1; }
 .bct-cv-star[aria-pressed="true"] { color: #e0a800; }
+/* The heart and the star: a thin ring and a soft shadow, so the circle shows on a cover of the
+   same colour (a white cover; in dark mode, whose inversion makes the circle dark, a black one). */
+.bct-cv-heart, .bct-cv-star { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.3); }
+/* While the cached items are read: the toolbar is shown; Arrange, Queue albums, Bulk download and
+   Refresh now wait for them. */
+.bct-cv-loading :is(.bct-cv-modes, .bct-cv-bar .bct-cv-button) { pointer-events: none; opacity: 0.5; }
 /* Your wishlist: the ♥ (to remove it) in the bottom-left corner, the favorite star keeps the right. */
 .bct-cv-wish .bct-cv-heart { right: auto; left: 4px; }
 /* Another fan's collection (read-only): no favorites, selection or moves. */

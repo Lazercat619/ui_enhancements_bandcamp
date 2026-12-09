@@ -37,9 +37,12 @@ folders the way the collection tab does.
   wishlist covers and other fans' collections do).
 - `data-bct-wview-ready` on `<html>` (a cache exists) hides Bandcamp's wishlist grid;
   `wishlist-prices.js` stops pricing Bandcamp's hidden items then.
-- The wishlist is read again when the stored library's wishlist changes (a heart in the new
-  releases tab, on an artist's page or in another tab), or when the tab's count differs from
-  the cache as the tab is opened.
+- The wishlist is read again on every visit (the cache shows meanwhile): coming back with the
+  browser's Back button can show Bandcamp's page as it was stored, with the old count, so the
+  count can't tell that items were added (2026-12-09, the user). Also when the browser restores
+  the page as it was left (pageshow, persisted), when the stored library's wishlist changes (a
+  heart in the new releases tab, on an artist's page or in another tab), or when the tab's count
+  differs from the cache as the tab is opened.
 
 ## Open questions
 

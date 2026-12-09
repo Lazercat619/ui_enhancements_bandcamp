@@ -142,6 +142,21 @@ html[data-bct-dtable="table"] .leftMiddleColumns:has(ol#music-grid) { width: cal
 :is(.bct-heart, .bct-star),
 :is(.bct-heart, .bct-star):is(:hover, :focus, :active) { text-decoration: none !important; }
 .bct-heart.bct-on { color: #d33; }
+/* The heart: a larger symbol in a 36 px round button (rows are 46 px with their 40 px covers), so
+   it's easy to hit; a light circle on hover shows the area. (.bct-dt in front: ".bct-dt button
+   { font: inherit }" would otherwise keep it at the table's 13 px.) */
+.bct-dt .bct-heart {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 24px;
+  vertical-align: middle;
+}
+.bct-heart:hover, .bct-heart:focus-visible { background: rgba(127, 127, 127, 0.15); }
 .bct-star.bct-on { color: #e0a800; }
 
 .bct-phys { display: inline-flex; margin-right: 4px; color: inherit; cursor: default; }

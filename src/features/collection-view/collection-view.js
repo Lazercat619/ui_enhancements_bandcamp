@@ -141,6 +141,7 @@
       fanId: null,
       pageCounts: null,
       cache: null,
+      loading: null, // while the cache is read: its marker ({ n, fetched }), the toolbar drawn already
       fetching: false,
       own: true, // your own collection; another fan's is shown read-only
       me: null, // your fan ID (logged in), for the wishlist hearts on another fan's collection
@@ -1077,7 +1078,12 @@
     async function loadWishlist() {
       if (!state.me) return;
       const { library } = await browser.storage.local.get("library");
-      if (library?.fanId === state.me) {
+      // Your wishlist tab: every item shown is on it, whatever the stored library (it can be
+      // older than the wishlist just read) says. A heart clicked off stays off until it's read again.
+      if (WISH) {
+        state.mine = new Set();
+        state.wishlist = new Set((state.cache?.items ?? []).map((i) => i.k));
+      } else if (library?.fanId === state.me) {
         state.mine = new Set(library.owned ?? []);
         state.wishlist = new Set(library.wishlist ?? []);
       } else {
@@ -1748,6 +1754,9 @@
 
     // Another fan's collection is kept apart from yours (cleared with fan profiles in the hub).
     // Your wishlist: not "collection:…" (album-page.js takes any such key for your collection).
+    // The marker that a cache exists, with its size: read at the start, before the cache itself.
+    const metaKey = () => `cvmeta:${cacheKey()}`;
+    const saveMeta = () => browser.storage.local.set({ [metaKey()]: { n: state.cache.items.length, fetched: state.cache.fetched } });
     const cacheKey = () => `${WISH ? "wishlistview" : state.own ? "collection" : "othercollection"}:${state.fanId}`;
 
     // Fetches everything again when the page's counts differ from those at the last fetch (a
@@ -1777,6 +1786,8 @@
           .sort((a, b) => (b.b ?? 0) - (a.b ?? 0));
         state.cache = { v: cacheVersion(), fanId: state.fanId, fetched: Date.now(), pageCounts: state.pageCounts, items };
         await browser.storage.local.set({ [cacheKey()]: state.cache });
+        saveMeta();
+        if (WISH && state.me) state.wishlist = new Set(items.map((i) => i.k));
         showMessage("");
         render();
       } catch (err) {
@@ -1805,11 +1816,18 @@
       state.pageCounts = WISH
         ? { visible: blob.wishlist_data?.item_count ?? null, hidden: null }
         : { visible: blob.collection_data?.item_count ?? null, hidden: blob.hidden_data?.item_count ?? null };
-      const stored = await browser.storage.local.get([cacheKey(), STATE_KEY, orderKey(), foldersKey(), downloadedKey(), PLAYS_KEY, GENRES_KEY, RELEASED_KEY, FACTS_KEY]);
-      state.plays = stored[PLAYS_KEY] ?? {};
-      state.genres = stored[GENRES_KEY] ?? {};
-      state.released = stored[RELEASED_KEY] ?? {};
-      state.facts = stored[FACTS_KEY] ?? {};
+      // The toolbar is drawn before the cached items are read (a large collection's cache is
+      // megabytes): the small things first, the cache and what's kept per item (plays, genres,
+      // release dates, lengths and prices) read meanwhile, in parallel. A small marker
+      // (metaKey) says a cache exists, so Bandcamp's grid is hidden from the start. The large
+      // reads are asked for only once the small ones are answered: asked for together, the
+      // small answers came with the cache's, 0.2 s later for a 9 MB cache (measured 2026-12-09).
+      const [stored, marks] = await Promise.all([
+        browser.storage.local.get([STATE_KEY, orderKey(), foldersKey(), downloadedKey(), metaKey()]),
+        Marks.load(),
+      ]);
+      const perItemRead = browser.storage.local.get([PLAYS_KEY, GENRES_KEY, RELEASED_KEY, FACTS_KEY]);
+      const cachedRead = browser.storage.local.get(cacheKey());
       // Lengths and prices read in another tab.
       browser.storage.onChanged.addListener((changes, area) => {
         if (area !== "local" || !changes[FACTS_KEY]) return;
@@ -1832,10 +1850,9 @@
       state.downloaded = stored[downloadedKey()] ?? {};
       if (stored[STATE_KEY]?.format) state.format = stored[STATE_KEY].format;
       if (stored[STATE_KEY]?.genreOrder) state.genreOrder = stored[STATE_KEY].genreOrder;
-      state.cache = stored[cacheKey()] ?? null;
       state.savedOrder = stored[orderKey()]?.keys ?? null;
       state.folders = CollectionOrder.cleanFolders(stored[foldersKey()]);
-      state.marks = await Marks.load();
+      state.marks = marks;
       Marks.watch((marks) => {
         state.marks = marks;
         applyView({ keep: true });
@@ -1868,6 +1885,22 @@
       if (state.own) Object.assign(state.filters, stored[STATE_KEY] ?? {});
       else state.filters.sort = "bought";
       buildUi(container);
+      const meta = stored[metaKey()];
+      if (meta) {
+        state.loading = meta;
+        render();
+        showStatus(`Loading ${meta.n.toLocaleString()} item${meta.n === 1 ? "" : "s"}…`);
+      }
+      const [cached, perItem] = await Promise.all([cachedRead, perItemRead]);
+      // Anything changed meanwhile (onChanged above) is newer than what was read.
+      state.plays = { ...(perItem[PLAYS_KEY] ?? {}), ...state.plays };
+      state.genres = { ...(perItem[GENRES_KEY] ?? {}), ...state.genres };
+      state.released = { ...(perItem[RELEASED_KEY] ?? {}), ...state.released };
+      state.facts = { ...(perItem[FACTS_KEY] ?? {}), ...state.facts };
+      state.cache = cached[cacheKey()] ?? null;
+      state.loading = null;
+      if (state.cache && (meta?.n !== state.cache.items.length || meta?.fetched !== state.cache.fetched)) saveMeta();
+      else if (!state.cache && meta) browser.storage.local.remove(metaKey());
       render();
       loadWishlist().catch((err) => console.warn("Collection view: couldn't read your wishlist:", err));
       fillReleaseDates().catch((err) => console.warn("Collection view: couldn't fill in release dates:", err));
@@ -1876,8 +1909,13 @@
       else showStatus(state.own ? "Not cached yet." : "Scan this collection to support searching and sorting");
       // Another fan's collection is only cached when asked the first time (Cache collection);
       // once cached, it's kept up to date like yours.
-      if (state.own || state.cache) refreshCache(false);
-      if (WISH) followWishlist();
+      // The wishlist is read again on every visit (shown from the cache meanwhile): coming back
+      // to the page (the browser's Back) can show Bandcamp's page as it was stored, with the old
+      // count, so the count can't tell that items were added. It's small: one request per 500.
+      if (WISH) {
+        refreshCache(true);
+        followWishlist();
+      } else if (state.own || state.cache) refreshCache(false);
     }
 
     // The wishlist changed somewhere else on this page or in another tab (a heart in the new
@@ -1889,6 +1927,8 @@
       wishTimer = setTimeout(() => refreshCache(true), 1500);
     }
     function followWishlist() {
+      // Back to a page the browser kept as it was (back-forward cache): nothing ran meanwhile.
+      window.addEventListener("pageshow", (event) => { if (event.persisted) refreshCache(true); });
       const cached = () => new Set((state.cache?.items ?? []).map((i) => i.k));
       browser.storage.onChanged.addListener((changes, area) => {
         const library = changes.library?.newValue;
@@ -1897,7 +1937,9 @@
         const had = cached();
         if (now.size !== had.size || [...now].some((k) => !had.has(k))) wishlistAgain();
       });
-      document.querySelector('#grid-tabs li[data-tab="wishlist"]')?.addEventListener("click", () => {
+      // On the document: the view can start before the tabs are parsed.
+      document.addEventListener("click", (event) => {
+        if (!event.target.closest?.('#grid-tabs li[data-tab="wishlist"]')) return;
         const count = Number.parseInt((document.querySelector('#grid-tabs li[data-tab="wishlist"] .count')?.textContent ?? "").replace(/[^\d]/g, ""), 10);
         if (state.cache && Number.isFinite(count) && count !== state.cache.items.length) wishlistAgain();
       });
@@ -1908,8 +1950,11 @@
       // data-bct-cview: the toolkit's bar shows; -ready: a cache exists, so it replaces Bandcamp's grid.
       root.toggleAttribute("data-bct-cview", Boolean(state.settings.enabled));
       // The wishlist hides Bandcamp's wishlist grid instead (data-bct-wview-ready).
-      root.toggleAttribute(WISH ? "data-bct-wview-ready" : "data-bct-cview-ready", Boolean(state.settings.enabled && state.cache));
-      ui.root.classList.toggle("bct-cv-ready", Boolean(state.settings.enabled && state.cache));
+      // While the cache is read (state.loading), the toolbar shows already, its items to come.
+      const ready = Boolean(state.settings.enabled && (state.cache || state.loading));
+      root.toggleAttribute(WISH ? "data-bct-wview-ready" : "data-bct-cview-ready", ready);
+      ui.root.classList.toggle("bct-cv-ready", ready);
+      ui.root.classList.toggle("bct-cv-loading", Boolean(state.loading));
       layoutAttributes();
       if (state.cache) drawAll();
       showGenres();
@@ -1987,6 +2032,25 @@
       }).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-bct-cview", "data-bct-cview-wide"] });
     }
 
+    // The page's data and this view's grid parsed: the view starts then, not at DOMContentLoaded,
+    // which waits for the rest of the page and Bandcamp's scripts (going back to the page showed
+    // Bandcamp's grid for a moment; 2026-12-09). The grid is whole once something follows it.
+    function whenParsed() {
+      const id = WISH ? "wishlist-grid" : "collection-grid";
+      const parsed = () => document.getElementById("pagedata") && document.getElementById(id)?.nextSibling;
+      return new Promise((resolve) => {
+        if (parsed()) return resolve();
+        const done = () => {
+          observer.disconnect();
+          document.removeEventListener("DOMContentLoaded", done);
+          resolve();
+        };
+        const observer = new MutationObserver(() => { if (parsed()) done(); });
+        observer.observe(document, { childList: true, subtree: true });
+        document.addEventListener("DOMContentLoaded", done);
+      });
+    }
+
     Toolkit.load().then((all) => { state.layout = all.collectionLayout; });
     // The collection layout's settings (grid or list, cover size, full width): the size is a CSS
     // variable, so moving the hub's slider only sets it; the items are drawn again only when their
@@ -2011,7 +2075,7 @@
         if (started) render();
         else start();
       };
-      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go, { once: true });
+      if (document.readyState === "loading") whenParsed().then(go);
       else go();
     });
   }

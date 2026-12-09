@@ -67,7 +67,7 @@ const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`
 const CACHES = {
   // Your own collection and wishlist (the toolkit view).
   "collection:": {
-    prefixes: ["collection:", "wishlistview:"],
+    prefixes: ["collection:", "wishlistview:", "cvmeta:collection:", "cvmeta:wishlistview:"], // cvmeta: the view's "a cache exists" marker
     text: (_counts, values) => {
       const items = values.reduce((sum, c) => sum + (c.items?.length ?? 0), 0);
       const latest = Math.max(0, ...values.map((c) => c.fetched ?? 0));
@@ -82,7 +82,7 @@ const CACHES = {
   // Other fans: their profiles (supporter cards), their collections (toolkit view, read-only)
   // and the artists and genres they follow (the following tab); and artists (artist cards).
   "fan:": {
-    prefixes: ["fan:", "othercollection:", "otherfollowing:", "otherfollowedgenres:", "artist:"],
+    prefixes: ["fan:", "othercollection:", "otherfollowing:", "otherfollowedgenres:", "artist:", "cvmeta:othercollection:"],
     text: ([profiles, collections, following, genres, artists]) => {
       const parts = [
         profiles && plural(profiles, "profile"),
