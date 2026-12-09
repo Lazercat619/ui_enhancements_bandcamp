@@ -131,16 +131,23 @@ html[data-bct-player-on] .bct-feed-list li.bct-no-stream .bct-title { cursor: de
 /* A story's cover: Bandcamp's play button (a 50 px dark square in the bottom-left corner, its ▶
    made of borders) drawn as the profile page's: a round 46 px button in the middle, shown on
    hover (collection-view.css .bct-cv-play). The click is still the cover's own. */
-html[data-bct-feed] li.story .tralbum-art-container .play-button {
+html[data-bct-feed] li.story :is(.tralbum-art-container, .bundle-art-container) .play-button {
   left: 50%; top: 50%; bottom: auto; transform: translate(-50%, -50%);
   width: 46px; height: 46px; border-radius: 50%; background: rgba(0, 0, 0, 0.6);
   display: none; align-items: center; justify-content: center; pointer-events: none;
 }
-html[data-bct-feed] li.story .tralbum-art-container:hover .play-button { display: flex; }
-html[data-bct-feed] li.story .tralbum-art-container { cursor: pointer; }
-html[data-bct-feed] li.story .tralbum-art-container .play-icon { display: none; }
+html[data-bct-feed] li.story :is(.tralbum-art-container, .bundle-art-container):hover .play-button { display: flex; }
+html[data-bct-feed] li.story :is(.tralbum-art-container, .bundle-art-container) { cursor: pointer; }
+/* A bundle: its covers fanned out to the right of the front one, which the box is the size of;
+   the button is centred on that one, above the covers (Bandcamp's z-index 1 to 5). */
+html[data-bct-feed] li.story .bundle-art-container { position: relative; }
+/* !important: Bandcamp's own rule for the bundle's button is more specific (left: 23px). */
+html[data-bct-feed] li.story .bundle-art-container .play-button {
+  z-index: 6; left: 50% !important; top: 50% !important; bottom: auto !important; right: auto !important;
+}
+html[data-bct-feed] li.story :is(.tralbum-art-container, .bundle-art-container) .play-icon { display: none; }
 /* The icon is drawn (an SVG mask), not a text glyph or borders, so it sits in the middle. */
-html[data-bct-feed] li.story .tralbum-art-container .play-button::before {
+html[data-bct-feed] li.story :is(.tralbum-art-container, .bundle-art-container) .play-button::before {
   content: ""; width: 50%; height: 50%; background: #fff;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 5v14l11-7z'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 5v14l11-7z'/%3E%3C/svg%3E") center / contain no-repeat;

@@ -55,7 +55,8 @@ and its script (`fan_dash-*.js`):
       you can keep suggestions for some genres and hide others.
     - **Also bought** (`np`, fans who share your purchases)
     - **Subscriptions and messages** (`fs`, `sm`, `st`)
-    - **Follows** (`nf`)
+    - **Follows** (`nf`). Built 2026-12-09 as part of **Fan activity** (`fp`, `bp`, `nf`), the
+      renamed "Fans' purchases": one checkbox for fans' purchases and new followers.
     - Anything new or unknown goes under **Other**, so nothing disappears unseen.
   - **Albums / Tracks**, each on or off.
   - **Hide what I own**, once the collection cache exists (`plan-collection-cache.md`): by

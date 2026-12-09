@@ -193,6 +193,38 @@
     watching = null;
   }
 
+  // ---- A fan's enlarged picture ----
+  // Hovering a fan's thumbnail in a story, Bandcamp's script shows its enlarged picture (a
+  // .tooltip inside the link, display: block) to the right of the thumbnail and 56 px above it.
+  // Near the top of the window that's cut off, or hidden under the filter bar (sticky at the
+  // top): it's moved down just enough to be whole; elsewhere it stays where Bandcamp puts it.
+  function topLimit() {
+    const bar = document.querySelector(".bct-ff");
+    const r = bar?.getBoundingClientRect();
+    return r && getComputedStyle(bar).position === "sticky" && r.top <= 1 && r.bottom > 0 ? r.bottom + 8 : 8;
+  }
+  function placeZoom(tip) {
+    const shown = tip.style.display === "block";
+    if (!shown) {
+      if (tip.dataset.bctMoved) {
+        tip.style.top = "";
+        delete tip.dataset.bctMoved;
+      }
+      return;
+    }
+    if (tip.dataset.bctMoved != null) return; // placed for this showing
+    const box = tip.querySelector(".round3") ?? tip;
+    const over = topLimit() - box.getBoundingClientRect().top;
+    tip.dataset.bctMoved = "";
+    if (over > 0) tip.style.top = `${parseFloat(getComputedStyle(tip).top) + over}px`;
+  }
+  const zoomWatch = new MutationObserver((changes) => {
+    if (!root.hasAttribute("data-bct-feed")) return;
+    for (const change of changes) {
+      if (change.target.matches?.("li.story a.pic > .tooltip")) placeZoom(change.target);
+    }
+  });
+
   // Part of the feed filters feature: on whenever "New Music Feed Layout" is.
   Toolkit.follow("feedFilters", (settings) => {
     root.toggleAttribute("data-bct-feed", Boolean(settings.enabled));
@@ -200,6 +232,9 @@
     const showAbout = !settings.hideAbout;
     root.toggleAttribute("data-bct-feed-about", Boolean(settings.enabled && showAbout));
     root.toggleAttribute("data-bct-feed-nosupporters", Boolean(settings.enabled && settings.hideSupporters));
+    if (settings.enabled && document.body) zoomWatch.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["style"] });
+    else if (settings.enabled) document.addEventListener("DOMContentLoaded", () => zoomWatch.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["style"] }), { once: true });
+    else zoomWatch.disconnect();
     // The details are read for the track list or the description: with neither, not at all.
     if (!settings.enabled || !(settings.showTracks || showAbout)) return stop();
     const go = () => {

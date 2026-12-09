@@ -15,10 +15,10 @@
   // Kinds of story, from the class Bandcamp gives each <li class="story nr">.
   const KINDS = [
     { id: "nr", label: "New releases", types: ["nr"] },
-    { id: "fp", label: "Fans' purchases", types: ["fp", "bp"] },
+    // Fans' purchases and new followers (nf: "… is now following you"), one choice since 2026-12-09.
+    { id: "fp", label: "Fan activity", types: ["fp", "bp", "nf"] },
     { id: "df", label: "Listening suggestions", types: ["df"] },
     { id: "np", label: "Also bought", types: ["np"] },
-    { id: "nf", label: "Follows", types: ["nf"] },
     { id: "other", label: "Other", types: [] },
   ];
   const KIND_OF = new Map(KINDS.flatMap((k) => k.types.map((t) => [t, k.id])));

@@ -27,7 +27,7 @@
     },
     feedFilters: {
       enabled: false, // the filter bar on your feed
-      kindsOff: [], // kinds of story hidden: nr, fp, df, np, nf, other
+      kindsOff: [], // kinds of story hidden: nr, fp (fan activity: purchases and new followers), df, np, other
       nyp: false, // name your price only
       hidePreorders: false,
       hideListened: false, // releases you've marked Listened (shared/marks.js), or own and have played
@@ -76,6 +76,8 @@
     // before, ticked now.
     if (saved?.feedFilters?.hideAbout === undefined && saved?.feedFilters?.showAbout === false) all.feedFilters.hideAbout = true;
     delete all.feedFilters.showAbout;
+    // "Follows" (nf) became part of "Fan activity" (fp) (2026-12-09): its own choice is dropped.
+    all.feedFilters.kindsOff = (all.feedFilters.kindsOff ?? []).filter((k) => k !== "nf");
     // Grid only: the hub's grid or list choice was removed (2026-12-08); a saved "list" counts as grid.
     all.collectionLayout.view = "grid";
     return all;
