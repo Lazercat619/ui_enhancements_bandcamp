@@ -941,6 +941,13 @@
       const arrangeBar = el("div", "bct-cv-arrangebar");
       const help = el("span", "bct-cv-muted", "Drag items (the mouse wheel and Page Up/Down scroll meanwhile; Esc cancels), or use ⤒ # ⤓ on an item. Tick several to move them together.");
       const selection = el("span", "bct-cv-selection");
+      const selectShown = el("button", "bct-cv-button", "Select all shown");
+      selectShown.type = "button";
+      selectShown.title = "Everything shown: the current folder, search and filters";
+      selectShown.addEventListener("click", () => {
+        for (const e of matched) state.selected.add(e.item.k);
+        applyView({ keep: true });
+      });
       const selectionMoves = el("span", "bct-cv-selmoves");
       // "Add to playlist…": your collection only, shown while Edit playlists is on (CSS).
       const selectionActions = [["top", "Move to top"], ["position", "Move to position…"], ["bottom", "Move to bottom"], ["folder", "Move to folder…"], ["favorite", "★ Favorite"], ["unfavorite", "☆ Unfavorite"], ...(WISH ? [] : [["playlist", "Add to playlist…"]]), ["clear", "Clear selection"]];
@@ -977,7 +984,7 @@
       reset.type = "button";
       reset.addEventListener("click", resetOrder);
       files.append(exportButton, importButton, importInput, reset);
-      arrangeBar.append(help, selection, selectionMoves, files);
+      arrangeBar.append(help, selectShown, selection, selectionMoves, files);
 
       const message = el("p", "bct-cv-message");
       message.hidden = true;
@@ -1016,9 +1023,18 @@
       showGenreOrder();
     }
 
-    function showMessage(text) {
+    // A message with expire fades out after a few seconds, unless another replaced it.
+    let messageTimer = 0;
+    function showMessage(text, { expire = false } = {}) {
+      clearTimeout(messageTimer);
+      ui.message.classList.remove("bct-cv-fading");
       ui.message.textContent = text;
       ui.message.hidden = !text;
+      if (!text || !expire) return;
+      messageTimer = setTimeout(() => {
+        ui.message.classList.add("bct-cv-fading");
+        messageTimer = setTimeout(() => showMessage(""), 600);
+      }, 5000);
     }
 
     // ---- Arranging --------------------------------------------------------------------------------
@@ -1611,7 +1627,7 @@
     addEventListener("scroll", placeSoon, { passive: true });
     addEventListener("resize", placeSoon, { passive: true });
 
-    async function saveFolders(folders, note) {
+    async function saveFolders(folders, note, { expire = false } = {}) {
       state.folders = folders;
       if (state.filters.folder !== "all" && state.filters.folder !== "none" && !folders.list.some((f) => f.id === state.filters.folder)) {
         state.filters.folder = "all";
@@ -1619,7 +1635,7 @@
       }
       applyView({ keep: true });
       await browser.storage.local.set({ [foldersKey()]: folders });
-      if (note != null) showMessage(note);
+      if (note != null) showMessage(note, { expire });
     }
 
     function folderCounts() {
@@ -1678,7 +1694,8 @@
         const { folders, id } = CollectionOrder.addFolder(state.folders, name);
         const moved = keys?.length ? CollectionOrder.assign(folders, keys, id) : folders;
         const label = folders.list.find((f) => f.id === id).name;
-        await saveFolders(moved, keys?.length ? `Made the folder "${label}" and moved ${what(keys)} into it.` : `Made the folder "${label}".`);
+        await saveFolders(moved, keys?.length ? `Made the folder "${label}" and moved ${what(keys)} into it.` : `Made the folder "${label}".`, { expire: true });
+        if (!state.arranging) setArranging(true);
         return id;
       } catch (err) {
         showMessage(`Couldn't make the folder: ${err.message}.`);
@@ -1719,7 +1736,7 @@
     async function moveToFolder(keys, id) {
       if (!keys.length) return;
       const name = id ? state.folders.list.find((f) => f.id === id)?.name : null;
-      await saveFolders(CollectionOrder.assign(state.folders, keys, id), id ? `Moved ${what(keys)} to "${name}".` : `Took ${what(keys)} out of their folder.`);
+      await saveFolders(CollectionOrder.assign(state.folders, keys, id), id ? `Moved ${what(keys)} to "${name}".` : `Took ${what(keys)} out of their folder.`, { expire: true });
     }
 
     // Edit playlists (features/playlists/): its menu adds these items, in this order, to a playlist.

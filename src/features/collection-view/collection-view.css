@@ -51,6 +51,7 @@ html[data-bct-wview-ready] #wishlist-grid > :not(.bct-cv) { display: none !impor
 .bct-cv-kinds label { cursor: pointer; }
 .bct-cv-count { margin-left: auto; color: #777; }
 .bct-cv-message { padding: 6px 10px; background: #fff4e5; border-radius: 4px; }
+.bct-cv-message.bct-cv-fading { opacity: 0; transition: opacity 0.5s; }
 
 .bct-cv-grid {
   list-style: none;

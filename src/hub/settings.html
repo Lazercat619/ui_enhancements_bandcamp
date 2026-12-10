@@ -25,7 +25,7 @@
     <h2 id="h-tools">Tools</h2>
     <div class="card">
       <h3>Yum Code Tester</h3>
-      <p class="muted">Uses OCR to extract a list of Yum codes from an image you provide, it can then test them to find an available one so you may preview the album it is for and add it to your collection.. </p>
+      <p class="muted">Use OCR to extract a list of Yum codes from an uploaded image or paste text containing the code list, you can then test the Yum code list to find an unused one. If an available code was found you may preview the album it is for and add it to your collection. </p>
       <button id="open-sifter" type="button">Open Yum Code Tester</button>
     </div>
   </section>
@@ -185,7 +185,7 @@
          (data-feature), so hub.js saves them. -->
     <section class="card caches" aria-labelledby="caches-title">
       <h3 id="caches-title">Cached data settings</h3>
-      <p class="muted">This extension stores data about your and other users collection's in your browser's storage for faster browsing and to support advanced searching and filtering features. If you clear this cache it will be read again automatically as needed.</p>
+      <p class="muted">This extension saves scanned data in your browser's storage for faster browsing and to support advanced searching and filtering features. If you clear this cache it will be read again automatically as needed.</p>
       <!-- Your data: never removed by age; the new releases list keeps its own range
            (newReleasesTab.keepMonths, background/cache-expiry.js). Usable with the profile layout off. -->
       <form class="cache-row cache-kind" data-feature="newReleasesTab">
@@ -194,7 +194,7 @@
           <span class="cache-status" data-cache-status="mine"></span></div>
         <button type="button" data-clear-cache="mine">Clear cache</button>
         <div class="cache-setting"><span id="keep-releases-title">Keep new releases for</span>
-          <span class="muted">Releases in the "new releases" tab published longer ago are removed at the next cleanup. Looking further back still works; what it finds is kept until then.</span></div>
+          <span class="muted">Items in the "new releases" tab published longer ago than this range are removed on the next cleanup period.</span></div>
         <p class="size"><input type="range" name="keepMonths" min="1" max="24" step="1" data-unit="months" aria-labelledby="keep-releases-title"> <output></output></p>
       </form>
       <!-- Other data: removed once unused for cachedData.unusedMonths (background/cache-expiry.js). -->
@@ -203,15 +203,15 @@
           <span class="muted">Other fans' collections and follows, artists you don't follow, and releases you don't own. Removed when unused for the time set below.</span>
           <span class="cache-status" data-cache-status="others"></span></div>
         <button type="button" data-clear-cache="others">Clear cache</button>
-        <div class="cache-setting"><span id="keep-others-title">Remove other data unused for</span>
-          <span class="muted">Using an entry again (opening a fan's collection, an artist card, a release's details) keeps it for this long from then.</span></div>
+        <div class="cache-setting"><span id="keep-others-title">Remove other unused data for</span>
+          <span class="muted">Entries that have not been referenced within this time range are removed on the next cleanup period.</span></div>
         <p class="size"><input type="range" name="unusedMonths" min="1" max="24" step="1" data-unit="months" aria-labelledby="keep-others-title"> <output></output></p>
       </form>
       <!-- The scans' pause: the discography table's setting (discographyTable.delay), also read by
            the profile's Refresh now. A form, so hub.js saves it; usable with that layout off. -->
       <form class="cache-row" data-feature="discographyTable">
         <div><b id="delay-title">Delay between items while scanning</b>
-          <span class="muted">Pause between reading each item during a scan. Increase this value if you are getting "too many requests" errors from Bandcamp's server. </span></div>
+          <span class="muted">Pause between reading each item during a scan. Increase this value if you are seeing a "too many requests" error from Bandcamp's server. </span></div>
         <p class="size"><input type="range" name="delay" min="250" max="3000" step="250" data-unit="ms" aria-labelledby="delay-title"> <output></output></p>
       </form>
     </section>
