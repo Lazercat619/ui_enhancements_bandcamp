@@ -44,6 +44,56 @@
     };
   }
 
+  // A release whose page can't be read: the artist made it private, or removed it, while it's
+  // still in your collection (its page answers 404 even to you; seen 2026-12-09). Bandcamp's own
+  // player reads it from POST /api/player/2/player_data_web { item_type: "album" | "track",
+  // item_id } (your login; 50 tracks a page, then next_cursor), each track with a streamUrl:
+  // { tracklist: { itemType, itemId, title, imageId, attribution: { name }, tracks: [{ id, title,
+  // artistName, duration, url, streamUrl, isStreamingDisabled, album: { url } }], nextCursor } }.
+  // From its answer (the tracklist, its pages' tracks together), or null.
+  function releaseFromPlayerData(tracklist, key, pageUrl) {
+    const list = tracklist?.tracks ?? [];
+    if (!list.length) return null;
+    const tracks = list.map((t, i) => ({
+      n: i + 1,
+      title: t.title ?? `Track ${i + 1}`,
+      d: typeof t.duration === "number" ? t.duration : 0,
+      id: t.id ?? null,
+      file: t.isStreamingDisabled ? null : t.streamUrl ?? null,
+      link: t.url ?? null,
+    }));
+    const art = tracklist.imageId ?? list[0].artId;
+    return {
+      key,
+      url: pageUrl || list[0].album?.url || list[0].url || "",
+      featured: null,
+      title: tracklist.title ?? tracks[0].title,
+      artist: tracklist.attribution?.name ?? list[0].artistName ?? "",
+      art: art ? `https://f4.bcbits.com/img/a${String(art).padStart(10, "0")}_2.jpg` : null,
+      tracks,
+    };
+  }
+
+  // Reads it (see above) for a key ("a123" / "t456"), or null. `fetch` is the caller's.
+  async function readTracklist(key, pageUrl, fetchImpl = fetch) {
+    const m = /^([at])(\d+)$/.exec(key ?? "");
+    if (!m) return null;
+    const body = { item_type: m[1] === "t" ? "track" : "album", item_id: Number(m[2]) };
+    let tracklist = null;
+    for (let page = 0; page < 20; page += 1) {
+      const response = await fetchImpl("https://bandcamp.com/api/player/2/player_data_web", {
+        method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(tracklist?.nextCursor != null ? { ...body, next_cursor: tracklist.nextCursor } : body),
+      });
+      if (!response.ok) return null;
+      const got = (await response.json())?.tracklist;
+      if (!got) break;
+      tracklist = tracklist ? { ...got, tracks: [...tracklist.tracks, ...(got.tracks ?? [])] } : got;
+      if (got.nextCursor == null) break;
+    }
+    return releaseFromPlayerData(tracklist, key, pageUrl);
+  }
+
   const playable = (release, t) => Boolean(release?.tracks?.[t]?.file);
 
   // The next track to play after `at`, skipping tracks that can't be streamed; across releases
@@ -208,7 +258,7 @@
   }
 
   globalThis.PlayerData = {
-    releaseFromHtml, releaseFromTralbum, next, previous, firstPlayable, positionNow, time, pickedStub, onlyPicked, PLAYS_KEY, playedEnough, addPlay,
+    releaseFromHtml, releaseFromTralbum, releaseFromPlayerData, readTracklist, next, previous, firstPlayable, positionNow, time, pickedStub, onlyPicked, PLAYS_KEY, playedEnough, addPlay,
     samePage, isRead, entryFor, appendNew, playDecision,
   };
 })();

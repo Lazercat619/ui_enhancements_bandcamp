@@ -42,19 +42,22 @@
     state.playing = !audio.paused && !audio.ended;
   }
 
-  async function readRelease(url) {
+  // From its page; when that can't be read (a release made private or removed, still in your
+  // collection), from Bandcamp's player data for its key (PlayerData.readTracklist).
+  async function readRelease(url, key = null) {
     const response = await fetch(url, { credentials: "include" });
-    if (!response.ok) throw new Error(`its page answered HTTP ${response.status}`);
-    const found = PlayerData.releaseFromHtml(await response.text(), url);
-    if (!found) throw new Error("no track list on its page");
-    return found;
+    const found = response.ok ? PlayerData.releaseFromHtml(await response.text(), url) : null;
+    if (found) return found;
+    const fallback = await PlayerData.readTracklist(key, url).catch(() => null);
+    if (fallback) return fallback;
+    throw new Error(response.ok ? "no track list on its page" : `its page answered HTTP ${response.status}`);
   }
 
   // The release at queue index r with fresh stream addresses.
   async function fresh(r) {
     const old = state.queue[r];
     if (old.tracks.some((t) => t.file) && Date.now() - (fileTimes.get(old.key) ?? 0) < STALE) return old;
-    const read = PlayerData.onlyPicked(await readRelease(old.url), old.pick);
+    const read = PlayerData.onlyPicked(await readRelease(old.url, old.key), old.pick);
     fileTimes.set(read.key, Date.now());
     state.queue[r] = read;
     return read;
@@ -107,8 +110,8 @@
   // Commands from the bars, through the background.
   const commands = {
     // track: an index in the release's tracks; or trackId: a track's id (from the feed).
-    async play({ url, track = 0, trackId = null, release: given }) {
-      const r = given ?? (await readRelease(url));
+    async play({ url, key = null, track = 0, trackId = null, release: given }) {
+      const r = given ?? (await readRelease(url, key));
       if (given) fileTimes.set(r.key, Date.now());
       if (trackId != null) {
         const index = r.tracks.findIndex((t) => String(t.id) === String(trackId));
@@ -146,7 +149,7 @@
           fileTimes.set(first.key, Date.now());
           entries.push(PlayerData.onlyPicked(first, item.pick ?? null));
         } else if (!item.title) {
-          const read = PlayerData.onlyPicked(await readRelease(item.url), item.pick ?? null);
+          const read = PlayerData.onlyPicked(await readRelease(item.url, item.key), item.pick ?? null);
           fileTimes.set(read.key, Date.now());
           entries.push(read);
         } else entries.push(PlayerData.entryFor(item));

@@ -962,6 +962,42 @@ for (const name of samples) {
 }
 await ocr.terminate();
 
+await test("PlayerData.releaseFromPlayerData: a private album from Bandcamp's player data", () => {
+  const tracklist = {
+    itemType: "album", itemId: 474005227, title: "Album", imageId: 1849432664, attribution: { name: "undersaken" }, nextCursor: null,
+    tracks: [
+      { id: 11, title: "One", artistName: "undersaken", duration: 270.4, url: "https://saken.bandcamp.com/track/one", streamUrl: "https://t4.bcbits.com/stream/x", isStreamingDisabled: false, album: { url: "https://saken.bandcamp.com/album/--51" } },
+      { id: 12, title: "Two", artistName: "undersaken", duration: 100, url: "https://saken.bandcamp.com/track/two", streamUrl: "https://t4.bcbits.com/stream/y", isStreamingDisabled: true, album: { url: "https://saken.bandcamp.com/album/--51" } },
+    ],
+  };
+  const r = PlayerData.releaseFromPlayerData(tracklist, "a474005227", "https://saken.bandcamp.com/album/--51");
+  eq(r.key, "a474005227");
+  eq(r.title, "Album");
+  eq(r.artist, "undersaken");
+  eq(r.art, "https://f4.bcbits.com/img/a1849432664_2.jpg");
+  eq(r.tracks.length, 2);
+  eq(r.tracks[0], { n: 1, title: "One", d: 270.4, id: 11, file: "https://t4.bcbits.com/stream/x", link: "https://saken.bandcamp.com/track/one" });
+  eq(r.tracks[1].file, null); // streaming turned off
+  eq(PlayerData.releaseFromPlayerData({ tracks: [] }, "a1", ""), null);
+  eq(PlayerData.releaseFromPlayerData(null, "a1", ""), null);
+});
+
+await test("PlayerData.readTracklist: pages joined by next_cursor; no key, no request", async () => {
+  const sent = [];
+  const pages = [
+    { tracklist: { title: "Long", tracks: [{ id: 1, title: "a", streamUrl: "s1" }], nextCursor: 49 } },
+    { tracklist: { title: "Long", tracks: [{ id: 2, title: "b", streamUrl: "s2" }], nextCursor: null } },
+  ];
+  const fake = async (url, init) => { sent.push(JSON.parse(init.body)); return { ok: true, json: async () => pages[sent.length - 1] }; };
+  const r = await PlayerData.readTracklist("a5", "https://x.bandcamp.com/album/y", fake);
+  eq(sent, [{ item_type: "album", item_id: 5 }, { item_type: "album", item_id: 5, next_cursor: 49 }]);
+  eq(r.tracks.map((t) => t.id), [1, 2]);
+  eq(await PlayerData.readTracklist("t9", "", async (u, i) => { sent.push(JSON.parse(i.body)); return { ok: false }; }), null);
+  eq(sent.at(-1), { item_type: "track", item_id: 9 });
+  eq(await PlayerData.readTracklist(null, "", () => { throw new Error("called"); }), null);
+});
+
 print(`\n${report.passed} passed, ${report.failed.length} failed`, report.failed.length ? "fail" : "");
 await fetch("/__result", { method: "POST", body: JSON.stringify(report) }).catch(() => {});
+
 

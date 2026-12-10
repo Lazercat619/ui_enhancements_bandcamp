@@ -1039,7 +1039,7 @@
       ui.dlStart.disabled = !n || Boolean(job);
       ui.dlNone.hidden = !n;
       ui.qPlay.textContent = `Play selected (${n.toLocaleString()})`;
-      ui.qAdd.textContent = `Add selected to queue (${n.toLocaleString()})`;
+      ui.qAdd.textContent = `Append selected to queue (${n.toLocaleString()})`;
       ui.qPlay.disabled = ui.qAdd.disabled = !n;
       ui.qNone.hidden = !n;
       ui.selection.textContent = n ? `${n.toLocaleString()} selected` : "";

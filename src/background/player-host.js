@@ -29,11 +29,12 @@
     return { tabId: tab.id, opened: true };
   }
 
-  // A release's track list from its page (the Player tab does the same when it's already open).
-  async function readRelease(url) {
+  // A release's track list from its page, else from Bandcamp's player data (a release made
+  // private or removed; the Player tab does the same when it's already open).
+  async function readRelease(url, key = null) {
     const response = await fetch(url, { credentials: "include" });
-    if (!response.ok) return null;
-    return PlayerData.releaseFromHtml(await response.text(), url);
+    const found = response.ok ? PlayerData.releaseFromHtml(await response.text(), url) : null;
+    return found ?? PlayerData.readTracklist(key, url).catch(() => null);
   }
 
   // Adding to a queue kept from a closed Player tab: nothing needs to sound, so the stored queue
@@ -44,7 +45,7 @@
     for (const item of list ?? []) {
       if (PlayerData.isRead(item) || item.title) entries.push(PlayerData.entryFor(item));
       else {
-        const read = await readRelease(item.url).catch(() => null);
+        const read = await readRelease(item.url, item.key).catch(() => null);
         if (read) entries.push(PlayerData.onlyPicked(read, item.pick ?? null));
       }
     }
@@ -82,11 +83,11 @@
         return { ok: true };
       }
       // Read the track list while the Player tab opens, instead of after.
-      const first = command === "playList" ? message.list?.[message.at]?.url
-        : command === "enqueueList" && message.list?.[0] && !PlayerData.isRead(message.list[0]) ? message.list[0].url : null;
+      const first = command === "playList" ? message.list?.[message.at]
+        : command === "enqueueList" && message.list?.[0] && !PlayerData.isRead(message.list[0]) ? message.list[0] : null;
       const reading = !message.release && message.url && command === "play"
-        ? readRelease(message.url).catch(() => null)
-        : first ? readRelease(first).catch(() => null) : null;
+        ? readRelease(message.url, message.key ?? null).catch(() => null)
+        : first?.url ? readRelease(first.url, first.key ?? null).catch(() => null) : null;
       where = await openHost(sender?.tab);
       const release = await reading;
       if (release) message = command === "play" ? { ...message, release } : { ...message, first: release };
@@ -114,6 +115,12 @@
     if (!left.length) await browser.tabs.remove(where.tabId).catch(() => {});
   });
 
-  // A new browser session starts with no player.
+  // A new browser session starts with no player, and so does a new install. Firefox keeps an
+  // extension's storage by its id: a temporarily loaded extension isn't uninstalled when Firefox
+  // closes, so loading it again (an "install", with no onStartup) found the last session's queue
+  // (seen 2026-12-09), as did installing the signed extension in a profile that had used it.
   browser.runtime.onStartup.addListener(() => browser.storage.local.remove(KEY));
+  browser.runtime.onInstalled.addListener(({ reason }) => {
+    if (reason === "install") browser.storage.local.remove(KEY);
+  });
 })();
