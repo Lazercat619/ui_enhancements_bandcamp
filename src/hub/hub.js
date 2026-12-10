@@ -215,71 +215,75 @@ browser.storage.onChanged.addListener((changes, area) => {
 
 // ---- Cached data -------------------------------------------------------------------------------
 
-// Each kind of cache in the "Cached data" section, cleared on its own and read again when next
-// needed (other fans' data also when older than the keep setting: background/cache-expiry.js): its keys (by prefix) in storage.local, what's in it, and how much room it takes (the
-// stored JSON's size, near enough). Genres read (key "genres"), folders, order, favorites and
-// plays aren't caches: never cleared here.
-const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
-const CACHES = {
-  // Your own collection and wishlist (the toolkit view).
-  "collection:": {
-    prefixes: ["collection:", "wishlistview:", "cvmeta:collection:", "cvmeta:wishlistview:"], // cvmeta: the view's "a cache exists" marker
-    text: (_counts, values) => {
-      const items = values.reduce((sum, c) => sum + (c.items?.length ?? 0), 0);
-      const latest = Math.max(0, ...values.map((c) => c.fetched ?? 0));
-      return values.length ? `${plural(items, "item")}, updated ${new Date(latest).toLocaleString()}` : "Nothing cached";
-    },
-  },
-  // Release details: discography table, prices, the player.
-  "release:": {
-    prefixes: ["release:"],
-    text: ([n]) => (n ? `${plural(n, "release")}` : "Nothing cached"),
-  },
-  // Other fans: their profiles (supporter cards), their collections (toolkit view, read-only)
-  // and the artists and genres they follow (the following tab); and artists (artist cards).
-  "fan:": {
-    prefixes: ["fan:", "othercollection:", "otherfollowing:", "otherfollowedgenres:", "artist:", "cvmeta:othercollection:"],
-    text: ([profiles, collections, following, genres, artists]) => {
-      const parts = [
-        profiles && plural(profiles, "profile"),
-        artists && plural(artists, "artist"),
-        collections && plural(collections, "collection"),
-        following && `${plural(following, "list")} of followed artists`,
-        genres && `${plural(genres, "list")} of followed genres`,
-      ].filter(Boolean);
-      return parts.length ? parts.join(", ") : "Nothing cached";
-    },
-  },
-};
-const allPrefixes = Object.values(CACHES).flatMap((c) => c.prefixes);
+// The two caches of the "Cached data" section (shared/cache-kinds.js): your data, never removed
+// by age, and other data, removed once unused (background/cache-expiry.js). Which entries are in
+// which is decided from what's stored now (a release you wishlist becomes your data), so the
+// counts and sizes are worked out from all of storage.local each time (the stored JSON's size,
+// near enough). Settings, marks, orders, folders, favorites, plays and the like aren't caches:
+// never cleared here.
+const plural = (n, word, words = `${word}s`) => `${n.toLocaleString()} ${n === 1 ? word : words}`;
 const encoder = new TextEncoder();
 function size(bytes) {
   if (bytes < 1024) return `${bytes} bytes`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
+const count = (keys, prefix) => keys.filter((key) => key.startsWith(prefix)).length;
+const CACHES = {
+  mine: {
+    name: "your data",
+    text: (keys, all) => {
+      const items = keys.filter((k) => k.startsWith("collection:") || k.startsWith("wishlistview:"))
+        .reduce((sum, k) => sum + (all[k]?.items?.length ?? 0), 0);
+      const releases = keys.filter((k) => k.startsWith("newReleases:")).reduce((sum, k) => sum + Object.keys(all[k]?.items ?? {}).length, 0);
+      return [
+        items && `${plural(items, "item")} in your collection and wishlist`,
+        releases && plural(releases, "new release"),
+        count(keys, "release:") && `details of ${plural(count(keys, "release:"), "release")}`,
+        count(keys, "artist:") && plural(count(keys, "artist:"), "artist"),
+      ].filter(Boolean);
+    },
+  },
+  others: {
+    name: "other data",
+    text: (keys) => [
+      count(keys, "othercollection:") && plural(count(keys, "othercollection:"), "fan's collection", "fans' collections"),
+      count(keys, "fan:") && plural(count(keys, "fan:"), "fan profile"),
+      (count(keys, "otherfollowing:") + count(keys, "otherfollowedgenres:")) && plural(count(keys, "otherfollowing:") + count(keys, "otherfollowedgenres:"), "list") + " of followed artists and genres",
+      count(keys, "release:") && `details of ${plural(count(keys, "release:"), "release")}`,
+      count(keys, "artist:") && plural(count(keys, "artist:"), "artist"),
+    ].filter(Boolean),
+  },
+};
+const bytesOf = (all, keys) => keys.reduce((sum, key) => sum + encoder.encode(key + JSON.stringify(all[key])).length, 0);
 async function showCaches() {
   const all = await browser.storage.local.get(null);
-  const entries = Object.entries(all);
+  const kinds = CacheKinds.classify(all);
   for (const [id, cache] of Object.entries(CACHES)) {
-    const mine = entries.filter(([key]) => cache.prefixes.some((p) => key.startsWith(p)));
-    const counts = cache.prefixes.map((p) => mine.filter(([key]) => key.startsWith(p)).length);
-    const bytes = mine.reduce((sum, [key, value]) => sum + encoder.encode(key + JSON.stringify(value)).length, 0);
-    const text = cache.text(counts, mine.map(([, value]) => value));
-    document.querySelector(`[data-cache-status="${id}"]`).textContent = mine.length ? `${text} · ${size(bytes)}` : text;
-    document.querySelector(`[data-clear-cache="${id}"]`).disabled = !mine.length;
+    const keys = kinds[id];
+    const parts = cache.text(keys, all);
+    const text = keys.length ? `${parts.length ? parts.join(", ") : plural(keys.length, "entry", "entries")} · ${size(bytesOf(all, keys))}` : "Nothing cached";
+    document.querySelector(`[data-cache-status="${id}"]`).textContent = text;
+    document.querySelector(`[data-clear-cache="${id}"]`).disabled = !keys.length;
   }
 }
+// Asks first, with the size: your data can take minutes to read again.
 for (const button of document.querySelectorAll("[data-clear-cache]")) {
   button.addEventListener("click", async () => {
-    const { prefixes } = CACHES[button.dataset.clearCache];
-    const keys = Object.keys(await browser.storage.local.get(null)).filter((key) => prefixes.some((p) => key.startsWith(p)));
+    const id = button.dataset.clearCache;
+    const all = await browser.storage.local.get(null);
+    const keys = CacheKinds.classify(all)[id];
+    if (!keys.length) return;
+    const question = id === "mine"
+      ? `Clear your data (${size(bytesOf(all, keys))})? Your collection, wishlist and new releases are read again from Bandcamp when next needed, which can take a few minutes. The new releases list starts again from your feed. Orders, folders, marks and favorites are kept.`
+      : `Clear other data (${size(bytesOf(all, keys))})? It's read again from Bandcamp when next needed.`;
+    if (!confirm(question)) return;
     await browser.storage.local.remove(keys);
   });
 }
 let cachesTimer = null;
 browser.storage.onChanged.addListener((changes, area) => {
-  if (area !== "local" || !Object.keys(changes).some((key) => allPrefixes.some((p) => key.startsWith(p)))) return;
+  if (area !== "local" || !Object.keys(changes).some((key) => CacheKinds.isCache(key))) return;
   clearTimeout(cachesTimer); // a scan saves many releases in a row: count once they settle
   cachesTimer = setTimeout(showCaches, 300);
 });

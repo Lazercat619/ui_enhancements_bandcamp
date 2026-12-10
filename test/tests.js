@@ -70,67 +70,69 @@ await test("settings: a saved Also bought (np) or Follows (nf) choice is dropped
   fakeStorage({ features: { feedFilters: { enabled: true, kindsOff: ["np", "df", "nf"] } } });
   eq((await Toolkit.load()).feedFilters.kindsOff, ["df"]);
 });
-await test("cache expiry: other fans' and artists' data goes once read and last visited longer ago than the keep setting", () => {
-  const day = 24 * 60 * 60 * 1000, now = 1_800_000_000_000;
+await test("cache kinds: your data and other data, from what's stored now", () => {
   const all = {
-    visits: { "u:visitedfan": now - 2 * day, "u:bob": now - 5 * day, "h:visited.bandcamp.com": now - 3 * day },
-    // Read long ago, but their page opened lately: kept.
-    "fan:visitedfan": { at: now - 90 * day, fan: {} },
-    "othercollection:1": { fetched: now - 90 * day, username: "Bob", items: [] }, "cvmeta:othercollection:1": { n: 0, fetched: now - 90 * day },
-    "otherfollowing:1": { fetched: now - 90 * day, username: "bob" },
-    "artist:5": { at: now - 90 * day, host: "visited.bandcamp.com", artist: {} },
-    // Read long ago, not visited lately (or written before visits were noted): gone.
-    "fan:old": { at: now - 61 * day, fan: {} },
-    "othercollection:2": { fetched: now - 90 * day, items: [] }, "cvmeta:othercollection:2": { n: 0, fetched: now - 90 * day },
-    "otherfollowedgenres:3": { fetched: now - 100 * day, username: "carol" },
-    "artist:6": { at: now - 90 * day, host: "other.bandcamp.com", artist: {} }, "artist:7": { at: now - 90 * day, artist: {} },
-    // Read lately: kept. No date: kept. Not other fans' or artists' data: never by age.
-    "fan:new": { at: now - 59 * day, fan: {} }, "fan:nodate": { fan: {} },
-    "collection:9": { fetched: now - 400 * day }, "following:9": { fetched: now - 400 * day },
-    "release:a1": { title: "x" }, "newReleases:9": { fetched: now - 400 * day }, marks: {},
+    library: { fanId: 9, owned: ["a1"], wishlist: ["t2"] },
+    "collection:9": { items: [{ k: "a3" }] }, "cvmeta:collection:9": { n: 1 }, "wishlistview:9": { items: [{ k: "a4" }] },
+    "newReleases:9": { items: { a5: { k: "a5" } } }, "following:9": { list: [{ band_id: 100 }] }, "followedgenres:9": { list: [] },
+    // Yours: owned, wishlisted, in the cached collection or wishlist, a new release; an artist you follow.
+    "release:a1": {}, "release:t2": {}, "release:a3": {}, "release:a4": {}, "release:a5": {}, "artist:100": {},
+    // Others: a release that's none of those (even by an artist you follow), an artist you don't follow, other fans.
+    "release:a6": {}, "artist:200": {}, "fan:bob": {}, "othercollection:7": {}, "cvmeta:othercollection:7": {},
+    "otherfollowing:7": {}, "otherfollowedgenres:7": {},
+    // Neither: user data and state.
+    features: {}, marks: {}, plays: {}, "order:9": [], "newReleasesDismissed:9": {}, newReleasesState: {}, cacheUsed: {}, genres: {},
   };
-  eq(CacheExpiry.expired(all, now, 60).sort(),
-    ["artist:6", "artist:7", "cvmeta:othercollection:2", "fan:old", "othercollection:2", "otherfollowedgenres:3"]);
-  eq(CacheExpiry.expired(all, now, 180), []);
-  // At 4 days, Bob's visit (5 days ago) no longer keeps his data.
-  eq(CacheExpiry.expired(all, now, 4).includes("othercollection:1"), true);
-  eq(CacheExpiry.expired(all, now, 4).includes("fan:visitedfan"), false);
-  eq(Object.keys(CacheExpiry.trimVisits(all.visits, now, 4)).sort(), ["h:visited.bandcamp.com", "u:visitedfan"]);
+  const { mine, others } = CacheKinds.classify(all);
+  eq(mine.sort(), ["artist:100", "collection:9", "cvmeta:collection:9", "followedgenres:9", "following:9", "library", "newReleases:9",
+    "release:a1", "release:a3", "release:a4", "release:a5", "release:t2", "wishlistview:9"]);
+  eq(others.sort(), ["artist:200", "cvmeta:othercollection:7", "fan:bob", "othercollection:7", "otherfollowedgenres:7", "otherfollowing:7", "release:a6"]);
+  // Nothing known about you yet (no library, no following list): releases and artists are other data.
+  eq(CacheKinds.classify({ "release:a1": {}, "artist:100": {} }), { mine: [], others: ["release:a1", "artist:100"] });
+  eq(["release:a1", "cvmeta:wishlistview:9", "newReleasesDismissed:9", "newReleasesState", "cacheUsed", "marks"].map(CacheKinds.isCache),
+    [true, true, false, false, false, false]);
 });
-await test("cache expiry: which pages count as a visit", () => {
-  const v = CacheExpiry.visitKey;
-  eq([v("https://bandcamp.com/SomeFan"), v("https://bandcamp.com/somefan/wishlist"), v("https://bandcamp.com/somefan?from=x"), v("https://bandcamp.com/")],
-    ["u:somefan", "u:somefan", "u:somefan", null]);
-  eq([v("https://neotropolisrecords.bandcamp.com/"), v("https://neotropolisrecords.bandcamp.com/music"), v("https://x.bandcamp.com/album/y"), v("https://x.bandcamp.com/merch")],
-    ["h:neotropolisrecords.bandcamp.com", "h:neotropolisrecords.bandcamp.com", null, null]);
-  eq([v("http://bandcamp.com/fan"), v("https://example.com/music"), v("not a url")], [null, null, null]);
+await test("cache expiry: other data goes once unused for the setting, your data never", () => {
+  const day = 20_000, max = CacheExpiry.monthsToDays(6);
+  const all = {
+    library: { owned: ["a1"], wishlist: [] }, "release:a1": {}, "collection:9": { items: [] },
+    "release:a2": {}, "release:a3": {}, "fan:bob": {}, "artist:5": {}, "release:a4": {},
+  };
+  const used = { library: day - 900, "release:a1": day - 900, "release:a2": day - max - 1, "release:a3": day - max, "fan:bob": day - 400, "artist:5": day - 1, "release:gone": day };
+  const { remove, used: next } = CacheExpiry.stale(all, used, day, max);
+  eq(remove.sort(), ["fan:bob", "release:a2"]);
+  // Yours kept however old; a4 had no day: today's; "release:gone" is no longer stored: dropped.
+  eq(next, { library: day - 900, "release:a1": day - 900, "collection:9": day, "release:a3": day - max, "artist:5": day - 1, "release:a4": day });
+  eq([CacheExpiry.monthsToDays(6), CacheExpiry.monthsToDays(1), CacheExpiry.monthsToDays(24)], [183, 31, 732]);
 });
-await test("settings: other fans' and artists' data kept 60 days by default, 14 to 180, apart from the new releases tab's", async () => {
-  fakeStorage({ features: { newReleasesTab: { keepDays: 120 } } });
-  let all = await Toolkit.load();
-  eq([all.cachedData.keepDays, all.newReleasesTab.keepDays, all.cachedData.releaseMonths], [60, 120, 6]);
+await test("cache expiry: last uses carried over from releaseSeen and visits", () => {
+  const D = 24 * 60 * 60 * 1000, now = 20_000 * D;
+  const all = {
+    releaseSeen: { a1: 19_990 },
+    visits: { "u:bob": now - 2 * D, "h:x.bandcamp.com": now - 3 * D },
+    "release:a1": {}, "fan:bob": { at: now - 90 * D }, "othercollection:7": { fetched: now - 50 * D, username: "Bob" },
+    "artist:5": { at: now - 90 * D, host: "x.bandcamp.com" }, "artist:6": { at: now - 40 * D }, "fan:nodate": {},
+  };
+  eq(CacheExpiry.migrated(all, { "release:a1": 19_999 }),
+    { "release:a1": 19_999, "fan:bob": 19_998, "othercollection:7": 19_998, "artist:5": 19_997, "artist:6": 19_960 });
+});
+await test("settings: the cache settings in months, carried over from the days and months before", async () => {
   fakeStorage({});
-  eq((await Toolkit.load()).newReleasesTab.keepDays, 90); // the new releases tab: 90 days by default
-  fakeStorage({ features: { cachedData: { keepDays: 400 } } });
-  eq((await Toolkit.load()).cachedData.keepDays, 180);
-  fakeStorage({ features: { cachedData: { keepDays: 3, releaseMonths: 99 } } });
-  eq([(await Toolkit.load()).cachedData.keepDays, (await Toolkit.load()).cachedData.releaseMonths], [14, 24]);
-});
-await test("release details: unused for six months go; never-dated ones start from today", () => {
-  const day = 20_000, max = Releases.MAX_UNUSED_DAYS;
-  const all = {
-    "release:a1": {}, "release:a2": {}, "release:t3": {}, "release:a4": {},
-    releaseSeen: { a1: day - max - 1, a2: day - max, t3: day - 5, gone: day - 1 },
-    collection: {}, "releaseSeen:not-a-release": 1,
-  };
-  const { remove, seen } = Releases.staleReleases(all, day);
-  eq(remove, ["release:a1"]);
-  // a4 had no day: today's. "gone" is no longer stored: dropped.
-  eq(seen, { a2: day - max, t3: day - 5, a4: day });
-  eq(max, 183);
-  // The hub's setting, in months: 6 → 183 days, 1 → 31, 24 → 732.
-  eq([Releases.monthsToDays(6), Releases.monthsToDays(1), Releases.monthsToDays(24)], [183, 31, 732]);
-  eq(Releases.staleReleases(all, day, Releases.monthsToDays(1)).remove, ["release:a1", "release:a2"]);
+  let all = await Toolkit.load();
+  eq([all.newReleasesTab.keepMonths, all.cachedData.unusedMonths, "keepDays" in all.newReleasesTab, "releaseMonths" in all.cachedData], [6, 6, false, false]);
+  // The new releases tab's days: 90 → 3 months, 14 → at least 1, 180 → 6.
+  for (const [days, months] of [[90, 3], [14, 1], [180, 6]]) {
+    fakeStorage({ features: { newReleasesTab: { keepDays: days } } });
+    eq((await Toolkit.load()).newReleasesTab.keepMonths, months);
+  }
+  // Other data: the longer of the two before.
+  fakeStorage({ features: { cachedData: { keepDays: 180, releaseMonths: 2 } } });
+  eq((await Toolkit.load()).cachedData.unusedMonths, 6);
+  fakeStorage({ features: { cachedData: { keepDays: 60, releaseMonths: 12 } } });
+  eq((await Toolkit.load()).cachedData.unusedMonths, 12);
+  fakeStorage({ features: { cachedData: { unusedMonths: 99, releaseMonths: 2 }, newReleasesTab: { keepMonths: 0.2, keepDays: 180 } } });
+  all = await Toolkit.load();
+  eq([all.cachedData.unusedMonths, all.newReleasesTab.keepMonths], [24, 1]);
 });
 await test("settings: the Discover filters are off, and each filter too", async () => {
   fakeStorage({});
@@ -568,13 +570,13 @@ await test("new releases: dismissed releases are never added again", () => {
   const N = NewReleasesData;
   const item = (k, pub) => ({ k, type: k[0], t: k, pub });
   const now = Date.UTC(2026, 11, 8);
-  const merged = N.merge({}, [item("a1", now), item("a2", now)], now, 60, now, { a2: now });
+  const merged = N.merge({}, [item("a1", now), item("a2", now)], now, { a2: now });
   eq(Object.keys(merged), ["a1"]);
-  eq(Object.keys(N.merge(merged, [item("a2", now)], now, 60, now, { a2: now })), ["a1"]);
-  eq(Object.keys(N.merge(merged, [item("a2", now)], now, 60)).sort(), ["a1", "a2"]);
+  eq(Object.keys(N.merge(merged, [item("a2", now)], now, { a2: now })), ["a1"]);
+  eq(Object.keys(N.merge(merged, [item("a2", now)], now)).sort(), ["a1", "a2"]);
 });
 
-await test("new releases: read Bandcamp's item, name your price, merge and keep for N days", () => {
+await test("new releases: read Bandcamp's item, name your price, merge keeps everything", () => {
   const N = NewReleasesData;
   const item = (id, date, price = 0, set = false) => N.fromJson({ tralbum_type: "a", tralbum_id: id, item_title: `T${id}`, band_name: "B",
     publish_date: date, price, is_set_price: set, currency: "USD", is_purchasable: true });
@@ -582,9 +584,10 @@ await test("new releases: read Bandcamp's item, name your price, merge and keep 
   eq([a.k, a.pub, N.isNameYourPrice(a), N.isNameYourPrice(b), N.isNameYourPrice(item(4, "", 9, true))],
      ["a1", Date.UTC(2026, 11, 5, 22, 16, 19), true, false, false]);
   const now = Date.UTC(2026, 11, 7);
-  const first = N.merge(null, [b, c], now - 1000, 60);
-  const second = N.merge(first, [a, b], now, 60);
-  eq([Object.keys(first), N.sorted(second).map((x) => x.k), second.a2.seen, second.a1.seen], [["a2"], ["a1", "a2"], now - 1000, now]);
+  // c is three months old: kept (only the cleanup removes old releases).
+  const first = N.merge(null, [b, c], now - 1000);
+  const second = N.merge(first, [a, b], now);
+  eq([Object.keys(first), N.sorted(second).map((x) => x.k), second.a2.seen, second.a1.seen], [["a2", "a3"], ["a1", "a2", "a3"], now - 1000, now]);
   eq(N.fromJson({ story_type: "nr", tralbum_type: "a", tralbum_id: 9, publish_date: null, story_date: "07 Dec 2026 21:10:18 GMT" }).pub, Date.UTC(2026, 11, 7, 21, 10, 18));
   // New: found since the last opening and not older than what was known then.
   const day = 24 * 3600 * 1000;
@@ -594,7 +597,23 @@ await test("new releases: read Bandcamp's item, name your price, merge and keep 
     a4: { k: "a4", pub: 5 * day, seen: 300 },    // older release found by looking back: not New
   };
   eq([[...N.newKeys(items, 200)], [...N.newKeys(items, null)], [...N.newKeys({ a4: items.a4 }, 200)]], [["a3"], [], []]);
-  eq(N.merge(null, [a], now, 60, 0).a1.seen, 0); // the first list counts as already known
+  eq(N.merge(null, [a], 0).a1.seen, 0); // the first list counts as already known
+});
+
+await test("new releases: the cleanup removes releases older than the range, and where looking back got to", () => {
+  const N = NewReleasesData;
+  const day = 24 * 3600 * 1000, now = Date.UTC(2026, 11, 10);
+  const store = { rev: 4, fetched: now, items: {
+    a1: { k: "a1", pub: now - 10 * day, seen: now }, a2: { k: "a2", pub: now - 200 * day, seen: now },
+    a3: { k: "a3", pub: null, seen: now - 300 * day }, a4: { k: "a4", pub: null, seen: 0 }, // first list, undated: kept
+  }, back: { at: now - 400 * day, end: true } };
+  const { store: next, changed } = N.prune(store, now, 6);
+  eq([changed, Object.keys(next.items), "back" in next, next.rev, next.fetched], [true, ["a1", "a4"], false, 4, now]);
+  eq(Object.keys(store.items).length, 4); // not changed in place
+  // Within the range: unchanged, the same object; where looking back got to is kept.
+  const recent = { items: { a1: store.items.a1 }, back: { at: now - 100 * day } };
+  eq(N.prune(recent, now, 6), { store: recent, changed: false });
+  eq(N.prune(recent, now, 3).changed, true); // 100 days back is past 3 months
 });
 
 // --- Collection search trimming (src/features/collection-search/search-trim-main.js) --------

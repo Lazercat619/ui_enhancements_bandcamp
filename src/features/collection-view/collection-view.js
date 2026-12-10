@@ -1867,8 +1867,8 @@
           .filter((i) => !seen.has(i.k) && seen.add(i.k))
           .sort((a, b) => (b.b ?? 0) - (a.b ?? 0));
         state.cache = { v: cacheVersion(), fanId: state.fanId, fetched: Date.now(), pageCounts: state.pageCounts, items };
-        // Another fan's: their address, so the cache goes by your last visit to their page
-        // (background/cache-expiry.js).
+        // Another fan's: their address (the cache went by your last visit to their page until
+        // 2026-12-10; now by its last use, background/cache-expiry.js).
         if (!state.own) state.cache.username = location.pathname.split("/")[1] ?? "";
         await browser.storage.local.set({ [cacheKey()]: state.cache });
         saveMeta();
@@ -1987,6 +1987,9 @@
       state.loading = null;
       if (state.cache && (meta?.n !== state.cache.items.length || meta?.fetched !== state.cache.fetched)) saveMeta();
       else if (!state.cache && meta) browser.storage.local.remove(metaKey());
+      // Another fan's cached collection is other data: drawing it is a use, which keeps it
+      // (background/cache-expiry.js). Yours is never removed by age.
+      if (state.cache && !state.own && !WISH) browser.runtime.sendMessage({ type: "cache:used", keys: [cacheKey(), metaKey()] }).catch(() => {});
       render();
       loadWishlist().catch((err) => console.warn("Collection view: couldn't read your wishlist:", err));
       fillReleaseDates().catch((err) => console.warn("Collection view: couldn't fill in release dates:", err));

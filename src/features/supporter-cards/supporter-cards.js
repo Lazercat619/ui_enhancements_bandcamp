@@ -8,10 +8,11 @@
 //   profile in the stories, their name or picture; in Bandcamp's hover box where it shows one
 //   ("supported by"), otherwise in a small card of the extension's own under the link.
 // - Profile pages (part of the custom profile layout, collectionView setting): the fans'
-//   pictures in the "followers" and "following" tabs, in the extension's own card. On another
-//   fan's profile, the artists' and labels' pictures in "following" › "artists & labels" get an
-//   artist card: artist or label and their main genre, releases, and how many of them are in
-//   your collection and in theirs (from the collections cached here). Read by the background
+//   pictures in the "followers" and "following" tabs, in the extension's own card. The artists'
+//   and labels' pictures in "following" › "artists & labels" get an artist card: artist or label
+//   and their main genre, releases, and how many of them are in your collection and, on another
+//   fan's profile, in theirs (from the collections cached here). On your own profile too since
+//   2026-12-10 (before, only another fan's). Read by the background
 //   (artists.js), kept until cleared in the hub.
 (() => {
   if (window !== window.top) return;
@@ -52,14 +53,11 @@
       return {};
     }
   }
-  // Artist cards: on another fan's profile only. Asked when needed: the script runs before the
-  // page (and its data) has loaded.
+  // Artist cards: on any fan's profile, yours too (2026-12-10). Whose profile it is is asked when
+  // needed: the script runs before the page (and its data) has loaded.
   let ownPage = null;
-  function artistCards() {
-    if (MODE !== "profile") return false;
-    ownPage ??= pageData().fan_data?.is_own_page ?? null;
-    return ownPage === false;
-  }
+  const isOwnPage = () => (ownPage ??= pageData().fan_data?.is_own_page ?? null) === true;
+  const artistCards = () => MODE === "profile";
 
   // An artist's or label's picture in "artists & labels": Bandcamp's item
   // (id="follow-grid-item-band_<id>") or the following tab search's (data-bct-band).
@@ -104,9 +102,11 @@
     known ??= (async () => {
       const data = pageData();
       const me = data.identities?.fan?.id;
-      const them = data.fan_data?.fan_id;
+      const them = isOwnPage() ? null : data.fan_data?.fan_id; // yours: no "their collection"
       const keys = [me && `collection:${me}`, them && `othercollection:${them}`].filter(Boolean);
       const stored = keys.length ? await browser.storage.local.get(keys) : {};
+      // Their cached collection is other data: reading it is a use (background/cache-expiry.js).
+      if (stored[`othercollection:${them}`]) browser.runtime.sendMessage({ type: "cache:used", keys: [`othercollection:${them}`] }).catch(() => {});
       return {
         mine: stored[`collection:${me}`]?.items ?? null,
         theirs: stored[`othercollection:${them}`]?.items ?? null,

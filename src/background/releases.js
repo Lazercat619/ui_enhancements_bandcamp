@@ -7,13 +7,10 @@
 // caller needs their kind and stock, the release page is read too (about 310 KB), only for
 // releases that have physical editions. Checked 2026-12-07 against six release pages: track
 // counts, durations, prices, free downloads, preorders and release dates agree.
-// Kept until cleared in the hub, or until unused for the hub's "Keep unused release details for"
-// (cachedData.releaseMonths, 1 to 24 months, 6 by default; asked for 2026-12-09; before, never by
-// age): storage.local "releaseSeen" = { "<a|t><id>": day number (days since 1970) }, the
-// day each was last used, through release:get here or read from storage by a page (which says
-// so with release:seen). Written only here, so two tabs can't overwrite each other's days, and
-// only when a day changes. Pruned with the other caches (cache-expiry.js, at startup and install);
-// an entry with no day yet gets that day's, so what was kept before is kept that long from then.
+// Kept until cleared in the hub; details of releases that aren't yours (other data,
+// shared/cache-kinds.js) also go once unused for the hub's "Remove other data unused for"
+// (background/cache-expiry.js, 2026-12-10). A use is noted there (CacheExpiry.noteUsed) through
+// release:get here, or when a page read details from storage (it says so with release:seen).
 //
 // Library: storage key "library", { fanId, fetched, owned: [keys], wishlist: [keys] }, from the
 // fancollection API in batches of 500 (collection, hidden and wishlist items), asked for one
@@ -93,8 +90,8 @@
     if (!/^[at]\d+$/.test(key ?? "")) throw new Error("bad release key");
     const id = storageKey(key);
     let { [id]: entry } = await browser.storage.local.get(id);
-    noteSeen([key]);
-    // Kept until cleared in the hub (Caches), rescanned (force), or unused for six months (pruneReleases).
+    CacheExpiry.noteUsed([id]);
+    // Kept until cleared in the hub (Caches), rescanned (force), or unused (cache-expiry.js).
     const fresh = entry?.v === VERSION;
     let network = false;
     if (force || !fresh || (tags && !Array.isArray(entry.tags))) {
@@ -250,76 +247,12 @@
     return { ok: true };
   }
 
-  // ---- When each release was last used ------------------------------------------------------
-
-  const SEEN = "releaseSeen";
-  const DAY = 24 * 60 * 60 * 1000;
-  const MONTH_DAYS = 30.5; // 6 months: 183 days
-  const MAX_UNUSED_DAYS = 183; // the default, six months
-  const monthsToDays = (months) => Math.round((Number(months) || 6) * MONTH_DAYS);
-  const today = (now = Date.now()) => Math.floor(now / DAY);
-  // Changes to the index, one after another (noted uses, pruning).
-  let seenQueue = Promise.resolve();
-  const pendingSeen = new Set();
-  let seenTimer = null;
-  // Uses are gathered for a moment and written together: a page reports many at once.
-  function noteSeen(keys) {
-    for (const k of keys) if (/^[at]\d+$/.test(k ?? "")) pendingSeen.add(k);
-    clearTimeout(seenTimer);
-    seenTimer = setTimeout(flushSeen, 1000);
-  }
-  function flushSeen() {
-    const keys = [...pendingSeen];
-    pendingSeen.clear();
-    if (!keys.length) return seenQueue;
-    seenQueue = seenQueue.then(async () => {
-      const day = today();
-      const { [SEEN]: seen = {} } = await browser.storage.local.get(SEEN);
-      let changed = false;
-      for (const k of keys) if (seen[k] !== day) { seen[k] = day; changed = true; }
-      if (changed) await browser.storage.local.set({ [SEEN]: seen });
-    }).catch(() => {});
-    return seenQueue;
-  }
-
-  // Which stored releases go (unused for more than maxDays) and the index after: releases with
-  // no day get today's, days of releases no longer stored are dropped. `all`: storage.local's
-  // contents (or the "release:" keys and the index).
-  function staleReleases(all, day, maxDays = MAX_UNUSED_DAYS) {
-    const seen = all[SEEN] ?? {};
-    const remove = [];
-    const kept = {};
-    for (const name of Object.keys(all)) {
-      if (!name.startsWith("release:")) continue;
-      const k = name.slice(8);
-      const last = seen[k] ?? day;
-      if (day - last > maxDays) remove.push(name);
-      else kept[k] = last;
-    }
-    return { remove, seen: kept };
-  }
-
-  // Removes the releases unused for longer than the setting (cache-expiry.js calls it with
-  // storage's contents and cachedData.releaseMonths).
-  function pruneReleases(all, months = 6) {
-    flushSeen();
-    seenQueue = seenQueue.then(async () => {
-      const { [SEEN]: seen } = await browser.storage.local.get(SEEN);
-      const { remove, seen: next } = staleReleases({ ...all, [SEEN]: seen ?? {} }, today(), monthsToDays(months));
-      if (remove.length) await browser.storage.local.remove(remove);
-      await browser.storage.local.set({ [SEEN]: next });
-      return remove;
-    }).catch((err) => {
-      console.warn("Couldn't clear unused release details:", err);
-      return [];
-    });
-    return seenQueue;
-  }
-
   Platform.onMessage((message, sender) => {
     switch (message?.type) {
       case "release:get": return getRelease(message);
-      case "release:seen": noteSeen(Array.isArray(message.keys) ? message.keys : []); return Promise.resolve({ ok: true });
+      case "release:seen":
+        CacheExpiry.noteUsed((Array.isArray(message.keys) ? message.keys : []).filter((k) => /^[at]\d+$/.test(k ?? "")).map(storageKey));
+        return Promise.resolve({ ok: true });
       case "library:state": return libraryState(message);
       case "library:page": return libraryPage(message);
       case "library:progress": return libraryProgress(message);
@@ -331,5 +264,5 @@
     }
   });
 
-  globalThis.Releases = { physicalKind, fromApi, attribute, staleReleases, pruneReleases, monthsToDays, MAX_UNUSED_DAYS }; // pruneReleases: cache-expiry.js; the rest for tests
+  globalThis.Releases = { physicalKind, fromApi, attribute }; // for tests
 })();

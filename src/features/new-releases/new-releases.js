@@ -5,8 +5,15 @@
 // Tracks checkboxes: your feed's new-release stories are albums; Bandcamp announces standalone
 // tracks by email only, checked 2026-12-08.)
 // The list comes from your feed page (one request, the 40 Bandcamp shows there) and is kept in
-// storage.local "newReleases:<fanId>" = { fetched, opened, items: { key: item } } for some days
-// (hub setting), so it grows past 40. Visiting the feed page adds its releases too, for free.
+// storage.local "newReleases:<fanId>" = { rev, fetched, opened, storiesTo, back, items: { key:
+// item } }, so it grows past 40. Releases published longer ago than the hub's "Keep new releases
+// for" (newReleasesTab.keepMonths) are removed by the background's cleanup
+// (background/cache-expiry.js, NewReleasesData.prune), not here: looking back has no limit, and
+// what it finds stays until then (2026-12-10). rev is a new random token with each write: a page
+// knows its own writes by it and takes anyone else's (another tab's, the cleanup's), and the
+// cleanup skips a list written while it ran. Dismissed releases are kept apart, for good, in
+// "newReleasesDismissed:<fanId>" = { key: time } (user data: clearing the cache doesn't bring
+// them back). Visiting the feed page adds its releases too, for free.
 // Scrolling to the bottom looks further back: it walks the feed's older stories (the request
 // Bandcamp's feed uses to load more, 20 stories each) and keeps the "nr" ones, new releases
 // from artists you follow. The feed is mostly other stories, so this takes a few requests per
@@ -64,7 +71,8 @@
   const state = {
     settings: null,
     fanId: null,
-    store: null, // { fetched, opened, items }
+    store: null, // { rev, fetched, opened, storiesTo, back, items }
+    dismissed: {}, // { key: time }, kept apart (newReleasesDismissed:<fanId>)
     newSince: null, // releases first seen after this are marked New
     filters: { nyp: false, favs: false, listened: false, artist: "" },
     marks: {}, // your Listened and favorite marks (shared/marks.js)
@@ -79,16 +87,34 @@
   };
   let ui = null;
   const storeKey = () => `newReleases:${state.fanId}`;
+  const dismissedKey = () => `newReleasesDismissed:${state.fanId}`;
 
+  const ownRevs = new Set(); // the revs this page wrote
   async function save() {
+    state.store.rev = Math.random().toString(36).slice(2);
+    ownRevs.add(state.store.rev);
     await browser.storage.local.set({ [storeKey()]: state.store });
+  }
+
+  // The stored list and the dismissed releases. Dismissed keys were kept in the list until
+  // 2026-12-10: moved to their own key.
+  async function loadStore() {
+    const { [storeKey()]: store, [dismissedKey()]: dismissed } = await browser.storage.local.get([storeKey(), dismissedKey()]);
+    state.store = store ?? { fetched: 0, opened: null, items: {} };
+    state.dismissed = dismissed ?? {};
+    if (state.store.dismissed) {
+      state.dismissed = { ...state.store.dismissed, ...state.dismissed };
+      delete state.store.dismissed;
+      await browser.storage.local.set({ [dismissedKey()]: state.dismissed });
+      await save();
+    }
   }
 
   // first: this is the very first list, what you start from: none of it is New on your next
   // visit.
   async function addReleases(fetched, first = !Object.keys(state.store.items ?? {}).length) {
     const now = Date.now();
-    state.store.items = NewReleasesData.merge(state.store.items, fetched, now, state.settings.keepDays, first ? 0 : now, state.store.dismissed);
+    state.store.items = NewReleasesData.merge(state.store.items, fetched, first ? 0 : now, state.dismissed);
     state.store.fetched = now;
     await save();
   }
@@ -97,7 +123,7 @@
 
   async function harvestFeed(fanId) {
     state.fanId = fanId;
-    state.store = (await browser.storage.local.get(storeKey()))[storeKey()] ?? { fetched: 0, opened: null, items: {} };
+    await loadStore();
     const found = releasesIn(document);
     if (found.length) await addReleases(found);
   }
@@ -181,7 +207,6 @@
   // ---- Further back: the feed's older stories ----
 
   const dayMs = 24 * 60 * 60 * 1000;
-  const limit = () => Date.now() - state.settings.keepDays * dayMs;
 
   // Where to start: where the last look stopped, or the oldest release listed.
   function backFrom() {
@@ -206,7 +231,7 @@
 
   async function lookBack() {
     // Only from a loaded list: with none, "the oldest release" would be today.
-    if (!state.open || !state.store.fetched || backFrom() <= limit()) {
+    if (!state.open || !state.store.fetched) {
       state.lookingBack = false;
       showMore();
       return;
@@ -221,12 +246,11 @@
           break;
         }
         const found = newReleaseStories(entries);
-        state.store.items = NewReleasesData.merge(state.store.items, found, Date.now(), state.settings.keepDays, Date.now(), state.store.dismissed);
+        state.store.items = NewReleasesData.merge(state.store.items, found, Date.now(), state.dismissed);
         state.store.back = { at: oldest || backFrom() - dayMs, end: false };
         added += Object.keys(state.store.items).length - before;
         await save();
         draw();
-        if (backFrom() <= limit()) break;
         await sleep(PAUSE);
       }
     } catch (err) {
@@ -245,10 +269,9 @@
     let text;
     if (state.lookingBack) text = `Looking further back… ${day}`;
     else if (state.store.back?.end) text = "That's the start of your feed.";
-    else if (at <= limit()) text = `Showing releases from the past ${state.settings.keepDays} days, the limit set in the extension settings.`;
     else text = `Looked back to ${day}. Scroll down to look further.`;
     ui.more.textContent = text;
-    ui.moreButton.hidden = state.lookingBack || Boolean(state.store.back?.end) || at <= limit();
+    ui.moreButton.hidden = state.lookingBack || Boolean(state.store.back?.end);
   }
 
   // ---- Owned and wishlisted, from what the extension already knows ----
@@ -370,11 +393,11 @@
     li?.classList.add("bct-nr-leaving");
     try {
       await dismissOnBandcamp(item);
-      // Kept out of the list from now on (even if the feed shows it again), for as long as
-      // releases are kept.
-      state.store.dismissed = { ...(state.store.dismissed ?? {}), [item.k]: Date.now() };
-      const oldest = Date.now() - Math.max(state.settings.keepDays, 60) * 24 * 60 * 60 * 1000;
-      for (const [key, at] of Object.entries(state.store.dismissed)) if (at < oldest) delete state.store.dismissed[key];
+      // Kept out of the list from now on, for good (even if the feed or a look further back
+      // shows it again): a key and a time each, decided 2026-12-10.
+      const { [dismissedKey()]: dismissed = {} } = await browser.storage.local.get(dismissedKey());
+      state.dismissed = { ...state.dismissed, ...dismissed, [item.k]: Date.now() };
+      await browser.storage.local.set({ [dismissedKey()]: state.dismissed });
       delete state.store.items[item.k];
       await save();
       draw();
@@ -696,8 +719,10 @@
     }
     loadingText = "";
     const total = Object.keys(state.store.items).length;
+    const dates = Object.values(state.store.items).map((i) => i.pub).filter(Boolean);
+    const since = dates.length ? ` since ${ReleaseFormat.date(Math.min(...dates))}` : "";
     ui.status.textContent = state.store.fetched
-      ? `${total.toLocaleString()} releases from the last ${state.settings.keepDays} days · updated ${ago(state.store.fetched)}`
+      ? `${total.toLocaleString()} releases${since} · updated ${ago(state.store.fetched)}`
       : "Not loaded yet.";
   }
 
@@ -921,7 +946,7 @@
     // Owned (for "owned and played counts as listened") is loaded each time the tab opens; before
     // that, only when Hide listened changes the tab's count (the cached collection can be MBs).
     if (state.filters.listened) await loadLibrary();
-    state.store = stored[storeKey()] ?? { fetched: 0, opened: null, items: {} };
+    await loadStore();
     state.filters.nyp = Boolean(stored[STATE_KEY]?.nyp); // older saves also had albums and tracks
     if (!buildUi()) return;
     started = true;
@@ -953,11 +978,15 @@
       else showFavsHint();
     });
     browser.storage.onChanged.addListener((changes, area) => {
-      // From another tab; not while this one is loading (it would lose what it's adding).
-      if (area === "local" && changes[storeKey()] && !state.open && !state.fetching && !state.lookingBack) {
-        state.store = changes[storeKey()].newValue ?? state.store;
-        tabLabel();
-      }
+      // From another tab or the background's cleanup, not this page's own writes; not while this
+      // one is loading (it would lose what it's adding: the cleanup comes again).
+      if (area !== "local" || state.fetching || state.lookingBack) return;
+      if (changes[dismissedKey()]) state.dismissed = changes[dismissedKey()].newValue ?? {};
+      const next = changes[storeKey()]?.newValue;
+      if (!next || ownRevs.has(next.rev)) return;
+      state.store = next;
+      tabLabel();
+      if (state.open) draw();
     });
     if (location.hash === "#new-releases") openTab();
     else refresh(REFRESH_ON_PAGE_LOAD);

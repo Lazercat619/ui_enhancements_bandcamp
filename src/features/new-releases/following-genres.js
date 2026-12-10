@@ -1,8 +1,8 @@
 // The "following" tab's genres: a search box that finds them by name, and all at once: once the list of followed genres is known (read
 // when you first open the genres sub-tab or click its "view all", then stored), it's shown in place of
 // Bandcamp's list and its "view all N genres" button, until the page's count of genres differs
-// or, for yours, a day has passed (another fan's: until cleared in the hub or older than the hub's
-// keep setting, background/cache-expiry.js). Kept in storage.local "followedgenres:<fan id>" (yours) or
+// or, for yours, a day has passed (another fan's: until cleared in the hub or unused for the
+// hub's setting, background/cache-expiry.js). Kept in storage.local "followedgenres:<fan id>" (yours) or
 // "otherfollowedgenres:<fan id>" (another fan's).
 // Bandcamp's request for the list (fancollection following_genres, checked 2026-12-08) leaves
 // out the first genre, which its page carries in its first batch (item_cache.following_genres,
@@ -77,6 +77,8 @@
     const { [key]: stored } = await browser.storage.local.get(key);
     const young = key.startsWith("other") || Date.now() - stored?.fetched < MAX_AGE;
     const usable = stored?.v === CACHE_VERSION && count != null && stored.count === count && young;
+    // Another fan's list is other data: using it is a use (background/cache-expiry.js).
+    if (usable && key.startsWith("other")) browser.runtime.sendMessage({ type: "cache:used", keys: [key] }).catch(() => {});
     return usable ? stored.list : null;
   }
 

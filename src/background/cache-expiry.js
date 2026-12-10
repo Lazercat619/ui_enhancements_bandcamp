@@ -1,51 +1,61 @@
-// Other fans' and artists' cached data is kept for the hub's "Keep other fans' and artists' data
-// for" (cachedData.keepDays, 14 to 180 days; its own setting since 2026-12-09, apart from the new
-// releases tab's), counted from when you last opened their page (2026-12-09): an entry goes once
-// both its reading and your last visit are older than that, and is read again from Bandcamp when
-// next needed.
-// - Other fans, by your last visit to their profile (bandcamp.com/<username>, any tab of it):
-//   their profiles' numbers (supporter cards, "fan:<username>", dated `at`), their collections
-//   cached in the toolkit view ("othercollection:<fan id>" and its "cvmeta:" marker, `fetched`),
-//   the artists and genres they follow ("otherfollowing:", "otherfollowedgenres:", `fetched`).
-//   The fan-id entries carry the fan's `username` (written since 2026-12-09; older ones go by
-//   when they were read).
-// - Artists and labels, by your last visit to their discography (<name>.bandcamp.com/ or
-//   /music): their details for the artist cards ("artist:<band id>", `at`, with the site's `host`
-//   since 2026-12-09). Release details ("release:") go by their own rule: unused for the hub's
-//   "Keep unused release details for" (cachedData.releaseMonths; Releases.pruneReleases in
-//   releases.js, run from here).
-// Your own data isn't touched. Visits are noted here from the Bandcamp tabs' addresses
-// (tabs.onUpdated, which the host permissions allow), so nothing runs in the pages and it works
-// with every layout off; storage.local "visits" = { "u:<username>": time, "h:<host>": time },
-// trimmed to the keep setting. Artists' own domains aren't seen.
-// Checked when Firefox starts, when the extension is installed or updated, and when the setting
-// changes (the event page keeps no timer). Defines globalThis.CacheExpiry.
+// The cache cleanup (docs/plan-cached-data.md, 2026-12-10). Cached data is of two kinds
+// (shared/cache-kinds.js): your data, never removed by age, and other data (other fans,
+// artists you don't follow, releases that aren't yours), removed once unused for the hub's
+// "Remove other data unused for" (cachedData.unusedMonths, 1 to 24 months, 6 by default).
+// - Last use: storage.local "cacheUsed" = { "<storage key>": day number (days since 1970) },
+//   written only here, and only when a day changes. A use is an entry read to show something:
+//   release details through release:get or read from storage by a page (release:seen, in
+//   releases.js), a fan's numbers or an artist's details through fan:get and artist:get, other
+//   fans' cached collections and follows read by a page (cache:used). Every cache entry's day is
+//   kept, your data's too, so a release taken off your wishlist has one when it becomes other
+//   data. An entry with no day gets that day's, so nothing goes at once.
+// - Your new releases list: releases published longer ago than the hub's "Keep new releases for"
+//   (newReleasesTab.keepMonths) are removed (NewReleasesData.prune); looking back has no limit,
+//   so what it finds stays until here.
+// Replaces (2026-12-10) "releaseSeen" (release details' days, in releases.js) and "visits" (your
+// visits to fans' profiles and artists' discographies), converted at the first cleanup.
+// Runs when Firefox starts, when the extension is installed or updated, once a day (an alarm:
+// the event page keeps no timer), and when one of the two settings settles. Defines
+// globalThis.CacheExpiry.
 (() => {
   if (globalThis.CacheExpiry) return;
-  const PREFIXES = ["fan:", "othercollection:", "cvmeta:othercollection:", "otherfollowing:", "otherfollowedgenres:", "artist:"];
-  const VISITS = "visits";
+  const USED = "cacheUsed";
+  const ALARM = "cache-cleanup";
   const DAY = 24 * 60 * 60 * 1000;
+  const MONTH_DAYS = 30.5; // 6 months: 183 days
+  const monthsToDays = (months) => Math.round((Number(months) || 6) * MONTH_DAYS);
+  const today = (now = Date.now()) => Math.floor(now / DAY);
 
-  // The page a tab shows, as a visit key: a fan's profile ("u:<username>") or an artist's
-  // discography ("h:<host>"), else null. bandcamp.com's own pages (discover, feed of yours…) may
-  // come out as "u:" keys too: they match no cache and are trimmed like the rest.
-  function visitKey(url) {
-    let u;
-    try {
-      u = new URL(url);
-    } catch {
-      return null;
-    }
-    if (u.protocol !== "https:") return null;
-    if (u.hostname === "bandcamp.com") {
-      const name = /^\/([\w.-]+)(\/|$)/.exec(u.pathname)?.[1];
-      return name ? `u:${name.toLowerCase()}` : null;
-    }
-    if (u.hostname.endsWith(".bandcamp.com") && /^\/(music\/?)?$/.test(u.pathname)) return `h:${u.hostname}`;
-    return null;
+  // ---- Last use ----------------------------------------------------------------------------
+
+  // Changes to the index, one after another (noted uses, the cleanup).
+  let queue = Promise.resolve();
+  const pending = new Set();
+  let timer = null;
+  // Uses are gathered for a moment and written together: a page reports many at once.
+  function noteUsed(keys) {
+    for (const key of keys ?? []) if (typeof key === "string" && CacheKinds.isCache(key)) pending.add(key);
+    clearTimeout(timer);
+    timer = setTimeout(flush, 1000);
+  }
+  function flush() {
+    clearTimeout(timer);
+    const keys = [...pending];
+    pending.clear();
+    if (!keys.length) return queue;
+    queue = queue.then(async () => {
+      const day = today();
+      const { [USED]: used = {} } = await browser.storage.local.get(USED);
+      let changed = false;
+      for (const key of keys) if (used[key] !== day) { used[key] = day; changed = true; }
+      if (changed) await browser.storage.local.set({ [USED]: used });
+    }).catch(() => {});
+    return queue;
   }
 
-  // An entry's visit key, if known.
+  // ---- From the indexes before 2026-12-10 ----------------------------------------------------
+
+  // The visit key ("u:<username>", "h:<host>") an entry went by before, if any.
   function visitOf(key, value, all) {
     if (key.startsWith("fan:")) return `u:${key.slice(4).toLowerCase()}`;
     if (key.startsWith("artist:")) return value?.host ? `h:${value.host}` : null;
@@ -53,42 +63,73 @@
     return value?.username ? `u:${String(value.username).toLowerCase()}` : null;
   }
 
-  // The keys of the entries whose reading and your last visit are both older than keepDays. An
-  // entry with no date is kept.
-  function expired(all, now, keepDays) {
-    const oldest = now - Math.max(1, Number(keepDays) || 60) * DAY;
-    const visits = all[VISITS] ?? {};
-    return Object.entries(all)
-      .filter(([key]) => PREFIXES.some((p) => key.startsWith(p)))
-      .filter(([key, value]) => {
-        const read = value?.at ?? value?.fetched;
-        if (typeof read !== "number") return false;
-        const seen = visits[visitOf(key, value, all)] ?? 0;
-        return Math.max(read, seen) < oldest;
-      })
-      .map(([key]) => key);
+  // The last-use index made from "releaseSeen" (release details' days) and "visits" (other
+  // fans' and artists' entries: the later of when read and your last visit), over `used`.
+  function migrated(all, used = {}) {
+    const next = { ...used };
+    for (const [k, day] of Object.entries(all.releaseSeen ?? {})) next[`release:${k}`] ??= day;
+    const visits = all.visits ?? {};
+    for (const [key, value] of Object.entries(all)) {
+      if (!CacheKinds.isCache(key) || key in next || key.startsWith("release:")) continue;
+      const read = value?.at ?? value?.fetched;
+      const seen = visits[visitOf(key, value, all)];
+      const last = Math.max(typeof read === "number" ? read : 0, typeof seen === "number" ? seen : 0);
+      if (last) next[key] = today(last);
+    }
+    return next;
   }
 
-  // The visits still worth keeping (within keepDays).
-  function trimVisits(visits, now, keepDays) {
-    const oldest = now - Math.max(1, Number(keepDays) || 60) * DAY;
-    return Object.fromEntries(Object.entries(visits ?? {}).filter(([, at]) => at >= oldest));
+  // ---- The cleanup ---------------------------------------------------------------------------
+
+  // Which entries go (other data unused for more than maxDays) and the index after: entries with
+  // no day get today's, days of entries no longer stored are dropped.
+  function stale(all, used, day, maxDays) {
+    const { mine, others } = CacheKinds.classify(all);
+    const remove = [];
+    const kept = {};
+    for (const key of mine) kept[key] = used[key] ?? day;
+    for (const key of others) {
+      const last = used[key] ?? day;
+      if (day - last > maxDays) remove.push(key);
+      else kept[key] = last;
+    }
+    return { remove, used: kept };
+  }
+
+  // Your new releases lists without the releases older than the range. A list written while this
+  // ran (its rev changed) is left for the next cleanup, so nothing it just added is lost.
+  async function pruneNewReleases(all, now, months) {
+    for (const [key, store] of Object.entries(all)) {
+      if (!key.startsWith("newReleases:")) continue;
+      const { store: next, changed } = NewReleasesData.prune(store, now, months);
+      if (!changed) continue;
+      const { [key]: current } = await browser.storage.local.get(key);
+      if (current?.rev !== store.rev) continue;
+      await browser.storage.local.set({ [key]: { ...next, rev: Math.random().toString(36).slice(2) } });
+    }
   }
 
   let running = null;
   function prune() {
     running ??= (async () => {
       const settings = await Toolkit.load();
-      const keep = settings.cachedData.keepDays;
-      const all = await browser.storage.local.get(null);
       const now = Date.now();
-      const keys = expired(all, now, keep);
-      if (keys.length) await browser.storage.local.remove(keys);
-      await globalThis.Releases?.pruneReleases(all, settings.cachedData.releaseMonths);
-      await noting; // a visit being written goes in first
-      const { [VISITS]: visits } = await browser.storage.local.get(VISITS);
-      await browser.storage.local.set({ [VISITS]: trimVisits(visits, now, keep) });
-      return keys;
+      await pruneNewReleases(await browser.storage.local.get(null), now, settings.newReleasesTab.keepMonths);
+      flush();
+      let removed = [];
+      const run = queue.then(async () => {
+        const all = await browser.storage.local.get(null);
+        const old = "releaseSeen" in all || "visits" in all;
+        const used = old ? migrated(all, all[USED]) : (all[USED] ?? {});
+        const result = stale(all, used, today(now), monthsToDays(settings.cachedData.unusedMonths));
+        removed = result.remove;
+        if (removed.length) await browser.storage.local.remove(removed);
+        await browser.storage.local.set({ [USED]: result.used });
+        if (old) await browser.storage.local.remove(["releaseSeen", "visits"]);
+      });
+      queue = run.catch(() => {}); // noted uses still go in after a failed cleanup
+      await run;
+      return removed;
     })().catch((err) => {
       console.warn("Couldn't clear old cached data:", err);
       return [];
@@ -96,39 +137,28 @@
     return running;
   }
 
-  // One write at a time: two tabs loading together would otherwise both read the old list.
-  let noting = Promise.resolve();
-  function noteVisit(url, now = Date.now()) {
-    const key = visitKey(url);
-    if (!key) return noting;
-    noting = noting.then(async () => {
-      const { [VISITS]: visits = {} } = await browser.storage.local.get(VISITS);
-      visits[key] = now;
-      await browser.storage.local.set({ [VISITS]: visits });
-    }).catch(() => {});
-    return noting;
-  }
-
   if (globalThis.browser?.runtime?.onStartup) {
-    browser.runtime.onStartup.addListener(prune);
-    browser.runtime.onInstalled.addListener(prune);
-    // A Bandcamp tab's address changing (a profile's tab switched in the page) or a page done
-    // loading (a reload keeps the address): only Bandcamp tabs wake the event page for it.
-    browser.tabs?.onUpdated.addListener((_tabId, change, tab) => {
-      if (change.url || change.status === "complete") noteVisit(change.url ?? tab?.url);
-    }, { urls: ["https://bandcamp.com/*", "https://*.bandcamp.com/*"], properties: ["url", "status"] });
-    // The hub's slider saves on each step: checked once it has settled, so dragging it down and
-    // back up doesn't clear what the final value keeps.
+    const daily = () => browser.alarms?.create(ALARM, { periodInMinutes: 24 * 60 });
+    browser.runtime.onStartup.addListener(() => { daily(); prune(); });
+    browser.runtime.onInstalled.addListener(() => { daily(); prune(); });
+    browser.alarms?.onAlarm.addListener((alarm) => { if (alarm.name === ALARM) prune(); });
+    // The hub's sliders save on each step: checked once they have settled, so dragging one down
+    // and back up doesn't clear what the final value keeps.
     let settle = null;
     browser.storage.onChanged.addListener((changes, area) => {
       if (area !== "local" || !changes.features) return;
-      const was = changes.features.oldValue?.cachedData ?? {};
-      const now = changes.features.newValue?.cachedData ?? {};
-      if (was.keepDays === now.keepDays && was.releaseMonths === now.releaseMonths) return;
+      const was = changes.features.oldValue ?? {};
+      const now = changes.features.newValue ?? {};
+      if (was.cachedData?.unusedMonths === now.cachedData?.unusedMonths && was.newReleasesTab?.keepMonths === now.newReleasesTab?.keepMonths) return;
       clearTimeout(settle);
       settle = setTimeout(prune, 3000);
     });
   }
+  globalThis.Platform?.onMessage((message) => {
+    if (message?.type !== "cache:used") return undefined;
+    noteUsed(Array.isArray(message.keys) ? message.keys : []);
+    return Promise.resolve({ ok: true });
+  });
 
-  globalThis.CacheExpiry = { PREFIXES, VISITS, visitKey, expired, trimVisits, noteVisit, prune };
+  globalThis.CacheExpiry = { USED, monthsToDays, today, noteUsed, flush, migrated, stale, prune };
 })();

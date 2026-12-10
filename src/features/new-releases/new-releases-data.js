@@ -1,8 +1,10 @@
 // New releases tab, data side (docs/plan-new-releases-tab.md): pure functions, unit-tested in
 // test/tests.js. Bandcamp's feed page carries the 40 latest releases from artists you follow
-// as li.new-release elements with data-item-json; the extension keeps them for some days so
-// the list grows past 40. Defines globalThis.NewReleasesData.
+// as li.new-release elements with data-item-json; the extension keeps them (up to the hub's
+// range) so the list grows past 40. Also loaded in the background, for the cleanup.
+// Defines globalThis.NewReleasesData.
 (() => {
+  if (globalThis.NewReleasesData) return;
   // One release from Bandcamp's item JSON, in the stored form.
   function fromJson(j) {
     const type = j.tralbum_type === "t" ? "t" : "a";
@@ -36,19 +38,41 @@
   const isNameYourPrice = (item) => item.price.purchasable && !item.price.set && !item.price.min;
 
   // Adds the fetched releases to the stored ones, keeping when each was first seen (seenAt for
-  // new ones, now by default), and drops those published more than keepDays ago.
+  // new ones, now by default). Nothing is dropped here: looking back has no limit, and the
+  // releases older than the hub's range go at the next cleanup (prune, background/cache-expiry.js).
   // dismissed: keys you dismissed ({ key: time }), never added again.
-  function merge(stored, fetched, now, keepDays, seenAt = now, dismissed = {}) {
+  function merge(stored, fetched, seenAt = Date.now(), dismissed = {}) {
     const items = { ...(stored ?? {}) };
     for (const item of fetched) {
       if (!item || dismissed?.[item.k]) continue;
       items[item.k] = { ...item, seen: items[item.k]?.seen ?? seenAt };
     }
-    const oldest = now - keepDays * 24 * 60 * 60 * 1000;
-    for (const [key, item] of Object.entries(items)) {
-      if ((item.pub ?? item.seen) < oldest) delete items[key];
-    }
     return items;
+  }
+
+  const DAY = 24 * 60 * 60 * 1000;
+  const MONTH_DAYS = 30.5; // as the other caches' months (background/cache-expiry.js)
+
+  // The cleanup (background/cache-expiry.js, decided 2026-12-10): the stored list without the
+  // releases published (or, with no date, first seen) more than `months` ago. Where looking back
+  // got to is forgotten once it's past that, so the next look starts again from the oldest
+  // release kept instead of leaving a gap. -> { store, changed } (store unchanged if not changed).
+  function prune(store, now, months) {
+    if (!store?.items) return { store, changed: false };
+    const oldest = now - Math.max(1, Number(months) || 6) * MONTH_DAYS * DAY;
+    const items = {};
+    let changed = false;
+    for (const [key, item] of Object.entries(store.items)) {
+      // seen is 0 for the very first list (already known): no date to go by, kept.
+      if ((item.pub ?? (item.seen || now)) < oldest) changed = true;
+      else items[key] = item;
+    }
+    const next = { ...store, items };
+    if (store.back && (store.back.at ?? 0) < oldest) {
+      delete next.back;
+      changed = true;
+    }
+    return changed ? { store: next, changed } : { store, changed };
   }
 
   // Newest first; equal dates keep the order they came in (Bandcamp's).
@@ -80,5 +104,5 @@
     return keys;
   }
 
-  globalThis.NewReleasesData = { fromJson, isNameYourPrice, merge, sorted, newKeys };
+  globalThis.NewReleasesData = { fromJson, isNameYourPrice, merge, prune, sorted, newKeys };
 })();

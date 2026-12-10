@@ -19,7 +19,10 @@
     },
     newReleasesTab: {
       enabled: false, // a "new releases" tab on your profile page: always as collectionView
-      keepDays: 90, // how long releases stay in the list (days)
+      // Releases published longer ago are removed at the next cleanup (background/cache-expiry.js);
+      // looking further back has no limit (2026-12-10). 1 to 24 months. Was keepDays (14 to 180
+      // days, a limit on looking back too) until 2026-12-10: converted in withDefaults.
+      keepMonths: 6,
     },
     feedFilters: {
       enabled: false, // the filter bar on your feed
@@ -56,12 +59,13 @@
       enabled: false, // the bar at the bottom of Bandcamp's pages and the play buttons
       continueQueue: true, // go on to the next release in the queue
     },
-    // Not a page feature: how long other fans' and artists' cached data is kept since you last
-    // opened their page (background/cache-expiry.js), set under Cached data in the hub. Its own
-    // setting since 2026-12-09 (it was the new releases tab's keepDays for a day, never released).
+    // Not a page feature: how long cached "other data" (shared/cache-kinds.js: other fans,
+    // artists you don't follow, releases that aren't yours) is kept since it was last used
+    // (background/cache-expiry.js), set under Cached data in the hub. One setting since
+    // 2026-12-10; before, keepDays (other fans and artists, 14 to 180 days) and releaseMonths
+    // (release details, 1 to 24 months): converted in withDefaults.
     cachedData: {
-      keepDays: 60, // 14 to 180 days
-      releaseMonths: 6, // release details unused this long are removed (background/releases.js), 1 to 24 months
+      unusedMonths: 6, // 1 to 24 months
     },
     darkMode: {
       enabled: false, // every page of bandcamp.com and Bandcamp Daily dark (not artists' pages)
@@ -91,8 +95,20 @@
     // The scan's wait between releases: 0.25 to 3 s (the hub's slider); a longer one saved
     // before the slider changed (it went to 10 s) counts as 3 s.
     all.discographyTable.delay = Math.min(3000, Math.max(250, Number(all.discographyTable.delay) || 500));
-    all.cachedData.keepDays = Math.min(180, Math.max(14, Number(all.cachedData.keepDays) || 60));
-    all.cachedData.releaseMonths = Math.min(24, Math.max(1, Math.round(Number(all.cachedData.releaseMonths) || 6)));
+    const months = (value, fallback) => Math.min(24, Math.max(1, Math.round(Number(value) || fallback)));
+    // The new releases tab's range in days until 2026-12-10, now months (90 days → 3).
+    const releases = saved?.newReleasesTab ?? {};
+    if (releases.keepMonths == null && releases.keepDays != null) all.newReleasesTab.keepMonths = Math.max(1, Math.round(Number(releases.keepDays) / 30));
+    all.newReleasesTab.keepMonths = months(all.newReleasesTab.keepMonths, 6);
+    delete all.newReleasesTab.keepDays;
+    // Other data's one setting since 2026-12-10: the longer of the two it replaces.
+    const cached = saved?.cachedData ?? {};
+    if (cached.unusedMonths == null && (cached.keepDays != null || cached.releaseMonths != null)) {
+      all.cachedData.unusedMonths = Math.max(Number(cached.releaseMonths) || 6, Math.ceil((Number(cached.keepDays) || 60) / 30));
+    }
+    all.cachedData.unusedMonths = months(all.cachedData.unusedMonths, 6);
+    delete all.cachedData.keepDays;
+    delete all.cachedData.releaseMonths;
     // The toolkit view's cover size: 100 to 300 px (the hub's slider); a larger one saved before
     // the slider changed (it went to 400 px) counts as 300. Saved as the collection layout's
     // before 2026-12-09: carried over.

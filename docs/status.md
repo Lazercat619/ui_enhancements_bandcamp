@@ -1,15 +1,15 @@
 # Where things stand
 
-Last updated 2026-12-09. Read this first when resuming, after `architecture.md`.
+Last updated 2026-12-10. Read this first when resuming, after `architecture.md`.
 
 ## Now
 
 - **UI Enhancements for Bandcamp**, add-on ID `ui-enhancements-bandcamp@lazercat619`, version
-  0.4.0. Not published on addons.mozilla.org yet.
+  0.4.1. Not published on addons.mozilla.org yet.
 - Branch `develop`, pushed to GitHub; not merged into `main`.
 - Every feature in the hub is built and checked live on desktop Firefox; `features.md` lists
   each one with what was tested and what wasn't.
-- Tests: `python test/run.py` (94 pass), `python test/smoke.py` (passes), `npm run lint`
+- Tests: `python test/run.py` (95 pass), `python test/smoke.py` (passes), `npm run lint`
   (3 known warnings in the bundled tesseract files).
 
 ## Features
@@ -21,11 +21,12 @@ Last updated 2026-12-09. Read this first when resuming, after `architecture.md`.
 | Collection cache | built; syncing order, folders, favorites and Listened between devices is later |
 | Discography details | built |
 | Feed filters | built; "Hide what I own" and genre filters are later |
-| New releases tab | built |
+| New releases tab | built; looking back without limit and the cleanup by months built 2026-12-10, not checked on Bandcamp yet |
 | Player | built (desktop) |
 | Queue several albums | built |
 | Supporter cards | built; a Follow button on the cards is later |
 | Wishlist folders | built |
+| Cached data (two caches) | built 2026-12-10 (not committed yet); not checked on Bandcamp's pages yet |
 | Chrome port | waiting: starts once the Firefox UI is settled |
 
 ## Next

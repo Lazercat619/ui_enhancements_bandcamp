@@ -17,7 +17,8 @@ first, then `docs/features.md` (what's built and how each part was tested) and `
   artists. Anything that scales with a collection is cached, drawn in chunks, and measured with
   real numbers (the comments say what was measured and when).
 - **Polite to Bandcamp**: requests go one at a time, with a pause after each network request,
-  back off when Bandcamp asks to slow down, and their results are cached until cleared in the hub.
+  back off when Bandcamp asks to slow down, and their results are cached (your data until cleared
+  in the hub, other data until unused for the hub's setting).
 - **Off means untouched**: a layout feature that's off changes nothing on the page, and its
   scripts aren't even loaded.
 - **Never act for the user without asking**: Yum Code Tester never redeems a code by itself; nothing
@@ -103,7 +104,7 @@ in memory; everything lasting is in `storage.local`.
 | `downloads.js` | `download:*` | Saves bulk downloads with the `downloads` API, under `Bandcamp/Artist - Title.ext`. |
 | `content-scripts.js` | (storage changes) | Registers the enabled features' scripts. |
 | `scan-lock.js` | `scan:begin`, `scan:alive`, `scan:end` | One scan at a time across tabs (collection view's Refresh now / Scan collection, the discography table's Scan releases / Rescan all): the holder (tab, what, title) in `storage.session`, renewed every 10 s by its tab (`shared/scan-lock.js`), free once 30 s old or when its tab closes; a scan asked for meanwhile doesn't start and says which tab is scanning. |
-| `cache-expiry.js` | (startup, install, the keep setting changing; Bandcamp tabs' addresses) | Notes your visits to fans' profiles and artists' discographies (`visits`), and removes other fans' cached data (`fan:`, `othercollection:`, `otherfollowing:`, `otherfollowedgenres:`) and artists' details (`artist:`) read and last visited longer ago than `cachedData.keepDays`. |
+| `cache-expiry.js` | `cache:used` (startup, install, a daily alarm, the two cache settings changing) | The cache cleanup. Notes each cached entry's last use (`cacheUsed`; releases.js, fans.js and artists.js note theirs), removes other data (`shared/cache-kinds.js`) unused for `cachedData.unusedMonths`, and removes releases older than `newReleasesTab.keepMonths` from your new releases list. |
 | `background.js` | `open:sifter` | The toolbar button: opens or focuses the hub. |
 
 ## Talking to Bandcamp
@@ -125,19 +126,30 @@ in memory; everything lasting is in `storage.local`.
 
 ## Storage
 
-All in `storage.local`. Caches can be cleared from the hub (`hub.js` CACHES groups them by key
-prefix); user data never is.
+All in `storage.local`. Cached data is of two kinds (`shared/cache-kinds.js`, decided
+2026-12-10), each cleared from the hub with its own button; user data never is:
+- **Your data**: your collection, wishlist, library, new releases list and following lists, and
+  the details of your releases (owned, wishlisted, in new releases) and of the artists you
+  follow. Never removed by age.
+- **Other data**: everything else cached: other fans' data, artists you don't follow, releases
+  that aren't yours. Removed once unused for `cachedData.unusedMonths` (1–24 months, 6).
+Release and artist details can be either, so the kind is decided from what's stored at the time
+(wishlisting a release makes it your data); what isn't known (no library or following list yet)
+counts as other data.
 
 | Key | Kind | Contents |
 |---|---|---|
 | `features` | settings | every feature's settings |
-| `release:<key>` | cache | release details (tracks, durations, price, date, physical editions); removed when unused for `cachedData.releaseMonths` (6 by default) |
-| `releaseSeen` | index | the day each stored release was last used (`releases.js`, the only writer; pages report what they read with `release:seen`) |
-| `library` | cache | your owned and wishlisted keys, refreshed after 6 hours |
-| `collection:<fan>`, `wishlistview:<fan>`, `othercollection:<fan>` | cache | the toolkit view's items (1.7 MB for 4,600 items) |
+| `release:<key>` | cache (either kind) | release details (tracks, durations, price, date, physical editions) |
+| `cacheUsed` | index | the day each cached entry was last used (`cache-expiry.js`, the only writer; pages report what they read from storage with `release:seen` or `cache:used`). Replaced `releaseSeen` and `visits` on 2026-12-10 |
+| `library` | cache (yours) | your owned and wishlisted keys, refreshed after 6 hours |
+| `collection:<fan>`, `wishlistview:<fan>`, `othercollection:<fan>` | cache (yours; another fan's: other) | the toolkit view's items (1.7 MB for 4,600 items) |
 | `cvmeta:<cache key>` | cache | "a cache exists" and its size, read before the cache so the toolbar draws at once |
-| `fan:<user>`, `artist:<id>`, `otherfollowing:…`, `newReleases:<fan>` | cache | other fans, artists, the new releases tab; other fans' and artists' entries go after the hub's keep setting (14–180 days) since read and since your last visit to their page (`cache-expiry.js`) |
-| `visits` | state | when you last opened each fan's profile (`u:<username>`) and artist's discography (`h:<host>`), trimmed to the keep setting |
+| `fan:<user>`, `otherfollowing:…`, `otherfollowedgenres:…` | cache (other) | other fans' numbers and follows |
+| `artist:<id>` | cache (either kind) | artists' details for the artist cards |
+| `following:<fan>`, `followedgenres:<fan>` | cache (yours) | the artists and genres you follow |
+| `newReleases:<fan>` | cache (yours) | the new releases tab's list; looking back has no limit, the cleanup removes releases older than `newReleasesTab.keepMonths`; `rev`, a new random token with each write, tells the tab's own writes from the cleanup's |
+| `newReleasesDismissed:<fan>` | user data | releases you dismissed in the new releases tab, kept for good |
 | `order:<fan>`, `folders:<fan>`, `wishorder:<fan>`, `wishfolders:<fan>` | user data | custom orders and folders |
 | `marks` | user data | per release: `l` listened, `f` favorite (shared by every feature) |
 | `dislikedArtists` | user data | artists and labels you dislike, by band id (`shared/disliked.js`): the Discover and feed filters |

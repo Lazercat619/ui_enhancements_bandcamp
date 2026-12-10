@@ -1,8 +1,9 @@
 // Artist cards (supporter-cards.js, on another fan's "artists & labels" tab): an artist's or
 // label's name, location, main genre (the one set on their account) and releases, read once and
-// kept per artist until cleared in the hub (Cached data → Other fans and artists), or until it and
-// your last visit to their discography are older than the hub's keep setting (cache-expiry.js,
-// by the site's `host`).
+// kept per artist until cleared in the hub (Your data for artists you follow, Other data for the
+// rest; shared/cache-kinds.js); other data also goes once unused for the hub's setting
+// (cache-expiry.js; each artist:get is a use). `host` is still written, though nothing reads it
+// since 2026-12-10.
 // - api/mobile/24/band_details { band_id }: name, location and the discography (checked
 //   2026-12-08: release keys, for counting what's in a collection).
 // - An artist account whose releases are credited to LABEL_ARTISTS other artists or more counts
@@ -121,6 +122,7 @@
     if (!/^\d+$/.test(String(bandId ?? ""))) return { error: "not an artist's ID" };
     const id = key(bandId);
     const { [id]: stored } = await browser.storage.local.get(id);
+    CacheExpiry.noteUsed([id]);
     if (stored?.v === VERSION) return stored.artist;
     // One artist at a time.
     const run = queue.then(async () => {

@@ -19,6 +19,10 @@ fieldset p { margin: 0.4rem 0; }
 .caches .cache-row button { flex: none; }
 .caches .cache-row .size { flex: none; margin: 0; }
 .caches .cache-status { font-variant-numeric: tabular-nums; }
+/* Your data and Other data: the cache and its button, then its setting and slider below. */
+.caches .cache-row.cache-kind { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 0.6rem; }
+.caches .cache-kind > button { justify-self: end; }
+.caches .cache-kind .cache-setting { display: flex; flex-direction: column; gap: 0.15rem; padding-left: 1rem; border-left: 2px solid var(--line); }
 
 /* Edit playlists: the Subsonic login's state, and the backups (hub.js). */
 .pl-login { margin: 0.5rem 0 0; }

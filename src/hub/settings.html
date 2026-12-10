@@ -180,46 +180,32 @@
       </fieldset>
     </form>
 
-    <!-- Cached data: each kind cleared on its own (hub.js CACHES); read again when next needed. -->
+    <!-- Cached data: two kinds (shared/cache-kinds.js, hub.js CACHES), each cleared on its own and
+         read again when next needed. The sliders are forms' inputs with their own feature
+         (data-feature), so hub.js saves them. -->
     <section class="card caches" aria-labelledby="caches-title">
       <h3 id="caches-title">Cached data settings</h3>
       <p class="muted">This extension stores data about your and other users collection's in your browser's storage for faster browsing and to support advanced searching and filtering features. If you clear this cache it will be read again automatically as needed.</p>
-      <div class="cache-row">
-        <div><b>Your collection data</b>
-          <span class="muted">Information related to the albums/tracks in your own collection and wishlist.</span>
-          <span class="cache-status" data-cache-status="collection:"></span></div>
-        <button type="button" data-clear-cache="collection:">Clear cache</button>
-      </div>
-      <div class="cache-row">
-        <div><b>Album/track data</b>
-          <span class="muted">Data for the albums/tracks read while scanning artist discographies or other user's collections.</span>
-          <span class="cache-status" data-cache-status="release:"></span></div>
-        <button type="button" data-clear-cache="release:">Clear cache</button>
-      </div>
-      <div class="cache-row">
-        <div><b>Other fans and artists data</b>
-          <span class="muted">Data stored when scanning other fan's collections or looking up artist/label details.</span>
-          <span class="cache-status" data-cache-status="fan:"></span></div>
-        <button type="button" data-clear-cache="fan:">Clear cache</button>
-      </div>
-      <!-- How long the new releases tab keeps releases (newReleasesTab.keepDays). Usable with the
-     profile layout off. -->
-      <form class="cache-row" data-feature="newReleasesTab">
-        <div><b id="keep-releases-title">New release's data range:</b>
-          <span class="muted">Sets how far back the "new releases" tab will retain data for.</span></div>
-        <p class="size"><input type="range" name="keepDays" min="14" max="180" step="1" data-unit="days" aria-labelledby="keep-releases-title"> <output></output></p>
+      <!-- Your data: never removed by age; the new releases list keeps its own range
+           (newReleasesTab.keepMonths, background/cache-expiry.js). Usable with the profile layout off. -->
+      <form class="cache-row cache-kind" data-feature="newReleasesTab">
+        <div><b>Your data</b>
+          <span class="muted">Your collection, wishlist and new releases, and the details of those releases and of the artists you follow. Kept until you clear it.</span>
+          <span class="cache-status" data-cache-status="mine"></span></div>
+        <button type="button" data-clear-cache="mine">Clear cache</button>
+        <div class="cache-setting"><span id="keep-releases-title">Keep new releases for</span>
+          <span class="muted">Releases in the "new releases" tab published longer ago are removed at the next cleanup. Looking further back still works; what it finds is kept until then.</span></div>
+        <p class="size"><input type="range" name="keepMonths" min="1" max="24" step="1" data-unit="months" aria-labelledby="keep-releases-title"> <output></output></p>
       </form>
-      <!-- How long unused release details are kept (cachedData.releaseMonths, background/releases.js). -->
-      <form class="cache-row" data-feature="cachedData">
-        <div><b id="keep-release-title">Keep unused release details for</b>
-          <span class="muted">A release's detail data is automatically deleted if it hasn't been referenced for this long.</span></div>
-        <p class="size"><input type="range" name="releaseMonths" min="1" max="24" step="1" data-unit="months" aria-labelledby="keep-release-title"> <output></output></p>
-      </form>
-      <!-- How long other fans' and artists' data is kept (cachedData.keepDays, background/cache-expiry.js). -->
-      <form class="cache-row" data-feature="cachedData">
-        <div><b id="keep-others-title">Keep other fans' and artists' data for</b>
-          <span class="muted">Sets for how long to retain data read while scanning other user's collections or discographies.</span></div>
-        <p class="size"><input type="range" name="keepDays" min="14" max="180" step="1" data-unit="days" aria-labelledby="keep-others-title"> <output></output></p>
+      <!-- Other data: removed once unused for cachedData.unusedMonths (background/cache-expiry.js). -->
+      <form class="cache-row cache-kind" data-feature="cachedData">
+        <div><b>Other data</b>
+          <span class="muted">Other fans' collections and follows, artists you don't follow, and releases you don't own. Removed when unused for the time set below.</span>
+          <span class="cache-status" data-cache-status="others"></span></div>
+        <button type="button" data-clear-cache="others">Clear cache</button>
+        <div class="cache-setting"><span id="keep-others-title">Remove other data unused for</span>
+          <span class="muted">Using an entry again (opening a fan's collection, an artist card, a release's details) keeps it for this long from then.</span></div>
+        <p class="size"><input type="range" name="unusedMonths" min="1" max="24" step="1" data-unit="months" aria-labelledby="keep-others-title"> <output></output></p>
       </form>
       <!-- The scans' pause: the discography table's setting (discographyTable.delay), also read by
            the profile's Refresh now. A form, so hub.js saves it; usable with that layout off. -->
@@ -234,6 +220,7 @@
 </main>
 <script src="../shared/platform.js"></script>
 <script src="../features/settings.js"></script>
+<script src="../shared/cache-kinds.js"></script>
 <script src="../shared/disliked.js"></script>
 <script type="module" src="hub.js"></script>
 </body>
