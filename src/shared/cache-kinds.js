@@ -19,7 +19,7 @@
   if (globalThis.CacheKinds) return;
   // Written only for your own fan id (your own profile page).
   const MINE = ["collection:", "wishlistview:", "cvmeta:collection:", "cvmeta:wishlistview:", "newReleases:", "following:", "followedgenres:"];
-  const OTHERS = ["othercollection:", "cvmeta:othercollection:", "otherfollowing:", "otherfollowedgenres:", "fan:"];
+  const OTHERS = ["othercollection:", "cvmeta:othercollection:", "otherwishlist:", "cvmeta:otherwishlist:", "otherfollowing:", "otherfollowedgenres:", "fan:"];
   const MIXED = ["release:", "artist:"];
   const MINE_KEYS = ["library"];
 

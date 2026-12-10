@@ -279,15 +279,13 @@
     if (floating?.link === found.link) hideFloating();
   }
 
-  // Album pages: clicking a fan's icon opens their profile in a new tab (set as the click
-  // happens, so icons shown later by "more" are covered too).
+  // Album pages: clicking a fan's icon opens their profile in this tab (set as the click
+  // happens, so icons shown later by "more" are covered too). Ctrl/middle click still opens a tab.
   if (!FEED) {
     document.addEventListener("click", (event) => {
       if (!enabled) return;
       const found = fanLink(event.target);
-      if (!found) return;
-      found.link.target = "_blank";
-      found.link.rel = "noopener";
+      if (found) found.link.removeAttribute("target");
     }, true);
   }
 

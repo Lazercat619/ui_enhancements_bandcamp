@@ -44,8 +44,19 @@ html[data-bct-wview-ready] #wishlist-grid > :not(.bct-cv) { display: none !impor
   padding: 2px 10px;
   cursor: pointer;
 }
-/* The genre menu's order, A–Z or Most: the same width either way, so the row doesn't shift. */
-.bct-cv-genreorder { min-width: 52px; }
+/* The Genre menu and its order button (A–Z or Count) joined as one control: shared border,
+   rounded outer corners only, the same height. The button keeps one width either way, so the
+   row doesn't shift. */
+.bct-cv-genregroup { display: inline-flex; align-items: center; }
+.bct-cv-genregroup select, .bct-cv-genregroup .bct-cv-genreorder { height: 26px; box-sizing: border-box; }
+.bct-cv-genregroup select {
+  border: 1px solid #ccc;
+  border-radius: 4px 0 0 4px;
+  background-color: #fff;
+  padding: 0 4px;
+}
+.bct-cv-genreorder { min-width: 76px; margin-left: -1px; border-radius: 0 4px 4px 0; background: #f4f6f7; white-space: nowrap; }
+.bct-cv-genreorder:hover { background: #e8ecee; }
 .bct-cv-search { width: 240px; padding: 4px 8px; border: 1px solid #ccc; border-radius: 4px; }
 .bct-cv-kinds { display: inline-flex; gap: 10px; }
 .bct-cv-kinds label { cursor: pointer; }

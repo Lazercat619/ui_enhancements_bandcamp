@@ -31,9 +31,14 @@
 // storage.local "wishlistview:<fanId>", "wishorder:<fanId>", "wishfolders:<fanId>",
 // "wishlistViewState". No hidden items, bulk download or Queue mode there; each item's price
 // (from Bandcamp's wishlist data, or the release details once read) and a ♥ to remove it.
+// Another fan's wishlist: read-only like their collection, cached only when asked (Scan
+// wishlist), as "otherwishlist:<fanId>".
 (() => {
   function createView(KIND) {
     const WISH = KIND === "wishlist";
+    const NOUN = WISH ? "wishlist" : "collection";
+    // "your wishlist", "bob's collection"; this: "this collection" for another fan's.
+    const whoseText = ({ this: here = false } = {}) => (state.own ? `your ${NOUN}` : here ? `this ${NOUN}` : `${location.pathname.split("/")[1] ?? ""}'s ${NOUN}`);
     const root = document.documentElement;
     const STATE_KEY = WISH ? "wishlistViewState" : "collectionViewState"; // remembered sort and filters
     const GENRES_KEY = "genres"; // { key: [genre tags] }, read by Refresh now, shared by all collections
@@ -209,9 +214,9 @@
         heart.hidden = true; // until your wishlist is known
         cover.append(heart);
       }
-      // Another fan's collection, logged in: your Listened mark in the top-left corner, the same
+      // Another fan's collection or wishlist, logged in: your Listened mark in the top-left corner, the same
       // mark as the discography table's Listened column (shared/marks.js).
-      if (!state.own && !WISH && state.me) {
+      if (!state.own && state.me) {
         const listened = el("input", "bct-cv-listened");
         listened.type = "checkbox";
         listened.setAttribute("aria-label", `Listened: ${item.t}`);
@@ -264,6 +269,17 @@
     const playsOf = (key) => state.plays[key]?.n ?? 0;
     const playedAt = (key) => state.plays[key]?.at ?? 0;
     const PLAY_SORTS = new Set(["played", "playedLeast", "recent"]);
+    // Sorts by what's read with the genres (release date, price): sorted again as that comes in.
+    const READ_SORTS = new Set(["released", "priceLow", "priceHigh"]);
+    // Price order (ReleaseFormat.priceRank: free, name your price, then the amount, whatever the
+    // currency); not for sale and not read yet last both ways, in that order.
+    const NOT_FOR_SALE = Number.MAX_SAFE_INTEGER;
+    const priceOf = (item) => ReleaseFormat.priceRank(state.facts[item.k]?.p ?? item.pr);
+    const byPrice = (dir) => (a, b) => {
+      const x = priceOf(a.item), y = priceOf(b.item);
+      const group = (r) => (r == null ? 2 : r === NOT_FOR_SALE ? 1 : 0);
+      return group(x) - group(y) || (group(x) ? 0 : dir * (x - y)) || a.order - b.order;
+    };
     const SORTS = {
       custom: (a, b) => (position.get(a.item.k) ?? 1e9) - (position.get(b.item.k) ?? 1e9),
       bought: (a, b) => (b.item.b ?? 0) - (a.item.b ?? 0) || a.order - b.order,
@@ -277,6 +293,8 @@
       title: (a, b) => cmp(a.titleKey, b.titleKey) || a.order - b.order,
       // Newest release first; releases whose date isn't known yet (genres not read) last.
       released: (a, b) => (state.released[b.item.k] || 0) - (state.released[a.item.k] || 0) || a.order - b.order,
+      priceLow: byPrice(1),
+      priceHigh: byPrice(-1),
     };
 
     let entries = []; // { item, li, order, text }
@@ -516,13 +534,13 @@
       if (state.fetching) return;
       // One scan at a time across tabs (background/scan-lock.js): another tab scanning a
       // collection or a discography, and this one doesn't start (Bandcamp throttles two at once).
-      const whose = WISH ? "your wishlist" : state.own ? "your collection" : `${location.pathname.split("/")[1] ?? ""}'s collection`;
+      const whose = whoseText();
       ui.refresh.disabled = true;
       const lock = await ScanLock.acquire({ what: "collection", title: whose });
       ui.refresh.disabled = false;
       if (lock.busy) return showMessage(ScanLock.busyText(lock.busy));
       try {
-        // Another fan's collection not cached yet: "Cache collection" caches it, then reads its
+        // Another fan's collection or wishlist not cached yet: "Scan …" caches it, then reads its
         // genres too, as Refresh now does.
         await refreshCache(true);
         refreshLabel();
@@ -532,14 +550,14 @@
       }
     }
 
-    // "Refresh now", or "Cache collection" on another fan's collection that isn't cached yet
+    // "Refresh now", or "Scan collection" / "Scan wishlist" on another fan's that isn't cached yet
     // (it's not cached by itself: only when asked).
     function refreshLabel() {
       const first = !state.own && !state.cache;
-      ui.refresh.textContent = first ? "Scan collection" : "Refresh now";
+      ui.refresh.textContent = first ? `Scan ${NOUN}` : "Refresh now";
       ui.refresh.title = first
-        ? "Reads the items in this collection then reads the genre tags from each item."
-        : "Refreshes the collection data that had been saved on the browser.";
+        ? `Reads the items in this ${NOUN} then reads the genre tags from each item.`
+        : `Refreshes the ${NOUN} data that had been saved on the browser.`;
     }
 
     let genresTimer = null;
@@ -578,7 +596,7 @@
       await saveGenres({}, dates, facts);
       if (!state.own || WISH) applyView();
       sorted.sort = null;
-      if (state.filters.sort === "released") applyView();
+      if (READ_SORTS.has(state.filters.sort)) applyView();
     }
 
     const ask = (message) => browser.runtime.sendMessage(message).then((answer) => {
@@ -672,7 +690,7 @@
       };
       await Promise.all(Array.from({ length: Math.min(READERS, todo.length) }, reader));
       await flush();
-      if (state.filters.sort === "released") sorted.sort = null;
+      if (READ_SORTS.has(state.filters.sort)) sorted.sort = null;
       scanning = null;
       ui.refresh.textContent = "Refresh now";
       ui.refresh.disabled = false;
@@ -717,8 +735,8 @@
     }
     function showGenreOrder() {
       const byCount = state.genreOrder === "count";
-      ui.genreOrder.textContent = byCount ? "Count" : "A–Z";
-      ui.genreOrder.title = byCount ? "Sets Genre dropdown sorting by total count" : "Sets Genre dropdown sorting alphabetically";
+      ui.genreOrder.textContent = byCount ? "⇅ Count" : "⇅ A–Z";
+      ui.genreOrder.title = byCount ? "Order of the Genre menu: most items first (click for A–Z)" : "Order of the Genre menu: A–Z (click for most items first)";
       ui.genreOrder.setAttribute("aria-label", byCount ? "Genre order: most items first" : "Genre order: A to Z");
     }
 
@@ -747,7 +765,7 @@
       const controls = el("div", "bct-cv-controls");
       const search = el("input", "bct-cv-search");
       search.type = "search";
-      const whose = WISH ? "your wishlist" : state.own ? "your collection" : "this collection";
+      const whose = whoseText({ this: true });
       search.placeholder = `Search ${whose} (titles, artists)…`;
       search.setAttribute("aria-label", `Search ${whose}`);
       search.addEventListener("input", () => { state.filters.text = search.value.trim(); applyView(); });
@@ -755,7 +773,7 @@
       const sortLabel = el("label", null, "Sort ");
       const sort = el("select");
       sort.name = "sort";
-      for (const [value, text] of [["custom", "Custom order"], ["bought", WISH ? "Recently added" : "Recently purchased"], ["released", "Release date"], ["played", "Most played"], ["recent", "Recently played"], ["title", "Title: A-Z"], ["artist", "Artist: A-Z"]]) {
+      for (const [value, text] of [["custom", "Custom order"], ["bought", WISH ? "Recently added" : "Recently purchased"], ["released", "Release date"], ["played", "Most played"], ["recent", "Recently played"], ["priceLow", "Price: low to high"], ["priceHigh", "Price: high to low"], ["title", "Title: A-Z"], ["artist", "Artist: A-Z"]]) {
         // Your own arrangement and your plays only: on another fan's collection the plays would be yours, not theirs.
         if (!state.own && (value === "custom" || PLAY_SORTS.has(value))) continue;
         const o = el("option", null, text);
@@ -851,11 +869,14 @@
         showGenreOrder();
         showGenres();
       });
+      // The menu and its order button joined as one control (CSS), so they read as tied together.
+      const genreGroup = el("span", "bct-cv-genregroup");
+      genreGroup.append(genreLabel, genreOrder);
       // Albums / Tracks right after the search, then Favorites (your own collection only) or Name
       // your price (another fan's collection); Genre right after Sort.
       // The wishlist: Favorites right after Name your price.
-      if (WISH) controls.append(search, kinds, nypWrap, favWrap, sortLabel, genreLabel, genreOrder, hiddenFilter);
-      else controls.append(search, kinds, ...(state.own ? [favWrap] : [nypWrap]), sortLabel, genreLabel, genreOrder, hiddenFilter);
+      if (WISH && state.own) controls.append(search, kinds, nypWrap, favWrap, sortLabel, genreGroup, hiddenFilter);
+      else controls.append(search, kinds, ...(state.own ? [favWrap] : [nypWrap]), sortLabel, genreGroup, hiddenFilter);
       // Queue mode: pick several items and play them, or add them to the player's queue. Shown only
       // while the player is on (CSS: html[data-bct-player-on]).
       const queueing = el("button", "bct-cv-button bct-cv-queue", "Queue albums");
@@ -1014,7 +1035,7 @@
       if (!WISH) for (const old of document.querySelectorAll(".bct-cv-foldermenu, .bct-cv-ghost")) old.remove();
       container.prepend(box);
       box.classList.toggle("bct-cv-readonly", !state.own);
-      box.classList.toggle("bct-cv-wish", WISH);
+      box.classList.toggle("bct-cv-wish", WISH && state.own); // your wishlist: the ♥ bottom-left
       ui = {
         root: box, status, progress, refresh, count, message, empty, grid, hiddenFilter, arrange, sort, selection, selectionMoves, folderBar, favCount, genre, genreOrder,
         download, dlStart, dlRun, dlProgress, dlLine, dlResults, format, dlNone: dlPicks.querySelector('[data-pick="none"]'),
@@ -1143,7 +1164,7 @@
       const { library } = await browser.storage.local.get("library");
       // Your wishlist tab: every item shown is on it, whatever the stored library (it can be
       // older than the wishlist just read) says. A heart clicked off stays off until it's read again.
-      if (WISH) {
+      if (WISH && state.own) {
         state.mine = new Set();
         state.wishlist = new Set((state.cache?.items ?? []).map((i) => i.k));
       } else if (library?.fanId === state.me) {
@@ -1856,7 +1877,7 @@
     // The marker that a cache exists, with its size: read at the start, before the cache itself.
     const metaKey = () => `cvmeta:${cacheKey()}`;
     const saveMeta = () => browser.storage.local.set({ [metaKey()]: { n: state.cache.items.length, fetched: state.cache.fetched } });
-    const cacheKey = () => `${WISH ? "wishlistview" : state.own ? "collection" : "othercollection"}:${state.fanId}`;
+    const cacheKey = () => `${WISH ? (state.own ? "wishlistview" : "otherwishlist") : state.own ? "collection" : "othercollection"}:${state.fanId}`;
 
     // Fetches everything again when the page's counts differ from those at the last fetch (a
     // purchase, an item hidden or removed), or when asked to. The old cache shows meanwhile.
@@ -1868,7 +1889,7 @@
       ui.refresh.disabled = true;
       ui.progress.hidden = false;
       const expected = (state.pageCounts.visible ?? 0) + (state.own ? state.pageCounts.hidden ?? 0 : 0);
-      const whose = WISH ? "your wishlist" : state.own ? "your collection" : "this collection";
+      const whose = whoseText({ this: true });
       ui.progress.max = expected || 1;
       let loaded = 0;
       const onBatch = (n) => {
@@ -1889,7 +1910,7 @@
         if (!state.own) state.cache.username = location.pathname.split("/")[1] ?? "";
         await browser.storage.local.set({ [cacheKey()]: state.cache });
         saveMeta();
-        if (WISH && state.me) state.wishlist = new Set(items.map((i) => i.k));
+        if (WISH && state.own) state.wishlist = new Set(items.map((i) => i.k));
         showMessage("");
         render();
       } catch (err) {
@@ -1909,12 +1930,12 @@
     async function start() {
       const container = document.getElementById(WISH ? "wishlist-grid" : "collection-grid");
       const blob = pageData();
-      // Your own collection (logged in), or another fan's, read-only; your own wishlist only.
-      if (!container || !blob.fan_data?.fan_id || (WISH && !blob.fan_data.is_own_page)) return;
+      // Your own collection and wishlist (logged in), or another fan's, read-only.
+      if (!container || !blob.fan_data?.fan_id) return;
       started = true;
       state.own = Boolean(blob.fan_data.is_own_page);
       state.fanId = blob.fan_data.fan_id;
-      state.me = WISH ? state.fanId : state.own ? null : blob.identities?.fan?.id ?? null;
+      state.me = state.own ? (WISH ? state.fanId : null) : blob.identities?.fan?.id ?? null;
       state.pageCounts = WISH
         ? { visible: blob.wishlist_data?.item_count ?? null, hidden: null }
         : { visible: blob.collection_data?.item_count ?? null, hidden: blob.hidden_data?.item_count ?? null };
@@ -1934,6 +1955,7 @@
       browser.storage.onChanged.addListener((changes, area) => {
         if (area !== "local" || !changes[FACTS_KEY]) return;
         state.facts = { ...(changes[FACTS_KEY].newValue ?? {}), ...(scanning ? state.facts : {}) };
+        sorted.sort = null;
         if (!state.own && !scanning) applyView();
       });
       // Release dates read in another tab: kept for the next sort.
@@ -2006,19 +2028,19 @@
       else if (!state.cache && meta) browser.storage.local.remove(metaKey());
       // Another fan's cached collection is other data: drawing it is a use, which keeps it
       // (background/cache-expiry.js). Yours is never removed by age.
-      if (state.cache && !state.own && !WISH) browser.runtime.sendMessage({ type: "cache:used", keys: [cacheKey(), metaKey()] }).catch(() => {});
+      if (state.cache && !state.own) browser.runtime.sendMessage({ type: "cache:used", keys: [cacheKey(), metaKey()] }).catch(() => {});
       render();
       loadWishlist().catch((err) => console.warn("Collection view: couldn't read your wishlist:", err));
       fillReleaseDates().catch((err) => console.warn("Collection view: couldn't fill in release dates:", err));
       refreshLabel();
       if (state.cache) showStatus();
-      else showStatus(state.own ? "Not cached yet." : "Scan this collection to support searching and sorting");
-      // Another fan's collection is only cached when asked the first time (Cache collection);
+      else showStatus(state.own ? "Not cached yet." : `Scan this ${NOUN} to support searching and sorting`);
+      // Another fan's collection or wishlist is only cached when asked the first time (Scan …);
       // once cached, it's kept up to date like yours.
       // The wishlist is read again on every visit (shown from the cache meanwhile): coming back
       // to the page (the browser's Back) can show Bandcamp's page as it was stored, with the old
       // count, so the count can't tell that items were added. It's small: one request per 500.
-      if (WISH) {
+      if (WISH && state.own) {
         refreshCache(true);
         followWishlist();
       } else if (state.own || state.cache) refreshCache(false);

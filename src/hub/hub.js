@@ -248,6 +248,7 @@ const CACHES = {
     name: "other data",
     text: (keys) => [
       count(keys, "othercollection:") && plural(count(keys, "othercollection:"), "fan's collection", "fans' collections"),
+      count(keys, "otherwishlist:") && plural(count(keys, "otherwishlist:"), "fan's wishlist", "fans' wishlists"),
       count(keys, "fan:") && plural(count(keys, "fan:"), "fan profile"),
       (count(keys, "otherfollowing:") + count(keys, "otherfollowedgenres:")) && plural(count(keys, "otherfollowing:") + count(keys, "otherfollowedgenres:"), "list") + " of followed artists and genres",
       count(keys, "release:") && `details of ${plural(count(keys, "release:"), "release")}`,

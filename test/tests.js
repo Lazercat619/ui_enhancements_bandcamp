@@ -79,6 +79,7 @@ await test("cache kinds: your data and other data, from what's stored now", () =
     "release:a1": {}, "release:t2": {}, "release:a3": {}, "release:a4": {}, "release:a5": {}, "artist:100": {},
     // Others: a release that's none of those (even by an artist you follow), an artist you don't follow, other fans.
     "release:a6": {}, "artist:200": {}, "fan:bob": {}, "othercollection:7": {}, "cvmeta:othercollection:7": {},
+    "otherwishlist:7": { items: [{ k: "a7" }] }, "cvmeta:otherwishlist:7": {}, "release:a7": {},
     "otherfollowing:7": {}, "otherfollowedgenres:7": {},
     // Neither: user data and state.
     features: {}, marks: {}, plays: {}, "order:9": [], "newReleasesDismissed:9": {}, newReleasesState: {}, cacheUsed: {}, genres: {},
@@ -86,7 +87,9 @@ await test("cache kinds: your data and other data, from what's stored now", () =
   const { mine, others } = CacheKinds.classify(all);
   eq(mine.sort(), ["artist:100", "collection:9", "cvmeta:collection:9", "followedgenres:9", "following:9", "library", "newReleases:9",
     "release:a1", "release:a3", "release:a4", "release:a5", "release:t2", "wishlistview:9"]);
-  eq(others.sort(), ["artist:200", "cvmeta:othercollection:7", "fan:bob", "othercollection:7", "otherfollowedgenres:7", "otherfollowing:7", "release:a6"]);
+  // Another fan's wishlist, and a release only on it, are other data.
+  eq(others.sort(), ["artist:200", "cvmeta:othercollection:7", "cvmeta:otherwishlist:7", "fan:bob", "othercollection:7", "otherfollowedgenres:7",
+    "otherfollowing:7", "otherwishlist:7", "release:a6", "release:a7"]);
   // Nothing known about you yet (no library, no following list): releases and artists are other data.
   eq(CacheKinds.classify({ "release:a1": {}, "artist:100": {} }), { mine: [], others: ["release:a1", "artist:100"] });
   eq(["release:a1", "cvmeta:wishlistview:9", "newReleasesDismissed:9", "newReleasesState", "cacheUsed", "marks"].map(CacheKinds.isCache),
