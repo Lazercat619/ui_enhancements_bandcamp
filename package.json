@@ -1,6 +1,7 @@
 {
   "name": "ui-enhancements-for-bandcamp",
   "version": "0.4.4",
+  "license": "MIT",
   "private": true,
   "scripts": {
     "start": "web-ext run",

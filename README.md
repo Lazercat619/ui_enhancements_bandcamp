@@ -80,3 +80,8 @@ It doesn't run in private windows.
 ## For developers
 
 How the extension is built, and why: [docs/architecture.md](docs/architecture.md).
+
+## License
+
+MIT: see [LICENSE](LICENSE). The bundled OCR files in `src/vendor/tesseract/` keep their own
+licenses (the files beside them).
