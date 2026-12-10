@@ -997,6 +997,40 @@ await test("PlayerData.readTracklist: pages joined by next_cursor; no key, no re
   eq(await PlayerData.readTracklist(null, "", () => { throw new Error("called"); }), null);
 });
 
+await test("PlayerData.shuffleTracks: every track on its own, the playing one first, unread albums last", () => {
+  const rel = (key, ids) => ({ key, url: `https://x.bandcamp.com/album/${key}`, title: key, artist: "A", art: null, pick: null,
+    tracks: ids.map((id, i) => ({ n: i + 1, title: `t${id}`, d: 60, id, file: `f${id}`, link: null })) });
+  const unread = { key: "a9", url: "https://x.bandcamp.com/album/a9", title: "a9", artist: "A", art: null, pick: null, tracks: [{ n: 1, title: "a9", id: null, d: 0 }] };
+  const q = [rel("a1", [11, 12, 13]), rel("a2", [21, 22]), unread];
+  let k = 0;
+  const seq = [0.7, 0.2, 0.9, 0.4];
+  const { queue, at } = PlayerData.shuffleTracks(q, { r: 1, t: 0 }, () => seq[k++ % seq.length]);
+  eq(at, { r: 0, t: 0 });
+  eq(queue[0].tracks.map((t) => t.id), [21]);
+  eq(queue[0].pick, "21");
+  eq(queue[0].key, "a2");
+  eq(queue.length, 6);
+  eq(queue.slice(0, 5).map((r) => r.tracks.length), [1, 1, 1, 1, 1]);
+  eq(queue.slice(0, 5).map((r) => r.tracks[0].id).sort(), [11, 12, 13, 21, 22]);
+  eq(queue[5], unread);
+  eq(q[0].tracks.length, 3); // the given queue is untouched
+  // One album alone is shuffled too.
+  const seen = new Set();
+  for (let n = 0; n < 100; n++) seen.add(PlayerData.shuffleTracks([rel("a1", [1, 2, 3, 4])], { r: 0, t: 0 }).queue.map((r) => r.pick).join());
+  eq([...seen].every((s) => s.startsWith("1,")), true);
+  eq(seen.size > 3, true);
+});
+
+await test("PlayerData.readAll and appendNew after a shuffle", async () => {
+  const unread = (key) => ({ key, url: `https://x.bandcamp.com/album/${key}`, title: key, artist: "A", art: null, pick: null, tracks: [{ n: 1, title: key, id: null, d: 0 }] });
+  const out = await PlayerData.readAll([unread("a1"), unread("a2")], async (r) => (r.key === "a1" ? { ...r, tracks: [{ n: 1, title: "x", id: 5, d: 9, file: "f" }] } : null));
+  eq(out[0].tracks[0].id, 5);
+  eq(out[1].tracks[0].id, null); // couldn't be read: left as it was
+  // Two tracks of one album are different queue entries; the same track twice is not.
+  const t1 = { key: "a1", url: "u", pick: "5", tracks: [{ id: 5 }] };
+  eq(PlayerData.appendNew([t1], [{ key: "a1", url: "u", pick: "6", tracks: [{ id: 6 }] }]).added, 1);
+  eq(PlayerData.appendNew([t1], [{ key: "a1", url: "u", pick: "5", tracks: [{ id: 5 }] }]).skipped, 1);
+});
 print(`\n${report.passed} passed, ${report.failed.length} failed`, report.failed.length ? "fail" : "");
 await fetch("/__result", { method: "POST", body: JSON.stringify(report) }).catch(() => {});
 

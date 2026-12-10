@@ -93,7 +93,7 @@
     .queue .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .queue .d { color: #888; flex: none; font-variant-numeric: tabular-nums; }
     .queue li.wait .t { color: #888; font-style: italic; }
-    .queue .tools { display: flex; justify-content: flex-end; padding: 0 12px 4px; }
+    .queue .tools { display: flex; justify-content: flex-end; gap: 6px; padding: 0 12px 4px; }
     .queue .tools button { width: auto; height: auto; padding: 3px 10px; border-radius: 4px; border: 1px solid #bbb; font-size: 12px; }
     .ask { position: fixed; left: 50%; bottom: 56px; transform: translateX(-50%); z-index: 2147483001; box-sizing: border-box; max-width: calc(100vw - 24px);
       display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 12px;
@@ -233,12 +233,23 @@
   function drawQueue() {
     if (!ui || ui.queue.hidden || !state) return;
     const parts = [];
+    const tools = el("div", "tools");
+    const one = state.queue.length === 1 && (PlayerData.isRead(state.queue[0]) || state.queue[0].pick != null) ? state.queue[0] : null;
+    if (state.queue.length > 1 || (state.queue.length === 1 && (!one || one.tracks.length > 1))) {
+      const shuffle = button("", "Every track of the queue in random order (the track playing now stays first)", "Shuffle", async () => {
+        shuffle.disabled = true;
+        shuffle.textContent = "Shuffling…";
+        await send("shuffle");
+        shuffle.disabled = false;
+        shuffle.textContent = "Shuffle";
+      });
+      tools.append(shuffle);
+    }
     if (root.hasAttribute("data-bct-playlists") && state.queue.length) {
-      const tools = el("div", "tools");
       const save = button("", "Save the queue as a playlist, or add it to one (tracks you own)", "Save as playlist", () => saveQueue(save));
       tools.append(save);
-      parts.push(tools);
     }
+    if (tools.childElementCount) parts.push(tools);
     state.queue.forEach((r, ri) => {
       const head = el("h3");
       head.append(el("span", null, `${r.artist} · ${r.title}`), button("", `Remove ${r.title} from the queue`, "✕", () => send("remove", { r: ri })));

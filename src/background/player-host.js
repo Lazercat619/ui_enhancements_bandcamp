@@ -69,6 +69,13 @@
           const { [KEY]: state } = await browser.storage.local.get(KEY);
           if (state) await browser.storage.local.set({ [KEY]: { ...state, volume: message.volume } });
         }
+        if (command === "shuffle") {
+          const { [KEY]: state } = await browser.storage.local.get(KEY);
+          if (state?.queue?.length) {
+            const queue = await PlayerData.readAll(state.queue, (r) => readRelease(r.url, r.key));
+            await browser.storage.local.set({ [KEY]: { ...state, ...PlayerData.shuffleTracks(queue, state.at) } });
+          }
+        }
         if (command === "remove") {
           const { [KEY]: state } = await browser.storage.local.get(KEY);
           if (state?.queue?.[message.r]) {

@@ -185,8 +185,54 @@
   }
 
   function sameRelease(entry, item) {
+    // Two different tracks of one release (a shuffled queue holds each track on its own).
+    const track = (x) => (x?.pick != null && x.pick !== "featured" ? String(x.pick) : null);
+    if (track(entry) && track(item) && track(entry) !== track(item)) return false;
     if (entry?.key && item?.key) return entry.key === item.key;
     return Boolean(entry?.url && item?.url && samePage(entry.url, item.url));
+  }
+
+  // Shuffle (asked 2026-12-09): every track of the queue in random order, each its own entry (a
+  // release with only that track, pick = its id, as a track queued from the feed), the track
+  // playing first (it keeps playing). Releases whose tracks aren't read yet (isRead false, pick
+  // null) can't be split: they stay whole, after the shuffled tracks. Returns { queue (a new
+  // array), at }. Fisher–Yates; `random` is the caller's (tests pass their own).
+  function shuffleTracks(queue, at, random = Math.random) {
+    const singles = [];
+    const whole = [];
+    let now = null;
+    (queue ?? []).forEach((r, ri) => {
+      if (!isRead(r) && r.pick == null) {
+        whole.push(r);
+        return;
+      }
+      r.tracks.forEach((t, ti) => {
+        const entry = { ...r, pick: t.id != null ? String(t.id) : r.pick, tracks: [t] };
+        if (ri === at?.r && ti === at?.t) now = entry;
+        else singles.push(entry);
+      });
+    });
+    for (let i = singles.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(random() * (i + 1));
+      [singles[i], singles[j]] = [singles[j], singles[i]];
+    }
+    if (!now) return { queue: [...singles, ...whole], at: { r: 0, t: 0 } };
+    return { queue: [now, ...singles, ...whole], at: { r: 0, t: 0 } };
+  }
+
+  // Before shuffling: each whole release not read yet, read with `read(entry)` (→ a release or
+  // null), `lanes` at a time. One that can't be read stays as it was. Returns a new queue.
+  async function readAll(queue, read, lanes = 4) {
+    const out = [...(queue ?? [])];
+    const todo = out.map((r, i) => (!isRead(r) && r.pick == null ? i : -1)).filter((i) => i >= 0);
+    const work = async () => {
+      for (let i = todo.shift(); i !== undefined; i = todo.shift()) {
+        const got = await Promise.resolve().then(() => read(out[i])).catch(() => null);
+        if (got?.tracks?.length) out[i] = got;
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(lanes, todo.length) }, work));
+    return out;
   }
 
   // `entries` (queue entries, entryFor) added to the end of `queue`, without the ones already in
@@ -259,6 +305,6 @@
 
   globalThis.PlayerData = {
     releaseFromHtml, releaseFromTralbum, releaseFromPlayerData, readTracklist, next, previous, firstPlayable, positionNow, time, pickedStub, onlyPicked, PLAYS_KEY, playedEnough, addPlay,
-    samePage, isRead, entryFor, appendNew, playDecision,
+    samePage, isRead, entryFor, appendNew, shuffleTracks, readAll, playDecision,
   };
 })();

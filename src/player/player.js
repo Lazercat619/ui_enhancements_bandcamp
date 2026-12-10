@@ -223,6 +223,21 @@
       if (r < state.at.r) state.at.r -= 1;
       await save();
     },
+    async shuffle() {
+      if (!state?.queue?.length) return;
+      const read = await PlayerData.readAll(state.queue, async (r) => {
+        const got = await readRelease(r.url, r.key);
+        fileTimes.set(got.key, Date.now());
+        return got;
+      });
+      if (!state?.queue?.length) return; // stopped while reading
+      markPosition();
+      // The queue may have changed while reading: shuffle what's in it now, read where it could be.
+      const byKey = new Map(read.filter(PlayerData.isRead).map((r) => [r.key, r]));
+      const now = state.queue.map((r) => (!PlayerData.isRead(r) && r.pick == null && byKey.has(r.key) ? byKey.get(r.key) : r));
+      ({ queue: state.queue, at: state.at } = PlayerData.shuffleTracks(now, state.at));
+      await save();
+    },
     async stop() {
       audio.pause();
       audio.removeAttribute("src");
