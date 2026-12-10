@@ -228,7 +228,7 @@
     new MutationObserver(() => {
       if (queued) return;
       queued = true;
-      requestAnimationFrame(() => { queued = false; placeManage(); });
+      requestAnimationFrame(() => { queued = false; placeManage(); alignVisibility(); }); // the list's changes too
     }).observe(document.body, { childList: true, subtree: true });
   }
 
@@ -294,6 +294,22 @@
     side.style.marginLeft = "0px";
     const natural = side.getBoundingClientRect().left;
     side.style.marginLeft = `${Math.max(0, Math.round(target.left - natural))}px`;
+    alignVisibility();
+  }
+
+  // "Genres you follow are: public" ends where the rightmost genre shown does (asked 2026-12-09):
+  // moved sideways from its place in the column (position: relative, so "manage genres" and the
+  // row stay put), never past the row's left end. Measured again as the list, the row and the
+  // window change.
+  function alignVisibility() {
+    if (!visibility || !side?.contains(visibility) || !box) return;
+    const rights = [...box.querySelectorAll(".followeer")].filter((n) => n.getClientRects().length).map((n) => n.getBoundingClientRect().right);
+    visibility.style.removeProperty("left");
+    if (!rights.length) return visibility.style.removeProperty("position");
+    const place = visibility.getBoundingClientRect();
+    const shift = Math.round(Math.max(Math.max(...rights) - place.right, bar.getBoundingClientRect().left - place.left));
+    visibility.style.setProperty("position", "relative", "important");
+    if (shift) visibility.style.setProperty("left", `${shift}px`, "important");
   }
 
   // Everyone, or the matches of the box, in place of Bandcamp's list and its "view all".

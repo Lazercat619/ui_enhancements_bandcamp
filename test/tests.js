@@ -109,6 +109,8 @@ await test("settings: other fans' and artists' data kept 60 days by default, 14 
   fakeStorage({ features: { newReleasesTab: { keepDays: 120 } } });
   let all = await Toolkit.load();
   eq([all.cachedData.keepDays, all.newReleasesTab.keepDays, all.cachedData.releaseMonths], [60, 120, 6]);
+  fakeStorage({});
+  eq((await Toolkit.load()).newReleasesTab.keepDays, 90); // the new releases tab: 90 days by default
   fakeStorage({ features: { cachedData: { keepDays: 400 } } });
   eq((await Toolkit.load()).cachedData.keepDays, 180);
   fakeStorage({ features: { cachedData: { keepDays: 3, releaseMonths: 99 } } });

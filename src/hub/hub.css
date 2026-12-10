@@ -1,4 +1,4 @@
-/* The hub uses the Code Sifter page's styles (../app/app.css), plus these. */
+/* The hub uses the Yum Code Tester page's styles (../app/app.css), plus these. */
 .card { border: 1px solid var(--line); border-radius: 8px; padding: 0.25rem 1rem 0.75rem; margin: 0 0 1rem; }
 .card h3 { font-size: 1.05rem; margin: 0.5rem 0 0; }
 .card h3 label { display: flex; gap: 0.5rem; align-items: center; cursor: pointer; }

@@ -8,16 +8,15 @@
 //   after .inline_player), above the buy and share section.
 // - The tags at the top, right under the title and artist.
 // - The album's total length under the track list.
-// - On a release you own, a "Download album" (or track) button in the digital item, under
-//   "Download available in …", to Bandcamp's download page (where the format is chosen). The
-//   page's address comes from your collection's cache (collection-view.js: "collection:<fanId>"
+// - On a release you own, a "Download album" (or track) button under the total length (a track
+//   page, with no total: in the digital item, under "Download available in …"), to Bandcamp's
+//   download page (where the format is chosen). The page's address comes from your collection's cache (collection-view.js: "collection:<fanId>"
 //   items' d, Bandcamp's redownload_urls), for the fan in "library" (background/releases.js);
 //   without it (collection never cached) there is no button.
-// - On a release you own, a favorite star after "♥ You own this" (under the cover, beside Share /
-//   Embed: span#purchased-msg, drawn by Bandcamp's script in li#collect-item, shown only when you
-//   own it): the same favorites as the discography table and the collection view
+// - On a release you own, a favorite star on the cover's bottom right corner (you own it when
+//   Bandcamp shows "♥ You own this": span#purchased-msg, drawn by its script in li#collect-item): the same favorites as the discography table and the collection view
 //   (shared/marks.js, "f").
-// - On an album you own, under the total length, its favorite track with "set", as on your
+// - On an album you own, under the total length (and Download album), its favorite track with "set", as on your
 //   collection page: a list of the album's tracks, saved to your Bandcamp collection (Bandcamp's
 //   edit_collection_item, sent from a hidden bandcamp.com frame: shared/bandcamp-frame.js), and a
 //   box for your comment on the album ("why", Bandcamp's "Why do you love this album?"), saved
@@ -169,7 +168,7 @@
     if (!owned?.getClientRects().length) return;
     if (favState === null) { lookUpFavorite(); return; }
     if (!favState) return;
-    const after = document.querySelector(".bct-album-total") ?? document.getElementById("track_table");
+    const after = document.querySelector(".bct-album-total + .bct-album-download") ?? document.querySelector(".bct-album-total") ?? document.getElementById("track_table");
     if (!after) return;
     let box = document.querySelector(".bct-album-favtrack");
     if (!box) {
@@ -286,19 +285,30 @@
     return downloadPage;
   }
 
+  // Under the total length (asked 2026-12-09), above the favorite track; without a total (a track
+  // page), in the digital item, under "Download available in …".
   async function showDownload() {
     const digital = document.querySelector(".buyItem.digital");
-    if (!digital?.querySelector(".you-own-this") || digital.querySelector(".bct-album-download")) return;
-    const url = await findDownloadPage();
-    if (!url || !enabled || digital.querySelector(".bct-album-download")) return;
-    const row = document.createElement("h4");
-    row.className = "ft compound-button bct-album-download";
-    const link = document.createElement("a");
-    link.className = "download-link buy-link";
-    link.href = url;
-    link.textContent = `Download ${releaseKind}`;
-    link.title = "Bandcamp's download page, to choose the format";
-    row.append(link);
+    let row = document.querySelector(".bct-album-download");
+    if (!row) {
+      if (!digital?.querySelector(".you-own-this")) return;
+      const url = await findDownloadPage();
+      if (!url || !enabled || document.querySelector(".bct-album-download")) return;
+      row = document.createElement("h4");
+      row.className = "ft compound-button bct-album-download";
+      const link = document.createElement("a");
+      link.className = "download-link buy-link";
+      link.href = url;
+      link.textContent = `Download ${releaseKind}`;
+      link.title = "Bandcamp's download page, to choose the format";
+      row.append(link);
+    }
+    const total = document.querySelector(".bct-album-total");
+    if (total) {
+      if (total.nextElementSibling !== row) total.after(row);
+      return;
+    }
+    if (!digital || digital.contains(row)) return;
     const quality = digital.querySelector(".audio-quality");
     if (quality) quality.after(row);
     else (digital.querySelector(":scope > .ft") ?? digital.lastElementChild)?.before(row);
@@ -348,21 +358,12 @@
       });
     }
     paintStar(star, key);
-    if (owned.nextElementSibling !== star) owned.after(star);
-    alignStar();
+    // On the cover's bottom right corner (asked 2026-12-09): inside #tralbumArt, beside the
+    // cover's link (a.popupImage), so a click on it doesn't open the big picture.
+    const art = document.getElementById("tralbumArt");
+    if (!art) return star.remove();
+    if (star.parentElement !== art) art.append(star);
   }
-
-  // The star's right edge on the cover's right edge (#tralbumArt): measured, since the row it's
-  // in isn't the cover's width; again when the window is resized. Only a real change is made.
-  function alignStar() {
-    const star = document.querySelector(".bct-album-star");
-    const art = document.querySelector("#tralbumArt img") ?? document.getElementById("tralbumArt");
-    if (!star || !art) return;
-    const now = parseFloat(star.style.marginLeft) || 0;
-    const want = Math.max(6, Math.round(now + art.getBoundingClientRect().right - star.getBoundingClientRect().right));
-    if (Math.abs(want - now) >= 1) star.style.marginLeft = `${want}px`;
-  }
-  window.addEventListener("resize", () => { if (enabled) alignStar(); });
 
   Marks.load().then((m) => { marks = m; if (enabled) showStar(); });
   Marks.watch((m) => {

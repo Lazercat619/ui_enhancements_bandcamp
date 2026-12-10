@@ -13,7 +13,7 @@ el("open-sifter").addEventListener("click", () => browser.runtime.sendMessage({ 
 
 const settings = await Toolkit.load();
 
-// The Dark mode setting makes this page dark too (as on Code Sifter's); off, it follows the
+// The Dark mode setting makes this page dark too (as on Yum Code Tester's); off, it follows the
 // system's theme. The rules are in ../app/app.css.
 Toolkit.follow("darkMode", (s) => document.documentElement.toggleAttribute("data-bct-dark", s.enabled));
 

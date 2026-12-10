@@ -4,7 +4,7 @@
 // whenever they change. A feature turned on in the hub is also added to the Bandcamp tabs
 // already open, so it shows without a reload; one turned off is undone by its own script
 // (Toolkit.follow) and stops loading on new pages.
-// Code Sifter's scripts for the redeem page stay in the manifest.
+// Yum Code Tester's scripts for the redeem page stay in the manifest.
 (() => {
   const BANDCAMP = { matches: ["https://bandcamp.com/*"], excludeMatches: ["https://bandcamp.com/yum*"] };
   const ARTISTS = { matches: ["https://*.bandcamp.com/*"], excludeMatches: ["https://bandcamp.com/*"] };
@@ -137,8 +137,10 @@
     if (area !== "local" || !changes.features) return;
     const before = changes.features.oldValue ?? {};
     const after = changes.features.newValue ?? {};
-    const all = Object.fromEntries(Object.keys(Toolkit.FEATURES).map((id) => [id, { ...Toolkit.FEATURES[id], ...after[id] }]));
-    const was = (id) => ({ ...Toolkit.FEATURES[id], ...before[id] }).enabled;
+    // With the saved values' rules (Toolkit.withDefaults: the new releases tab is on with the
+    // profile layout, which a change to that switch alone doesn't save).
+    const all = Toolkit.withDefaults(after);
+    const was = (id) => Toolkit.withDefaults(before)[id].enabled;
     sync(all).then(() => {
       // Scripts loaded by other features' settings (`when`) aren't added to open tabs: they come
       // with the tab's next load.

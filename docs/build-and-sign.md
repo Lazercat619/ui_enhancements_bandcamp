@@ -16,7 +16,7 @@ sh scripts/build-xpi.sh --help     # the options, from the top of the script
 ## What you need
 
 - **Node.js.** The script installs `web-ext` (`npm ci`) the first time if it's missing.
-- **The bundled tesseract.js files** (OCR for Code Sifter) in `src/vendor/tesseract/`. If the
+- **The bundled tesseract.js files** (OCR for Yum Code Tester) in `src/vendor/tesseract/`. If the
   script says they're missing, run `npm run vendor` (`scripts/fetch-vendor.sh`).
 - **For `--test`:** Python and Firefox (`test/run.py`, `test/smoke.py`).
 - **For `--sign`:** AMO API credentials (see [Signing](#signing-for-yourself---sign)).
@@ -125,7 +125,7 @@ updated 2026-12-01) on 2026-12-08:
   and English data load from the extension). No `eval` or `new Function` in the extension's
   own code.
 - **Data:** nothing is sent to the developer or any third party; only bandcamp.com (as part of
-  what each feature does) and a picture address you give Code Sifter. Everything kept stays in
+  what each feature does) and a picture address you give Yum Code Tester. Everything kept stays in
   the extension's storage. The manifest declares `"data_collection_permissions": { "required":
   ["none"] }` with no `optional` list (Firefox's built-in data consent,
   https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/):
@@ -138,7 +138,7 @@ updated 2026-12-01) on 2026-12-08:
     ["websiteActivity", "websiteContent"]`, which Firefox shows at install.
   - Built-in consent needs Firefox 140 (desktop) and 142 (Android): `strict_min_version` is
     `140.0` (`gecko`) and `142.0` (`gecko_android`), as the page suggests for new extensions.
-- **Encrypted connections only:** Code Sifter takes `https://` picture addresses (and `data:`);
+- **Encrypted connections only:** Yum Code Tester takes `https://` picture addresses (and `data:`);
   an `http://` address gets a message saying Mozilla's policies don't allow it. The optional
   permission is `https://*/*` only.
 - **Private browsing:** `"incognito": "not_allowed"`, so the extension never runs in private
@@ -151,9 +151,9 @@ For the listing and the reviewers' notes:
 
 - Say what it can change on your Bandcamp account, always on a click, and that most
   features need a Bandcamp login. Keep "Unofficial" in the description.
-- Explain how to test without an account: dark mode, the discography table, Code Sifter's OCR
+- Explain how to test without an account: dark mode, the discography table, Yum Code Tester's OCR
   and the player work on public pages.
-- Describe Code Sifter plainly: it checks codes you already have (from your picture or typed),
+- Describe Yum Code Tester plainly: it checks codes you already have (from your picture or typed),
   1 second apart, and redeems only when you press Redeem.
 - tesseract.js is an unmodified npm release (`src/vendor/tesseract/VERSIONS`,
   `scripts/fetch-vendor.sh`).
@@ -166,7 +166,7 @@ For the listing and the reviewers' notes:
   > download code), sent with your existing Bandcamp login and only to Bandcamp. Nothing is
   > sent to the developer or any other party, and there are no analytics. Everything the
   > extension keeps (settings, caches, play counts, favorites) stays in its own storage in the
-  > browser. The one other request is a picture address the user types into Code Sifter
+  > browser. The one other request is a picture address the user types into Yum Code Tester
   > (https only), downloaded to read codes from it.
 
 ## Troubleshooting

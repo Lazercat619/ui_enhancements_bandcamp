@@ -1,6 +1,6 @@
 # Bandcamp code checker: Firefox extension, planning notes
 
-Research and the first design for Code Sifter, from 2026-12-04, before this project started.
+Research and the first design for Yum Code Tester, from 2026-12-04, before this project started.
 Kept for its findings about Bandcamp's redeem page, which still hold. Where the design below
 differs from what was built (1 s between codes, no right-click menu), `architecture.md` and the
 code are current.
@@ -29,7 +29,7 @@ like a copy of Yumify.
     to it (Yes adds `collection_add=1`). The page has the album's id but no link to the album page.
   - Tested 2026-12-06: after loading that page several times logged in, the code still checked
     as valid from a logged-out private window. So loading it logged in does **not** redeem.
-    Code Sifter reads the album from it, only when logged in on desktop. Logged out is untested.
+    Yum Code Tester reads the album from it, only when logged in on desktop. Logged out is untested.
   - The verify answer for a valid code is only `{"ok":true,"errors":null}`: no album details.
 
 ## How Bandcamp's redeem page checks a code

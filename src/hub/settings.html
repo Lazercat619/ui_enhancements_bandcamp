@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UI Enhancements for Bandcamp</title>
+  <link rel="icon" href="../icons/icon.svg">
+  <link rel="stylesheet" href="../app/app.css">
+  <link rel="stylesheet" href="hub.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>UI Enhancements for Bandcamp</h1>
+    <p class="version" id="version"></p>
+    <p>Changes the design and adds features to pages in Bandcamp so they are easier to use.</p>
+  </header>
+
+  <p id="permission" class="notice" hidden>
+    The toolkit needs access to bandcamp.com and artists' Bandcamp pages to change them.
+    <button id="grant" type="button">Allow access</button>
+  </p>
+
+  <section aria-labelledby="h-tools">
+    <h2 id="h-tools">Tools</h2>
+    <div class="card">
+      <h3>Yum Code Tester</h3>
+      <p class="muted">Uses OCR to extract a list of Yum codes from an image you provide, it can then test them to find an available one so you may preview the album it is for and add it to your collection.. </p>
+      <button id="open-sifter" type="button">Open Yum Code Tester</button>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-layouts">
+    <h2 id="h-layouts">Page layout and design changes</h2>
+    <p class="muted">Each of these sections may be enabled or disabled independently of each other, and changes take effect immediately.</p>
+
+    <form class="card" data-feature="darkMode">
+      <h3><label><input type="checkbox" name="enabled"> Dark mode</label></h3>
+      <p class="muted">Changes the display settings for these pages to use dark mode:</p>
+      <ul class="muted">
+        <li>User profiles</li>
+        <li>Discover page</li>
+        <li>Bandcamp Home page</li>
+        <li>Bandcamp Daily</li>
+        <li>Bandcamp Radio</li>
+      </ul>
+      <p class="muted">Album and discography pages are not affected by this setting.</p>
+    </form>
+
+    <form class="card" data-feature="player">
+      <h3><label><input type="checkbox" name="enabled"> Persistent music player</label></h3>
+      <p class="muted">Displays a slim player at the bottom of all Bandcamp's pages so that music playback is not interrupted if you navigate to a different page in Bandcamp.</p>
+      <ul class="muted">
+        <li>Owned albums may be queued on it from your collection page or from their album page.</li>
+        <li>Supports shuffling tracks from one more queued albums.</li>
+        <li>Supports continuous listening of the featured tracks that appear in Music Feed, wishlist, and artist discography pages.</li>
+        <li>Queued tracks may be exported to a new Bandcamp playlist.</li>
+        <li>When you being playback this extension will open and pin a tab on your browser to handle music streaming from Bandcamp in the background.</li>
+      </ul>
+      <fieldset>
+        <legend class="visually-hidden">Player settings</legend>
+        <label><input type="checkbox" name="continueQueue"> Play the next featured track automatically when listening to albums on discography, wishlist, or music feed pages </label>
+      </fieldset>
+    </form>
+
+    <form class="card" data-feature="playlists" id="playlists-card">
+      <h3><label><input type="checkbox" name="enabled"> Edit and create playlists</label></h3>
+      <p class="muted">Adds support for creating and editing playlists on Bandcamp's website through the Subsonic API.</p>
+      <ul class="muted">
+        <li>You may create new playlists from the playlist tab on your profile, your collection tab or from the pages for albums that you own.</li>
+        <li>Click the Edit Playlist button on your playlist pages to re-arrange tracks or change the playlist title and description. </li>
+        <li>Editing playlists will automatically save a backup copy to your browser storage. </li>
+        <li>In your playlist tab, click the "..." button under each playlist thumbnail to make a copy.</li>
+        <li>After starting a playlist its track will be added to the queue on the persistent music player.</li>
+      </ul>
+      <fieldset hidden></fieldset>
+      <!-- Outside the fieldset: the login state, and the backups (restorable with the feature off). hub.js draws them. -->
+      <p class="pl-login" id="pl-login" hidden></p>
+      <details class="pl-backups" id="pl-backups">
+        <summary>Backups: <span id="pl-backups-summary">none</span></summary>
+        <p class="muted">Editing a playlist will automatically save a backup copy of it in case you want to undo or the Bandcamp app overwrites it.</p>
+        <ul class="pl-backup-list" id="pl-backup-list"></ul>
+      </details>
+    </form>
+
+    <form class="card" data-feature="supporterCards">
+      <h3><label><input type="checkbox" name="enabled"> Album page customization</label></h3>
+      <p class="muted">Makes these changes to album pages:</p>
+      <ul class="muted">
+        <li><b>Genre tags</b> appear on top of the page.</li>
+        <li><b>Track list</b> appear under the play button.</li>
+        <li>Shows the total album duration under the track list.</li>
+        <li>Adds a <b>Download album</b> button under the track list. </li>
+        <li>Adds support for setting your favorite track and leaving a review message from the album page. </li>
+        <li>If you hover the mouse over the pfp in the "supported by" section you can see information about them.</li>
+        <li>Shows a ☆ on the album covers and artist profile picture so you may add them to your favorites list.</li>
+        <li>Shows a 🚫 on the artist's profile picture, marking them as disliked so you don't see their releases on your Music Feed or the Discover page.</li>
+      </ul>
+      <fieldset hidden></fieldset>
+    </form>
+
+    <form class="card" data-feature="discographyTable">
+      <h3><label><input type="checkbox" name="enabled"> Artist/Label discography page customizations</label></h3>
+      <ul class="muted">
+        <li>Supports switching between the default page design or as a table that with sorting and filtering features.</li>
+        <li>Click the "Scan Releases" button to read information about each release and display it on the table.</li>
+        <li>Mark releases as already listened to, add them to your wishlist, or mark it as a favorite.</li>
+        <li>Table display item prices, release dates, physical media availability, if you own it, total duration.</li>
+        <li>Click on an album's thumbnail to listen to its featured track.</li>
+      </ul>
+      <fieldset>
+        <legend class="visually-hidden">Discography table settings</legend>
+        <p class="row">Default layout:
+          <label><input type="radio" name="view" value="table"> Table</label>
+          <label><input type="radio" name="view" value="bandcamp"> Bandcamp's</label>
+        </p>
+      </fieldset>
+    </form>
+
+    <form class="card" data-feature="feedFilters">
+      <h3><label><input type="checkbox" name="enabled"> Music Feed page customizations</label></h3>
+      <p class="muted">Adds a row of checkboxes to the top of this page to choose what kind of activity appears:</p>
+      <ul class="muted">
+        <li><b>New releases</b> new albums released by the artists/labels that you follow.</li>
+        <li><b>Fan activity</b> Show what fans you follow bought, or if other fans bought items in your collection, or fans who started following you.</li>
+        <li><b>Listening suggestions</b> shows suggested albums to listen to based on the genres you follow.</li>
+        <li><b>NYP only</b> hides any album that does not have a $0 minimum price</li>
+        <li><b>Hide preorders</b> hides any announcements for albums available to preorder.</li>
+        <li><b>Hide singles</b> hides any album that only contain one track.</li>
+        <li><b>Hide listened</b> hides any album that you have marked as already listened to.</li>
+        <li><b>Hide disliked</b> hides any album released by artists/labels that you added to the disliked list.</li>
+        <li><b>Hide singles</b> hides any albums that only contain one track.</li>
+
+      </ul>
+      <fieldset>
+        <legend class="visually-hidden">Music feed filter settings</legend>
+        <p><label><input type="checkbox" name="prices"> Show the price on each release.</label></p>
+        <p><label><input type="checkbox" name="showTracks"> Show each album's full track list.</label></p>
+        <p><label><input type="checkbox" name="hideAbout"> Hide album description.</label></p>
+        <p><label><input type="checkbox" name="hideSupporters"> Hide the "supported by" section.</label></p>
+      </fieldset>
+    </form>
+
+    <form class="card" data-feature="discoverFilters">
+      <h3><label><input type="checkbox" name="enabled"> Discover page customization</label></h3>
+      <p class="muted">Adds a row of checkboxes to the top of this page to filter the search results.</p>
+      <ul class="muted">
+        <li><b>Hide listened</b> hides any album that you have marked as already listened to.</li>
+        <li><b>Hide disliked</b> hides any album released by artists/labels that you added to the disliked list.</li>
+        <li><b>Hide singles</b> hides any albums that only contain one track.</li>
+        <li><b>NYP only</b> hides any album that does not have a $0 minimum price</li>
+      </ul>
+      <fieldset>
+        <legend class="visually-hidden">Discover page settings</legend>
+        <!-- The filters are set in the bar on the Discover page only (2026-12-09). -->
+        <p class="size"><label>Album cover size <input type="range" name="coverSize" min="150" max="250" step="10"></label> <output></output></p>
+      </fieldset>
+      <!-- Outside the fieldset: the list can be edited with the feature off. hub.js draws it. -->
+      <details class="disliked" id="disliked">
+        <summary>Disliked: <span id="disliked-summary">none</span></summary>
+        <p class="muted" id="disliked-empty">None yet: use the ⊘ button on an artist's or label's picture to add them to this list.</p>
+        <ul class="chips" id="disliked-list"></ul>
+      </details>
+    </form>
+
+    <form class="card" data-feature="collectionView">
+      <h3><label><input type="checkbox" name="enabled"> User profile page customizations</label></h3>
+      <p class="muted">Complete rework of how collection management and browsing works </p>
+      <ul class="muted">
+        <li>Click the "Scan collection" button to store this data in your browser to support sorting, filtering and item arrangement features.</li>
+        <li>Filter items by track/album type, favorites, and genre tags.</li>
+        <li>Display items in custom order or by purchase date, release date, album title, or artist name.</li>
+        <li>You can create folders to help organize your collection or wishlist.</li>
+        <li>Adds a "New releases" tab to make it easier to browse the new albums from the artists you are subscribed to.</li>
+      </ul>
+      <fieldset>
+        <legend class="visually-hidden">Custom user profile layout settings</legend>
+        <p class="size"><label>Album cover size <input type="range" name="gridSize" min="100" max="300" step="10"></label> <output></output></p>
+        <p><label><input type="checkbox" name="fullWidth"> Page uses full window width</label></p>
+      </fieldset>
+    </form>
+
+    <!-- Cached data: each kind cleared on its own (hub.js CACHES); read again when next needed. -->
+    <section class="card caches" aria-labelledby="caches-title">
+      <h3 id="caches-title">Cached data settings</h3>
+      <p class="muted">This extension stores data about your and other users collection's in your browser's storage for faster browsing and to support advanced searching and filtering features. If you clear this cache it will be read again automatically as needed.</p>
+      <div class="cache-row">
+        <div><b>Your collection data</b>
+          <span class="muted">Information related to the albums/tracks in your own collection and wishlist.</span>
+          <span class="cache-status" data-cache-status="collection:"></span></div>
+        <button type="button" data-clear-cache="collection:">Clear cache</button>
+      </div>
+      <div class="cache-row">
+        <div><b>Album/track data</b>
+          <span class="muted">Data for the albums/tracks read while scanning artist discographies or other user's collections.</span>
+          <span class="cache-status" data-cache-status="release:"></span></div>
+        <button type="button" data-clear-cache="release:">Clear cache</button>
+      </div>
+      <div class="cache-row">
+        <div><b>Other fans and artists data</b>
+          <span class="muted">Data stored when scanning other fan's collections or looking up artist/label details.</span>
+          <span class="cache-status" data-cache-status="fan:"></span></div>
+        <button type="button" data-clear-cache="fan:">Clear cache</button>
+      </div>
+      <!-- How long the new releases tab keeps releases (newReleasesTab.keepDays). Usable with the
+     profile layout off. -->
+      <form class="cache-row" data-feature="newReleasesTab">
+        <div><b id="keep-releases-title">New release's data range:</b>
+          <span class="muted">Sets how far back the "new releases" tab will retain data for.</span></div>
+        <p class="size"><input type="range" name="keepDays" min="14" max="180" step="1" data-unit="days" aria-labelledby="keep-releases-title"> <output></output></p>
+      </form>
+      <!-- How long unused release details are kept (cachedData.releaseMonths, background/releases.js). -->
+      <form class="cache-row" data-feature="cachedData">
+        <div><b id="keep-release-title">Keep unused release details for</b>
+          <span class="muted">A release's detail data is automatically deleted if it hasn't been referenced for this long.</span></div>
+        <p class="size"><input type="range" name="releaseMonths" min="1" max="24" step="1" data-unit="months" aria-labelledby="keep-release-title"> <output></output></p>
+      </form>
+      <!-- How long other fans' and artists' data is kept (cachedData.keepDays, background/cache-expiry.js). -->
+      <form class="cache-row" data-feature="cachedData">
+        <div><b id="keep-others-title">Keep other fans' and artists' data for</b>
+          <span class="muted">Sets for how long to retain data read while scanning other user's collections or discographies.</span></div>
+        <p class="size"><input type="range" name="keepDays" min="14" max="180" step="1" data-unit="days" aria-labelledby="keep-others-title"> <output></output></p>
+      </form>
+      <!-- The scans' pause: the discography table's setting (discographyTable.delay), also read by
+           the profile's Refresh now. A form, so hub.js saves it; usable with that layout off. -->
+      <form class="cache-row" data-feature="discographyTable">
+        <div><b id="delay-title">Delay between items while scanning</b>
+          <span class="muted">Pause between reading each item during a scan. Increase this value if you are getting "too many requests" errors from Bandcamp's server. </span></div>
+        <p class="size"><input type="range" name="delay" min="250" max="3000" step="250" data-unit="ms" aria-labelledby="delay-title"> <output></output></p>
+      </form>
+    </section>
+
+  </section>
+</main>
+<script src="../shared/platform.js"></script>
+<script src="../features/settings.js"></script>
+<script src="../shared/disliked.js"></script>
+<script type="module" src="hub.js"></script>
+</body>
+</html>

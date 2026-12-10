@@ -1,5 +1,5 @@
 // Runs in the extension's isolated context on https://bandcamp.com/yum and relays requests
-// from the Code Sifter page to yum-main.js, which runs in the page's context.
+// from the Yum Code Tester page to yum-main.js, which runs in the page's context.
 (() => {
   if (window.__codeSifterBridge) return;
   window.__codeSifterBridge = true;

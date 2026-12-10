@@ -5,11 +5,11 @@ Last updated 2026-12-09. Read this first when resuming, after `architecture.md`.
 ## Now
 
 - **UI Enhancements for Bandcamp**, add-on ID `ui-enhancements-bandcamp@lazercat619`, version
-  0.3.16. Not published on addons.mozilla.org yet.
+  0.4.0. Not published on addons.mozilla.org yet.
 - Branch `develop`, pushed to GitHub; not merged into `main`.
 - Every feature in the hub is built and checked live on desktop Firefox; `features.md` lists
   each one with what was tested and what wasn't.
-- Tests: `python test/run.py` (87 pass), `python test/smoke.py` (passes), `npm run lint`
+- Tests: `python test/run.py` (94 pass), `python test/smoke.py` (passes), `npm run lint`
   (3 known warnings in the bundled tesseract files).
 
 ## Features

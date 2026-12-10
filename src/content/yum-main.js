@@ -2,7 +2,7 @@
 // Knockout view model and jQuery. It types a code into the code box the way a person would,
 // which makes the page check it (POST /api/codes/1/verify). Redeeming is a separate request
 // that only the page's Redeem button sends; this script presses it only when asked to redeem
-// a code (the "Redeem code" button in Code Sifter), and only after checking the code again.
+// a code (the "Redeem code" button in Yum Code Tester), and only after checking the code again.
 //
 // For a valid code it can also look up which album the code is for, by loading /yum?code=…
 // in the background. Logged in, that redirects to "add this to your collection?" with the

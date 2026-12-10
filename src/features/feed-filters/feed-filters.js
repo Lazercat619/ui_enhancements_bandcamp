@@ -22,7 +22,7 @@
     // who shares your purchases bought something), one choice: nf since 2026-12-09, np too since
     // 2026-12-09 (its own "Also bought" box removed).
     { id: "fp", label: "Fan activity", types: ["fp", "bp", "nf", "np"],
-      tip: "What fans you follow bought (albums, tracks, whole discographies), what fans who share your purchases also bought, and fans who started following you." },
+      tip: "Show what fans you follow bought, or fans who bought items in your collection, or fans who started following you." },
     { id: "df", label: "Listening suggestions", types: ["df"] },
     { id: "other", label: "Other", types: [] },
   ];

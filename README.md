@@ -57,7 +57,7 @@ what you own, your wishlist, and a "listened" checkbox.
 
 **Dark mode** for every page of bandcamp.com and Bandcamp Daily.
 
-**Code Sifter.** Finds an unused Bandcamp download code in a list of codes or a photo of a code
+**Yum Code Tester.** Finds an unused Bandcamp download code in a list of codes or a photo of a code
 sheet (read with OCR on your device). It only checks codes; it redeems one only when you say so.
 
 ## Privacy

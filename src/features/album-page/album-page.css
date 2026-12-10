@@ -31,10 +31,10 @@ html[data-bct-album] #customHeaderWrapper {
 /* The album's total length, under the track list (album-page.js). */
 .bct-album-total {
   margin: 8px 0 18px;
-  font-size: 14px;
+  font-size: 16px;
 }
-/* Its favorite track, right under the total length (album-page.js). */
-.bct-album-total:has(+ .bct-album-favtrack) { margin-bottom: 4px; }
+/* Its favorite track, under the total length (album-page.js). */
+.bct-album-total:has(+ :is(.bct-album-favtrack, .bct-album-download)) { margin-bottom: 12px; }
 .bct-album-favtrack { margin: 0 0 18px; font-size: 14px; }
 .bct-album-favtrack .bct-fav-label { font-weight: bold; }
 .bct-album-favtrack .bct-fav-set {
@@ -67,26 +67,32 @@ html[data-bct-album] #customHeaderWrapper {
 .bct-album-favtrack :is(.bct-fav-select, .bct-fav-why, .bct-fav-save):disabled { opacity: 0.6; cursor: default; }
 .bct-album-favtrack .bct-fav-status { opacity: 0.8; }
 
-/* "Download album" on a release you own, in the digital item (album-page.js): Bandcamp's own
-   button look (.buy-link), with a little room around it. */
+/* "Download album" on a release you own (album-page.js): Bandcamp's own button look
+   (.buy-link), with a little room around it; under the total length, the room below it that
+   the total had. */
 .bct-album-download {
   margin: 8px 0 4px !important;
 }
+.bct-album-total + .bct-album-download { margin: 0 0 18px !important; }
+.bct-album-total + .bct-album-download:has(+ .bct-album-favtrack) { margin-bottom: 12px !important; }
 .bct-album-download a { cursor: pointer; }
 
-/* The favorite star after "You own this" (album-page.js), as in the discography table. */
+/* The favorite star on the cover's bottom right corner (album-page.js), on a dark round back so
+   it shows on any cover; gold when on, as in the discography table. */
+html[data-bct-album] #tralbumArt:has(> .bct-album-star) { position: relative; }
+/* !important: Bandcamp's own button rules (size, font, margins) otherwise win. */
 .bct-album-star {
-  border: 0;
-  background: none;
-  padding: 0;
-  margin-left: 6px; /* album-page.js sets it so the star ends at the cover's right edge */
+  position: absolute !important; right: 8px !important; bottom: 8px !important; top: auto !important; left: auto !important; z-index: 2;
+  box-sizing: border-box !important; width: 32px !important; height: 32px !important; min-width: 0 !important;
+  margin: 0 !important; border: 0; border-radius: 50%; padding: 0 !important;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
   cursor: pointer;
-  font-size: 18px;
-  line-height: 1;
-  vertical-align: middle;
-  color: #999;
+  font: 20px/1 system-ui, sans-serif !important;
+  color: #fff;
   text-decoration: none !important;
 }
+.bct-album-star:is(:hover, :focus-visible) { background: rgba(0, 0, 0, 0.8); }
 .bct-album-star:is(:hover, :focus, :active) { text-decoration: none !important; }
 .bct-album-star.bct-on { color: #e0a800; }
 

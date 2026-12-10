@@ -804,6 +804,10 @@
     if (playlistTracks) return playlistTracks;
     const list = playlistData();
     if (!list) return [];
+    return (playlistTracks = await tracklistTracks(list));
+  }
+  // Every track of a playlist page's tracklist ({ itemType, itemId, tracks, nextCursor }).
+  async function tracklistTracks(list) {
     const tracks = [...(list.tracks ?? [])];
     let cursor = list.nextCursor;
     for (let page = 0; cursor && page < 40; page++) {
@@ -819,7 +823,7 @@
       tracks.push(...more.tracks);
       cursor = more.nextCursor;
     }
-    return (playlistTracks = tracks);
+    return tracks;
   }
   // A playlist track as a one-track list item (as the wishlist's): its album with this track
   // picked, or the track's own page for a track without an album.
@@ -836,8 +840,8 @@
       trackTitle: t.title ?? "",
     };
   }
-  async function playPlaylist(index) {
-    const tracks = await allPlaylistTracks();
+  async function playPlaylist(index, tracks = null) {
+    tracks ??= await allPlaylistTracks();
     const list = [];
     let at = -1;
     tracks.forEach((t, i) => {
@@ -949,6 +953,107 @@
     showPlaylistPlaying();
   }
 
+  // ---- A profile's Playlists tab: a play button on each playlist's picture ----
+  // On hover, the round play button of the discography covers (asked 2026-12-09): plays the
+  // playlist in the bar from its first track, as the big button on its page does. The tab
+  // (<collection-playlists-tab>) is a component with its own shadow DOM, which the page's
+  // stylesheets don't reach: the button's style goes inside, and the click is caught on the
+  // button (outside, it looks like a click on the tab). The card (li.playlist-card, checked
+  // 2026-12-09) links to the playlist's page (a.stretch-link), whose data holds its first 50
+  // tracks and the next page's cursor, as on that page.
+  const CARD_STYLE = `.bct-pb-card-pic { position: relative; }
+    .bct-pb-cover {
+      display: flex; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3;
+      width: 52px; height: 52px; border-radius: 50%; border: 0; padding: 0; box-sizing: border-box;
+      align-items: center; justify-content: center; cursor: pointer;
+      background: rgba(0, 0, 0, 0.65); color: #fff; opacity: 0; transition: opacity 0.15s;
+    }
+    .bct-pb-cover::before {
+      content: ""; width: 50%; height: 50%; background: currentColor;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 5v14l11-7z'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+    .playlist-card:hover .bct-pb-cover, .bct-pb-cover:focus-visible, .bct-pb-cover.bct-pb-busy { opacity: 1; }
+    .bct-pb-cover:hover { background: rgba(0, 0, 0, 0.85); }
+    .bct-pb-cover.bct-pb-busy { cursor: progress; }
+    @media (hover: none) { .bct-pb-cover { opacity: 0.85; } }`;
+
+  function addPlaylistCardButtons() {
+    for (const host of document.querySelectorAll("collection-playlists-tab")) {
+      const shadow = host.shadowRoot;
+      if (!shadow) continue;
+      if (!shadow.querySelector("style[data-bct-player]")) {
+        const style = el("style", null, CARD_STYLE);
+        style.dataset.bctPlayer = "";
+        shadow.append(style);
+      }
+      for (const card of shadow.querySelectorAll("li.playlist-card")) {
+        const pic = card.querySelector(".image-container");
+        const link = card.querySelector("a.stretch-link")?.href;
+        if (!pic || !link || pic.querySelector(".bct-pb-cover")) continue;
+        const title = card.querySelector(".title")?.textContent.trim() || "this playlist";
+        const b = button("bct-pb-cover", `Play “${title}” in the player`, null, (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (enabled) playPlaylistCard(b, link);
+        });
+        pic.classList.add("bct-pb-card-pic");
+        pic.append(b);
+      }
+    }
+  }
+  function removePlaylistCardButtons() {
+    for (const host of document.querySelectorAll("collection-playlists-tab")) {
+      for (const old of host.shadowRoot?.querySelectorAll(".bct-pb-cover, style[data-bct-player]") ?? []) old.remove();
+    }
+  }
+  async function playPlaylistCard(b, link) {
+    if (b.classList.contains("bct-pb-busy")) return;
+    b.classList.add("bct-pb-busy");
+    try {
+      const url = new URL(link);
+      url.search = "";
+      const response = await Platform.pageFetch(url.href, { credentials: "include" });
+      if (!response.ok) throw new Error(`Bandcamp answered ${response.status}`);
+      const page = new DOMParser().parseFromString(await response.text(), "text/html");
+      const list = JSON.parse(page.getElementById("PlaylistPage")?.dataset.blob || "null")?.appData?.tracklist;
+      if (!list?.tracks?.length) throw new Error("no tracks to play in this playlist");
+      await playPlaylist(0, await tracklistTracks(list));
+    } catch (err) {
+      showError(`Couldn't read the playlist: ${err.message}`);
+    } finally {
+      b.classList.remove("bct-pb-busy");
+    }
+  }
+  // The tab is drawn when it's opened, and drawn again (a new element) when its list is read
+  // again (playlists.js): looked for as the page changes, once a frame at most.
+  let cardsObserver = null;
+  const watchedShadows = new WeakSet();
+  function scanPlaylistCards() {
+    if (!enabled) return;
+    addPlaylistCardButtons();
+    for (const host of document.querySelectorAll("collection-playlists-tab")) {
+      const shadow = host.shadowRoot;
+      if (shadow && !watchedShadows.has(shadow)) {
+        watchedShadows.add(shadow);
+        cardsObserver.observe(shadow, { childList: true, subtree: true });
+      }
+    }
+  }
+  function watchPlaylistCards() {
+    if (location.hostname !== "bandcamp.com" || cardsObserver) return;
+    let queued = false;
+    cardsObserver = new MutationObserver(() => {
+      if (queued || !enabled) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        scanPlaylistCards();
+      });
+    });
+    cardsObserver.observe(root, { childList: true, subtree: true });
+    scanPlaylistCards();
+  }
+
   // Another player on the page (Bandcamp's, or a video) pauses the bar.
   document.addEventListener("play", (event) => {
     if (enabled && state?.playing && event.target instanceof HTMLMediaElement) send("pause");
@@ -981,9 +1086,12 @@
         addPlayButtons();
         watchGrid();
         watchPlaylist();
+        watchPlaylistCards();
+        scanPlaylistCards();
       }
       else {
         for (const b of document.querySelectorAll(".bct-pb")) b.remove();
+        removePlaylistCardButtons();
         showPagePlaying();
       }
       showPlaylistPlaying();

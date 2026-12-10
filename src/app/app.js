@@ -151,7 +151,7 @@ async function fetchPicture(address) {
     const origins = [`${url.origin}/*`];
     // permissions.request must come straight from the click, so no await before it.
     const allowed = await browser.permissions.request({ origins });
-    if (!allowed) throw new Error(`Code Sifter needs your permission to download pictures from ${url.host}.`);
+    if (!allowed) throw new Error(`Yum Code Tester needs your permission to download pictures from ${url.host}.`);
   } else if (url.protocol !== "data:") {
     throw new Error("Save the picture, then choose it with “Read codes from a picture…”.");
   }
@@ -226,7 +226,7 @@ async function connect(tabId) {
       if (reply.ready) return;
       throw new Error("the Bandcamp redeem page has no code box. Open the Bandcamp tab to see why: it may ask you to log in or prove you're human.");
     }
-    // A tab opened before Code Sifter was installed or updated has no scripts yet.
+    // A tab opened before Yum Code Tester was installed or updated has no scripts yet.
     try {
       await browser.scripting.executeScript({ target: { tabId }, files: ["content/yum-main.js"], world: "MAIN" });
       await browser.scripting.executeScript({ target: { tabId }, files: ["shared/platform.js", "content/yum-bridge.js"] });

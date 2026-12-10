@@ -60,7 +60,7 @@ pkg_version=$(node -p "require('./package.json').version")
 [ "$version" = "$pkg_version" ] || fail "src/manifest.json says $version but package.json says $pkg_version: make them match."
 echo "Version $version"
 
-step "Checking vendored files (tesseract.js for Code Sifter)"
+step "Checking vendored files (tesseract.js for Yum Code Tester)"
 [ -f src/vendor/tesseract/VERSIONS ] || fail "src/vendor/tesseract is missing: run  npm run vendor  first."
 cat src/vendor/tesseract/VERSIONS
 

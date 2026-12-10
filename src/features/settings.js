@@ -19,7 +19,7 @@
     },
     newReleasesTab: {
       enabled: false, // a "new releases" tab on your profile page: always as collectionView
-      keepDays: 60, // how long releases stay in the list
+      keepDays: 90, // how long releases stay in the list (days)
     },
     feedFilters: {
       enabled: false, // the filter bar on your feed
@@ -155,5 +155,5 @@
     watch(changed);
   }
 
-  globalThis.Toolkit = { FEATURES, load, update, watch, follow, followed };
+  globalThis.Toolkit = { FEATURES, withDefaults, load, update, watch, follow, followed };
 })();

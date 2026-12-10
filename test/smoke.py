@@ -132,7 +132,7 @@ def main():
         bidi.send("session.new", {"capabilities": {}})
         bidi.send("webExtension.install", {"extensionData": {"type": "path", "path": str(ROOT / "src")}})
         # Web content may not open extension pages, so open the tab from the browser window itself.
-        app_url = f"moz-extension://{ext_uuid}/app/app.html"
+        app_url = f"moz-extension://{ext_uuid}/app/code_tester.html"
         chrome = bidi.send("browsingContext.getTree", {"moz:scope": "chrome"})["contexts"][0]["context"]
         bidi.send("script.evaluate", {"target": {"context": chrome}, "awaitPromise": False, "expression":
                   f"gBrowser.selectedTab = gBrowser.addTab({json.dumps(app_url)}, "

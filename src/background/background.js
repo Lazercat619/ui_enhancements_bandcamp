@@ -1,6 +1,6 @@
 // Event page: loaded on demand and unloaded when idle, so it keeps no state of its own.
-const HUB = { url: browser.runtime.getURL("hub/hub.html"), where: "hub:where" };
-const SIFTER = { url: browser.runtime.getURL("app/app.html"), where: "app:where" };
+const HUB = { url: browser.runtime.getURL("hub/settings.html"), where: "hub:where" };
+const SIFTER = { url: browser.runtime.getURL("app/code_tester.html"), where: "app:where" };
 
 // Bring an extension page forward, or open it. Each page answers its `where` message with its tab.
 async function openPage(page) {

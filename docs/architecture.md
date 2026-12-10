@@ -20,7 +20,7 @@ first, then `docs/features.md` (what's built and how each part was tested) and `
   back off when Bandcamp asks to slow down, and their results are cached until cleared in the hub.
 - **Off means untouched**: a layout feature that's off changes nothing on the page, and its
   scripts aren't even loaded.
-- **Never act for the user without asking**: Code Sifter never redeems a code by itself; nothing
+- **Never act for the user without asking**: Yum Code Tester never redeems a code by itself; nothing
   is bought, followed or wishlisted except by an explicit click. Playlists change only from the
   extension's own buttons, each change backed up first; a Subsonic login is made only when you
   turn on Edit playlists and have none, and never regenerated.
@@ -35,9 +35,9 @@ src/features/settings.js  every feature's defaults and saved settings (globalThi
 src/shared/               code used by several contexts (globals, see below)
 src/hub/                  the settings page (the toolbar button opens it)
 src/player/               the Player tab, where the persistent player's audio plays
-src/app/                  Code Sifter's page
-src/content/              Code Sifter's scripts on Bandcamp's redeem page
-src/lib/                  Code Sifter: finding codes in text, the checking loop, OCR
+src/app/                  Yum Code Tester's page
+src/content/              Yum Code Tester's scripts on Bandcamp's redeem page
+src/lib/                  Yum Code Tester: finding codes in text, the checking loop, OCR
 src/vendor/tesseract/     tesseract.js 7, its WebAssembly core and English data (bundled)
 test/                     unit tests (run.py, tests.js) and a headless smoke test (smoke.py)
 scripts/                  building the .xpi, fetching the vendored files
@@ -73,14 +73,14 @@ docs/                     this file, status, the feature table, and one plan per
   each enabled feature's files with `scripting.registerContentScripts` (shared files first, then
   the feature's), and re-registers when settings change. An entry with `when` (the dislike button)
   is loaded by other features' settings, and only on the next page load. A feature turned on is also injected
-  into the Bandcamp tabs already open. Only Code Sifter's redeem-page scripts are in the manifest.
+  into the Bandcamp tabs already open. Only Yum Code Tester's redeem-page scripts are in the manifest.
 - **Turning a feature on and off live**: each content script calls `Toolkit.follow(id, apply)`,
   which runs `apply(settings)` at once and whenever that feature's settings change. Features set
   attributes on `<html>` (`data-bct-…`), and **every rule in a feature's stylesheet starts with
   its attribute**, so removing the attribute undoes the whole feature. Class names are prefixed
   `bct-`.
 - **Page-context scripts** (`world: "MAIN"`) are used only where the page's own JavaScript must be
-  reached: Code Sifter drives the redeem page's Knockout view model, the feed filters read the
+  reached: Yum Code Tester drives the redeem page's Knockout view model, the feed filters read the
   stories from Bandcamp's own "load more" requests (an XHR hook, so no extra request), the
   Discover filters read the results from its `discover_web` requests (a fetch hook), and the
   collection search trims spaces before Bandcamp's search runs. They pass data to the content
@@ -182,7 +182,7 @@ prefix); user data never is.
 - **Custom order** is a list of keys merged with the cache (`order.js`): new purchases go on
   top, so it survives refreshes and cache clearing. Folders are one level, one folder per item.
 
-## Code Sifter
+## Yum Code Tester
 
 Checks codes on `https://bandcamp.com/yum`, opened in a background tab: it sets each code in the
 page's Knockout view model (`yum-main.js`, page context) and reads the page's answer, 1 s apart.
@@ -229,7 +229,7 @@ Without Node: `about:debugging#/runtime/this-firefox` → **Load Temporary Add-o
   XHR, the redeem page's view model. Features fail quietly (Bandcamp's page shows as it is) rather
   than break the page.
 - Artists' custom domains (not `*.bandcamp.com`) aren't covered.
-- The player is desktop only; Android is untested beyond Code Sifter's design.
+- The player is desktop only; Android is untested beyond Yum Code Tester's design.
 - Not in private windows (`incognito: not_allowed`): the extension's storage would outlive the
   private session.
 
@@ -237,5 +237,5 @@ Without Node: `about:debugging#/runtime/this-firefox` → **Load Temporary Add-o
 
 - `docs/features.md`: every built feature, its files, how it was tested, what wasn't.
 - `docs/status.md`: where work stands, what's next.
-- `docs/notes.md`: Code Sifter's original research.
+- `docs/notes.md`: Yum Code Tester's original research.
 - `docs/build-and-sign.md`: building, signing and publishing.

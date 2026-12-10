@@ -64,7 +64,7 @@
       // a second one.
       dislike.dataset.tip = marked
         ? `Unmark as disliked.`
-        : `Mark as disliked. (hides their releases from your Discover and Feed page).`;
+        : `Mark as disliked.`;
     }
   }
 
