@@ -2,6 +2,13 @@
    rule needs data-bct-discover on <html>, so turning the feature off undoes them all. */
 html[data-bct-discover] li.results-grid-item[data-bct-dc-hidden] { display: none !important; }
 
+/* The cover size from the hub (discover-filters.js setCoverSize, only when it isn't Bandcamp's
+   own): Bandcamp's rule for the results grid, repeat(auto-fill, minmax(193.6px, 1fr)), with
+   another smallest width, at every window width (Bandcamp's is two columns under 744 px). */
+html[data-bct-discover][data-bct-dc-size] ul.card-grid:has(> li.results-grid-item) {
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--bct-dc-size), 100%), 1fr));
+}
+
 /* Stays in view while scrolling, under what Bandcamp keeps at the top (discover-filters.js
    pinnedBottom sets --bct-dc-top); under Bandcamp's bars too, should they ever overlap. */
 html[data-bct-discover] .bct-dc {

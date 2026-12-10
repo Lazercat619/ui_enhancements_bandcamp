@@ -137,7 +137,6 @@
 
     const state = {
       settings: null,
-      layout: null, // collectionLayout settings: grid or list and sizes
       fanId: null,
       pageCounts: null,
       cache: null,
@@ -282,12 +281,13 @@
 
     let entries = []; // { item, li, order, text }
 
-    // Covers drawn from the larger pictures: grid covers over 180 px.
-    const largeArt = (layout) => layout.view !== "list" && layout.gridSize > 180;
+    // Covers drawn from the larger pictures: grid covers over 180 px (the cover size is this
+    // view's own setting, collectionView.gridSize).
+    const largeArt = () => state.settings.gridSize > 180;
     let drawnLarge = null; // largeArt when the items were last drawn
 
     function drawAll() {
-      const large = drawnLarge = largeArt(state.layout);
+      const large = drawnLarge = largeArt();
       // Each item's element is made the first time it's drawn, not all 4,639 up front.
       entries = state.cache.items.map((item, order) => ({
         item, order, text: `${item.t} ${item.a}`.toLowerCase(),
@@ -691,13 +691,10 @@
     }
 
     function layoutAttributes() {
-      // "Use the full window width" (the collection layout's setting; full width when that
-      // layout is off): the profile page's full-width rules (collection-view.css).
-      root.toggleAttribute("data-bct-cview-wide", Boolean(state.settings.enabled && (state.layout.enabled ? state.layout.fullWidth : true)));
-      const view = state.layout.enabled ? state.layout.view : "grid";
-      const size = view === "list" ? state.layout.listSize : state.layout.enabled ? state.layout.gridSize : 180;
-      ui.root.dataset.view = view;
-      ui.root.style.setProperty("--bct-cv-size", `${size}px`);
+      // "Use the full window width" (this view's own setting since 2026-12-09): the profile
+      // page's full-width rules (collection-view.css).
+      root.toggleAttribute("data-bct-cview-wide", Boolean(state.settings.enabled && state.settings.fullWidth));
+      ui.root.style.setProperty("--bct-cv-size", `${state.settings.gridSize}px`);
     }
 
     // ---- Controls --------------------------------------------------------------------------------
@@ -2128,27 +2125,25 @@
       });
     }
 
-    Toolkit.load().then((all) => { state.layout = all.collectionLayout; });
-    // The collection layout's settings (grid or list, cover size, full width): the size is a CSS
-    // variable, so moving the hub's slider only sets it; the items are drawn again only when their
-    // pictures change size (largeArt), not on each step.
-    Toolkit.watch((all) => {
-      const before = JSON.stringify(state.layout);
-      state.layout = all.collectionLayout;
-      if (!ui || JSON.stringify(state.layout) === before) return;
-      layoutAttributes();
-      if (state.cache && largeArt(state.layout) !== drawnLarge) drawAll();
-    });
     Toolkit.follow("collectionView", (settings) => {
+      const layoutOnly = (s) => JSON.stringify({ ...s, gridSize: 0, fullWidth: false });
+      const sizeOnly = Boolean(ui && state.settings && layoutOnly(state.settings) === layoutOnly(settings));
       state.settings = settings;
+      // The cover size is a CSS variable and full width an attribute, so moving the hub's slider
+      // or ticking the box only sets them; the items are drawn again only when their pictures
+      // change size (largeArt), not on each step.
+      if (sizeOnly) {
+        layoutAttributes();
+        if (state.cache && largeArt() !== drawnLarge) drawAll();
+        return;
+      }
       if (!settings.enabled) {
         root.removeAttribute("data-bct-cview");
         root.removeAttribute("data-bct-cview-wide");
         root.removeAttribute(WISH ? "data-bct-wview-ready" : "data-bct-cview-ready");
         return;
       }
-      const go = async () => {
-        if (!state.layout) state.layout = (await Toolkit.load()).collectionLayout;
+      const go = () => {
         if (started) render();
         else start();
       };

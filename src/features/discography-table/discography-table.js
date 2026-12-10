@@ -390,6 +390,19 @@
       th.setAttribute("aria-sort", active ? (state.sort.dir > 0 ? "ascending" : "descending") : "none");
     }
     ui.scanInfo.textContent = scanSummary();
+    updateScanFilters();
+  }
+
+  // Type, Free or name your price and Physical available need what a scan reads: they are
+  // turned off until at least one release has been scanned. Rescan all is hidden until then too.
+  function updateScanFilters() {
+    const none = !state.rows.some((r) => r.entry);
+    ui.rescan.classList.toggle("bct-hidden", none);
+    for (const control of ui.scanFilters) {
+      control.disabled = none;
+      control.parentElement.classList.toggle("bct-disabled", none);
+      control.parentElement.title = none ? "Scan releases to use this filter" : "";
+    }
   }
 
   // ---- Scanning ---------------------------------------------------------------------------------------
@@ -427,6 +440,7 @@
         row.entry = answer.entry;
         network = answer.network;
         updateRow(row);
+        updateScanFilters();
       } catch (err) {
         failed.push(`${row.title} (${err.message})`);
       }
@@ -528,9 +542,10 @@
     progress.value = 0;
     const progressText = el("span", "bct-dt-progress-text");
     progressText.setAttribute("aria-live", "polite");
+    const rescan = button("Rescan all", () => scan(true), "bct-idle-only");
     scanBar.append(
       button("Scan releases", () => scan(false), "bct-primary bct-idle-only"),
-      button("Rescan all", () => scan(true), "bct-idle-only"),
+      rescan,
       button("Stop", () => { if (state.scanning) state.scanning.stop = true; }, "bct-scanning-only"),
       progress, progressText,
     );
@@ -542,20 +557,26 @@
     const filters = el("div", "bct-dt-filters");
     const text = el("input", "bct-dt-text");
     text.type = "search";
-    text.placeholder = "Filter titles…";
-    text.setAttribute("aria-label", "Filter titles");
+    // On a label's page the releases are by many artists: the field finds them by name too
+    // (it always did; the label says so).
+    const onLabel = Boolean(document.querySelector(".label-band-selector-container"));
+    text.placeholder = onLabel ? "Filter titles or artists…" : "Filter titles…";
+    text.setAttribute("aria-label", onLabel ? "Filter titles or artists" : "Filter titles");
     text.addEventListener("input", () => { state.filters.text = text.value.trim(); applyView(); });
     const count = el("span", "bct-dt-count");
     count.setAttribute("aria-live", "polite");
+    const typeFilter = select("type", "Type", [["", "All"], ["single", "Singles"], ["album", "Albums"]]);
+    const cheapFilter = check("cheap", "Free or name your price");
+    const physicalFilter = check("physical", "Physical available");
     filters.append(
       text,
-      select("type", "Type", [["", "All"], ["single", "Singles"], ["album", "Albums"]]),
+      typeFilter,
       select("owned", "Owned", [["", "All"], ["owned", "Owned"], ["not", "Not owned"]]),
       select("listened", "Listened", [["", "All"], ["listened", "Listened"], ["not", "Not listened"]]),
       check("favorites", "Favorites"),
       check("wishlisted", "Wishlisted"),
-      check("cheap", "Free or name your price"),
-      check("physical", "Physical available"),
+      cheapFilter,
+      physicalFilter,
       count,
     );
     const message = el("p", "bct-dt-message");
@@ -581,7 +602,8 @@
       theme(bar);
     }
     theme(box);
-    ui = { root: box, toBandcamp, toTable, progress, progressText, scanInfo, count, message, library, tableWrap, tbody: null, thead: null };
+    ui = { root: box, toBandcamp, toTable, progress, progressText, scanInfo, count, message, library, tableWrap, tbody: null, thead: null, rescan,
+      scanFilters: [typeFilter, cheapFilter, physicalFilter].map((wrap) => wrap.querySelector("select, input")) };
   }
 
   function setView(view) {
@@ -590,7 +612,7 @@
 
   function showLibraryState() {
     ui.library.textContent =
-      state.libraryState === "refreshing" ? `Checking your collection and wishlist…${state.libraryProgress ? ` ${state.libraryProgress.toLocaleString()} items so far` : ""}` :
+      state.libraryState === "refreshing" ? `Checking what is already in your collection and wishlist…${state.libraryProgress ? ` ${state.libraryProgress.toLocaleString()} items so far` : ""}` :
       state.libraryState === "logged-out" ? "Log in to Bandcamp to see what you own and your wishlist." :
       state.libraryState === "failed" ? `Couldn't check your collection and wishlist (${state.libraryError}). Reload the page to try again.` : "";
     ui.library.hidden = !ui.library.textContent;

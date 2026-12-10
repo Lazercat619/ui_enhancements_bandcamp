@@ -14,7 +14,6 @@
   // and scripts that must run in the page's own context (main: at document_start or idle).
   // `when`: for scripts that aren't a feature of their own, which features' settings load them.
   const FEATURES = {
-    collectionLayout: { sites: [BANDCAMP], js: ["features/collection-layout/collection-layout.js"], css: ["features/collection-layout/collection-layout.css"] },
     collectionView: {
       sites: [BANDCAMP],
       lib: ["shared/marks.js", "shared/release-format.js", "shared/wishlist.js", "features/collection-view/order.js", "features/collection-view/bulk-download.js"],

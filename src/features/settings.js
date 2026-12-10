@@ -5,21 +5,17 @@
 
   // Features are off until turned on in the hub.
   const FEATURES = {
-    collectionLayout: {
-      enabled: false,
-      view: "grid", // "grid" or "list"
-      gridSize: 180, // cover size in px, grid view
-      listSize: 64, // cover size in px, list view
-      fullWidth: true,
-      hideCollectedBy: false,
-      hideFavoriteTrack: false,
-      hideItemMenus: false, // "download" and "hide album" under your collection's items
-    },
     // "Custom user profile layout" in the hub: every change to profile pages (the toolkit view,
     // and the new releases tab below, whose switch follows this one). Its id is still
     // collectionView, so the stored settings carry over.
     collectionView: {
       enabled: false, // the toolkit view in place of Bandcamp's collection grid, and the rest
+      // The toolkit view's cover size in px, 100 to 300 (the hub's slider). It was the collection
+      // layout's until 2026-12-09, used by both; now only the toolkit view has one.
+      gridSize: 180,
+      // "Use the full window width": the profile page widened to the window. The collection
+      // layout's until 2026-12-09 (and full width when that layout was off); now this one's only.
+      fullWidth: true,
     },
     newReleasesTab: {
       enabled: false, // a "new releases" tab on your profile page: always as collectionView
@@ -45,6 +41,10 @@
       hideDisliked: false, // releases sold by artists and labels you dislike (shared/disliked.js)
       hideTracks: false, // single tracks, and albums of one track
       nyp: false, // name your price only
+      // The covers' smallest width in px, 150 to 250 in steps of 10 (the hub's slider). 200 stands
+      // for Bandcamp's own: its grid fills each row with covers at least (1080 px - 4 gaps of
+      // 28 px) / 5 = 193.6 px wide (checked 2026-12-09); at 200 Bandcamp's grid is left as it is.
+      coverSize: 200,
     },
     // "Edit playlists" in the hub (docs/plan-playlists.md): edit buttons on your playlist pages,
     // Add to playlist on release pages and in the collection view, Save queue as playlist in the
@@ -93,9 +93,20 @@
     all.discographyTable.delay = Math.min(3000, Math.max(250, Number(all.discographyTable.delay) || 500));
     all.cachedData.keepDays = Math.min(180, Math.max(14, Number(all.cachedData.keepDays) || 60));
     all.cachedData.releaseMonths = Math.min(24, Math.max(1, Math.round(Number(all.cachedData.releaseMonths) || 6)));
-    // The grid's cover size: 100 to 300 px (the hub's slider); a larger one saved before the
-    // slider changed (it went to 400 px) counts as 300.
-    all.collectionLayout.gridSize = Math.min(300, Math.max(100, Number(all.collectionLayout.gridSize) || 180));
+    // The toolkit view's cover size: 100 to 300 px (the hub's slider); a larger one saved before
+    // the slider changed (it went to 400 px) counts as 300. Saved as the collection layout's
+    // before 2026-12-09: carried over.
+    // (The collection layout, "Collection and wishlist", was removed 2026-12-09; its saved
+    // settings are only read here, and go with the next save.)
+    if (saved?.collectionView?.gridSize === undefined && saved?.collectionLayout?.gridSize !== undefined) all.collectionView.gridSize = saved.collectionLayout.gridSize;
+    // Full width: the toolkit view was narrow only with the collection layout on and its full
+    // width off (before 2026-12-09): carried over.
+    if (saved?.collectionView?.fullWidth === undefined && saved?.collectionLayout?.enabled && saved.collectionLayout.fullWidth === false) all.collectionView.fullWidth = false;
+    all.collectionView.gridSize = Math.min(300, Math.max(100, Number(all.collectionView.gridSize) || 180));
+    // Discover's cover size: 150 to 250 px in steps of 10. Saved before the slider changed
+    // (2026-12-09: up to 350 in steps of 2, Bandcamp's own was 194): rounded to a step, 194 to 200.
+    const cover = Number(all.discoverFilters.coverSize) || 200;
+    all.discoverFilters.coverSize = cover === 194 ? 200 : Math.min(250, Math.max(150, Math.round(cover / 10) * 10));
     // "Show the album's description" became "Hide album description" (2026-12-09): unticked
     // before, ticked now.
     if (saved?.feedFilters?.hideAbout === undefined && saved?.feedFilters?.showAbout === false) all.feedFilters.hideAbout = true;
@@ -103,8 +114,6 @@
     // "Follows" (nf) and "Also bought" (np) became part of "Fan activity" (fp) (2026-12-09): their
     // own choices are dropped.
     all.feedFilters.kindsOff = (all.feedFilters.kindsOff ?? []).filter((k) => k !== "nf" && k !== "np");
-    // Grid only: the hub's grid or list choice was removed (2026-12-08); a saved "list" counts as grid.
-    all.collectionLayout.view = "grid";
     return all;
   }
 
@@ -146,20 +155,5 @@
     watch(changed);
   }
 
-  // Shows a layout feature's settings to its stylesheet as attributes on <html>, which
-  // the stylesheet's rules all start with, and the cover size as a CSS variable.
-  // `prefix` is e.g. "bct-collection": the view goes in data-bct-collection, and each
-  // true flag in `flags` in data-bct-collection-<flag>.
-  function setLayoutAttributes(prefix, settings, flags) {
-    const root = document.documentElement;
-    const on = settings.enabled;
-    const set = (name, value) => (value == null ? root.removeAttribute(name) : root.setAttribute(name, value));
-    set(`data-${prefix}`, on ? settings.view : null);
-    for (const [flag, name] of Object.entries(flags)) set(`data-${prefix}-${name}`, on && settings[flag] ? "" : null);
-    const size = settings.view === "list" ? settings.listSize : settings.gridSize;
-    if (on) root.style.setProperty(`--${prefix}-size`, `${size}px`);
-    else root.style.removeProperty(`--${prefix}-size`);
-  }
-
-  globalThis.Toolkit = { FEATURES, load, update, watch, follow, followed, setLayoutAttributes };
+  globalThis.Toolkit = { FEATURES, load, update, watch, follow, followed };
 })();

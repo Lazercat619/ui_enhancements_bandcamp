@@ -12,6 +12,13 @@ html[data-bct-nr] #grids .show-hide { display: none !important; }
 .bct-nr-tabnew { color: #1da0c3; font-size: 0.85em; }
 
 .bct-nr { font-size: 13px; color: #333; margin: 16px 24.5px 24px; } /* like Bandcamp's #collection-grid */
+/* "Use the full window width" off (no data-bct-cview-wide): as narrow as Bandcamp's other tabs.
+   The list isn't in one of Bandcamp's .grid boxes, which are what Bandcamp narrows, so their
+   widths are copied here (Bandcamp's collection.css, checked 2026-12-09: .grids .grid 986 px,
+   736 px up to 980 px windows, 1,234 px from 1,232 px), less the list's own 24.5 px a side. */
+html:not([data-bct-cview-wide]) .bct-nr { max-width: calc(986px - 49px); margin-left: auto; margin-right: auto; }
+@media (max-width: 980px) { html:not([data-bct-cview-wide]) .bct-nr { max-width: calc(736px - 49px); } }
+@media (min-width: 1232px) { html:not([data-bct-cview-wide]) .bct-nr { max-width: calc(1234px - 49px); } }
 .bct-nr button, .bct-nr input { font: inherit; color: inherit; }
 .bct-nr-bar, .bct-nr-controls {
   display: flex;
@@ -35,7 +42,8 @@ html[data-bct-nr] #grids .show-hide { display: none !important; }
   padding: 0;
   display: grid;
   gap: 22px 18px;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  /* The custom profile layout's cover size (collectionView.gridSize, set by new-releases.js). */
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--bct-nr-size, 180px), 100%), 1fr));
 }
 .bct-nr-item { margin: 0; line-height: 1.3; }
 .bct-nr-link, .bct-nr-coverlink { display: block; color: inherit; text-decoration: none; }

@@ -12,6 +12,7 @@
 <main>
   <header>
     <h1>UI Enhancements for Bandcamp</h1>
+    <p class="version" id="version"></p>
     <p>Small tools that make Bandcamp easier to use. Not made by or affiliated with Bandcamp.</p>
   </header>
 
@@ -127,8 +128,12 @@
         <li><b>Hover cards:</b> a fan's numbers on their picture in followers and following; on another fan's artists &amp; labels, an artist's genre, releases and how many you both own.</li>
         <li><b>Playlists:</b> full width.</li>
       </ul>
-      <p class="muted">Uses the cover size from "Collection and wishlist" below. Off: Bandcamp's own pages.</p>
-      <fieldset hidden></fieldset>
+      <p class="muted">Off: Bandcamp's own pages.</p>
+      <fieldset>
+        <legend class="visually-hidden">Custom user profile layout settings</legend>
+        <p class="size"><label>Cover size <input type="range" name="gridSize" min="100" max="300" step="10"></label> <output></output></p>
+        <p><label><input type="checkbox" name="fullWidth"> Use the full window width</label></p>
+      </fieldset>
     </form>
 
     <form class="card" data-feature="feedFilters">
@@ -158,13 +163,12 @@
         <li><b>Hide disliked artists and labels:</b> mark them with the ⊘ button on the picture on their album, track or discography page. A label hides everything it sells; an artist's release sold by a label's account still shows.</li>
         <li><b>Hide single tracks</b>, and albums of one track.</li>
         <li><b>Name your price only.</b></li>
+        <li><b>Cover size</b> of your choice (200 px is Bandcamp's own; covers grow to fill each row).</li>
       </ul>
       <fieldset>
-        <legend class="visually-hidden">Discover filter settings</legend>
-        <p><label><input type="checkbox" name="hideListened"> Hide listened</label></p>
-        <p><label><input type="checkbox" name="hideDisliked"> Hide disliked artists and labels</label></p>
-        <p><label><input type="checkbox" name="hideTracks"> Hide single tracks</label></p>
-        <p><label><input type="checkbox" name="nyp"> Name your price only</label></p>
+        <legend class="visually-hidden">Discover page settings</legend>
+        <!-- The filters are set in the bar on the Discover page only (2026-12-09). -->
+        <p class="size"><label>Cover size <input type="range" name="coverSize" min="150" max="250" step="10"></label> <output></output></p>
       </fieldset>
       <!-- Outside the fieldset: the list can be edited with the feature off. hub.js draws it. -->
       <details class="disliked" id="disliked">
@@ -172,25 +176,6 @@
         <p class="muted" id="disliked-empty">None yet: use the ⊘ button on an artist's or label's picture, on their album, track or discography page (shown while the Discover or music feed layout is on).</p>
         <ul class="chips" id="disliked-list"></ul>
       </details>
-    </form>
-
-    <form class="card" data-feature="collectionLayout">
-      <h3><label><input type="checkbox" name="enabled"> Collection and wishlist</label></h3>
-      <p class="muted">How collections and wishlists look on fan pages (bandcamp.com/<i>name</i>):</p>
-      <ul class="muted">
-        <li><b>Cover size</b> of your choice.</li>
-        <li><b>Full width:</b> use the whole window instead of Bandcamp's narrow column.</li>
-        <li><b>Less clutter:</b> hide "appears in other collections", the favorite track menu, and the download and hide menus.</li>
-        <li><b>Also used by</b> the custom profile layout's collection view.</li>
-      </ul>
-      <fieldset>
-        <legend class="visually-hidden">Collection layout settings</legend>
-        <p class="size"><label>Cover size <input type="range" name="gridSize" min="100" max="300" step="10"></label> <output></output></p>
-        <p><label><input type="checkbox" name="fullWidth"> Use the full window width</label></p>
-        <p><label><input type="checkbox" name="hideCollectedBy"> Hide “appears in other collections”</label></p>
-        <p><label><input type="checkbox" name="hideFavoriteTrack"> Hide set favorite track menu</label></p>
-        <p><label><input type="checkbox" name="hideItemMenus"> Hide the “download” and “hide album” menus</label></p>
-      </fieldset>
     </form>
 
     <!-- Cached data: each kind cleared on its own (hub.js CACHES); read again when next needed. -->

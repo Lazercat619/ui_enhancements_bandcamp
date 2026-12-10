@@ -37,16 +37,34 @@ function fakeStorage(saved = {}) {
   return data;
 }
 await test("settings: defaults fill in what isn't saved", async () => {
-  // A saved "list" counts as grid: the grid or list choice is gone.
+  // The removed collection layout's saved settings: not a feature any more.
   fakeStorage({ features: { collectionLayout: { enabled: true, fullWidth: false, view: "list" } } });
   const all = await Toolkit.load();
-  eq([all.collectionLayout.enabled, all.collectionLayout.fullWidth, all.collectionLayout.view, all.collectionLayout.gridSize], [true, false, "grid", 180]);
+  eq(["collectionLayout" in all, all.collectionView.gridSize, all.collectionView.fullWidth], [false, 180, false]);
   eq(all.discographyTable, Toolkit.FEATURES.discographyTable);
 });
+await test("settings: the cover size is the custom profile layout's, carried over from the collection layout's", async () => {
+  fakeStorage({ features: { collectionLayout: { gridSize: 250 } } });
+  let all = await Toolkit.load();
+  eq(all.collectionView.gridSize, 250);
+  // Its own once saved there; out of range: 100 to 300.
+  fakeStorage({ features: { collectionLayout: { gridSize: 250 }, collectionView: { gridSize: 140 } } });
+  eq((await Toolkit.load()).collectionView.gridSize, 140);
+  fakeStorage({ features: { collectionLayout: { gridSize: 400 } } });
+  eq((await Toolkit.load()).collectionView.gridSize, 300);
+});
+await test("settings: full width is the custom profile layout's, narrow only if it was before", async () => {
+  // Before 2026-12-09 the toolkit view was narrow only with the collection layout on and its full width off.
+  const wide = async (features) => { fakeStorage({ features }); const all = await Toolkit.load(); return all.collectionView.fullWidth; };
+  eq(await wide({}), true);
+  eq(await wide({ collectionLayout: { enabled: true, fullWidth: false } }), false);
+  eq(await wide({ collectionLayout: { enabled: false, fullWidth: false } }), true);
+  eq(await wide({ collectionLayout: { enabled: true, fullWidth: false }, collectionView: { fullWidth: true } }), true);
+});
 await test("settings: update changes one feature and keeps the rest", async () => {
-  const data = fakeStorage({ features: { collectionLayout: { enabled: true } } });
+  const data = fakeStorage({ features: { collectionView: { enabled: true } } });
   await Toolkit.update("discographyTable", { enabled: true, delay: 2500 });
-  eq([data.features.collectionLayout.enabled, data.features.discographyTable.enabled, data.features.discographyTable.delay], [true, true, 2500]);
+  eq([data.features.collectionView.enabled, data.features.discographyTable.enabled, data.features.discographyTable.delay], [true, true, 2500]);
 });
 await test("settings: a saved Also bought (np) or Follows (nf) choice is dropped: both are Fan activity now", async () => {
   fakeStorage({ features: { feedFilters: { enabled: true, kindsOff: ["np", "df", "nf"] } } });
@@ -115,8 +133,20 @@ await test("release details: unused for six months go; never-dated ones start fr
 await test("settings: the Discover filters are off, and each filter too", async () => {
   fakeStorage({});
   const all = await Toolkit.load();
-  eq(all.discoverFilters, { enabled: false, hideListened: false, hideDisliked: false, hideTracks: false, nyp: false });
+  eq(all.discoverFilters, { enabled: false, hideListened: false, hideDisliked: false, hideTracks: false, nyp: false, coverSize: 200 });
   eq(all.feedFilters.hideDisliked, false);
+  // The cover size: Bandcamp's own (200) by default, 150 to 250 px.
+  fakeStorage({ features: { discoverFilters: { coverSize: 900 } } });
+  eq((await Toolkit.load()).discoverFilters.coverSize, 250);
+  fakeStorage({ features: { discoverFilters: { coverSize: 20 } } });
+  eq((await Toolkit.load()).discoverFilters.coverSize, 150);
+  // Saved by the earlier slider (steps of 2, Bandcamp's own was 194).
+  fakeStorage({ features: { discoverFilters: { coverSize: 194 } } });
+  eq((await Toolkit.load()).discoverFilters.coverSize, 200);
+  fakeStorage({ features: { discoverFilters: { coverSize: 176 } } });
+  eq((await Toolkit.load()).discoverFilters.coverSize, 180);
+  fakeStorage({ features: { discoverFilters: { coverSize: 120 } } });
+  eq((await Toolkit.load()).discoverFilters.coverSize, 150);
 });
 
 // --- Disliked artists and labels (src/shared/disliked.js) ---------------------------------
@@ -162,16 +192,6 @@ await test("discover: each filter hides only its own results", () => {
   eq([DiscoverRules.hiddenBy(undefined, { ...off, nyp: true }, ctx), why({ type: "s" }, { nyp: true, hideDisliked: true })], [null, null]);
 });
 
-await test("settings: layout attributes follow the settings, and go when it's off", () => {
-  const root = document.documentElement;
-  const settings = { ...Toolkit.FEATURES.collectionLayout, enabled: true, view: "list", listSize: 72, hideCollectedBy: true };
-  Toolkit.setLayoutAttributes("t-x", settings, { fullWidth: "wide", hideCollectedBy: "no-cb", hideFavoriteTrack: "no-fav" });
-  eq([root.getAttribute("data-t-x"), root.hasAttribute("data-t-x-wide"), root.hasAttribute("data-t-x-no-cb"),
-      root.hasAttribute("data-t-x-no-fav"), root.style.getPropertyValue("--t-x-size")], ["list", true, true, false, "72px"]);
-  Toolkit.setLayoutAttributes("t-x", { ...settings, enabled: false }, { fullWidth: "wide", hideCollectedBy: "no-cb" });
-  eq([root.hasAttribute("data-t-x"), root.hasAttribute("data-t-x-wide"), root.hasAttribute("data-t-x-no-cb"),
-      root.style.getPropertyValue("--t-x-size")], [false, false, false, ""]);
-});
 delete globalThis.browser;
 
 // --- Release labels (src/shared/release-format.js) -------------------------------------------

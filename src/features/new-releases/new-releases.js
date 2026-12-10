@@ -896,6 +896,12 @@
     });
   }
 
+  // Covers at the custom profile layout's cover size (the hub's slider, as in the toolkit view):
+  // a CSS variable, so moving the slider redraws nothing.
+  Toolkit.follow("collectionView", (settings) => {
+    document.documentElement.style.setProperty("--bct-nr-size", `${settings.gridSize}px`);
+  });
+
   Toolkit.follow("newReleasesTab", (settings) => {
     state.settings = settings;
     if (!settings.enabled) {

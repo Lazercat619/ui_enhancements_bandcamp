@@ -4,6 +4,9 @@
 const BANDCAMP = { origins: ["https://bandcamp.com/*", "https://*.bandcamp.com/*"] };
 const el = (id) => document.getElementById(id);
 
+// The extension's version (from manifest.json), under the title.
+el("version").textContent = `Version ${browser.runtime.getManifest().version}`;
+
 el("open-sifter").addEventListener("click", () => browser.runtime.sendMessage({ type: "open:sifter" }));
 
 // ---- Feature settings ----------------------------------------------------------------------
@@ -31,7 +34,6 @@ function show(form) {
   }
   const options = form.querySelector("fieldset"); // a feature's own options, if it has any
   if (options) options.disabled = !values.enabled;
-  form.dataset.view = values.view;
 }
 
 for (const form of document.querySelectorAll("form[data-feature]")) {

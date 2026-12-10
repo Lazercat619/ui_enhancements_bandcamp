@@ -82,6 +82,8 @@ html[data-bct-dtable="table"] .leftMiddleColumns:has(ol#music-grid) { width: cal
 
 .bct-dt-text { width: 200px; padding: 3px 6px; border-radius: 4px; }
 .bct-dt-check { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.bct-dt-filters .bct-disabled { opacity: 0.5; cursor: default; }
+.bct-dt .bct-hidden { display: none; }
 .bct-dt-count { margin-left: auto; color: var(--muted); }
 .bct-dt-message { margin: 4px 0 8px; padding: 6px 10px; background: #fff4e5; color: #333; border-radius: 4px; }
 .bct-dt-library { margin: 0 0 8px; }

@@ -273,9 +273,19 @@
     for (const box of document.querySelectorAll(".bct-dc-listened")) box.remove();
   }
 
+  // The cover size (the hub's slider): Bandcamp's grid rule with another smallest width. At
+  // Bandcamp's own size (the default) its grid is left alone.
+  function setCoverSize() {
+    const size = settings.enabled && settings.coverSize !== Toolkit.FEATURES.discoverFilters.coverSize ? settings.coverSize : null;
+    root.toggleAttribute("data-bct-dc-size", size != null);
+    if (size != null) root.style.setProperty("--bct-dc-size", `${size}px`);
+    else root.style.removeProperty("--bct-dc-size");
+  }
+
   Toolkit.follow("discoverFilters", (next) => {
     settings = { ...next };
     root.toggleAttribute("data-bct-discover", Boolean(settings.enabled));
+    setCoverSize();
     if (!settings.enabled) {
       stop();
       return;

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "UI Enhancements for Bandcamp",
-  "version": "0.3.14",
+  "version": "0.3.15",
   "description": "Provides a suite of tools and page customization to make Bandcamp faster and easier to navigate. It is designed for users who follow many different artists/labels and have very large album collections.",
   "browser_specific_settings": {
     "gecko": {

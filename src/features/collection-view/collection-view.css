@@ -75,8 +75,6 @@ html[data-bct-wview-ready] #wishlist-grid > :not(.bct-cv) { display: none !impor
 /* Another fan's collection: total length and price. */
 .bct-cv-facts { color: #888; font-size: 11px; margin-top: 2px; }
 .bct-cv-facts[hidden] { display: none; }
-/* Hidden with the collection layout's "Hide “appears in other collections”" (collection-layout.js sets the attribute). */
-html[data-bct-collection-no-collected-by] .bct-cv-collected { display: none; }
 .bct-cv-mark {
   display: inline-block;
   margin: 3px 4px 0 0;
@@ -87,15 +85,6 @@ html[data-bct-collection-no-collected-by] .bct-cv-collected { display: none; }
   font-size: 11px;
 }
 .bct-cv-hidden .bct-cv-cover { opacity: 0.75; }
-
-/* List view: a small cover beside the text, one item per row. */
-.bct-cv[data-view="list"] .bct-cv-grid {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 10px 18px;
-}
-.bct-cv[data-view="list"] .bct-cv-item a { display: flex; gap: 12px; align-items: center; }
-.bct-cv[data-view="list"] .bct-cv-cover { flex: none; width: var(--bct-cv-size); }
-.bct-cv[data-view="list"] .bct-cv-text { padding: 0; min-width: 0; }
 
 @media (max-width: 600px) {
   .bct-cv-search { width: 100%; }
@@ -177,11 +166,6 @@ html.bct-cv-dragging-now, html.bct-cv-dragging-now * { cursor: grabbing !importa
 .bct-cv-dragging { opacity: 0.4; }
 .bct-cv-drop-before { box-shadow: -5px 0 0 -1px #1da0c3; }
 .bct-cv-drop-after { box-shadow: 5px 0 0 -1px #1da0c3; }
-
-/* List view: the tools sit at the right of the row. */
-.bct-cv[data-view="list"].bct-cv-arranging .bct-cv-tools { top: 50%; transform: translateY(-50%); left: auto; }
-.bct-cv[data-view="list"].bct-cv-arranging .bct-cv-pick { margin-right: 6px; }
-.bct-cv[data-view="list"].bct-cv-arranging .bct-cv-item a { padding-right: 120px; }
 
 @media (hover: none) {
   .bct-cv-move { min-width: 32px; line-height: 28px; }
@@ -360,7 +344,6 @@ html[data-bct-cview] .collection-grid .collection-item-art-container .item_link_
   opacity: 0 !important;
 }
 html[data-bct-cview] .collection-grid .collection-item-art-container:is(:hover, :focus-within) :is(.item_link_play_bkgd, .item_link_play_widget) { opacity: 1 !important; }
-.bct-cv[data-view="list"] .bct-cv-listened { width: 16px; height: 16px; left: 2px; top: 2px; }
 /* Your wishlist: the ♥ (to remove it) in the bottom-left corner, the favorite star keeps the right. */
 .bct-cv-wish .bct-cv-heart { right: auto; left: 4px; }
 /* Another fan's collection (read-only): no favorites, selection or moves. */
@@ -391,7 +374,6 @@ html[data-bct-cview] .collection-grid .collection-item-art-container:is(:hover, 
 .bct-cv-heart[aria-pressed="true"], .bct-cv-heart:hover { color: #d33; text-decoration: none; }
 .bct-cv-heart:disabled { cursor: progress; }
 @media (hover: none) { .bct-cv-heart { opacity: 1; } }
-.bct-cv[data-view="list"] .bct-cv-heart { width: 22px; height: 22px; font-size: 14px; line-height: 22px; right: 2px; bottom: 2px; }
 
 /* Edit playlists on (html[data-bct-playlists], features/playlists/): a ＋ in the cover's
    bottom-left corner of your own collection's items, shown like the star; and "Add to
@@ -420,7 +402,6 @@ html[data-bct-playlists] .bct-cv-item:hover .bct-cv-plist,
 html[data-bct-playlists] .bct-cv-plist:focus-visible { opacity: 1; }
 html[data-bct-playlists] .bct-cv-plist:hover { color: #1da0c3; text-decoration: none; }
 @media (hover: none) { html[data-bct-playlists] .bct-cv-plist { opacity: 1; } }
-html[data-bct-playlists] .bct-cv[data-view="list"] .bct-cv-plist { width: 22px; height: 22px; font-size: 14px; line-height: 22px; left: 2px; bottom: 2px; }
 .bct-cv-readonly .bct-cv-plist { display: none !important; }
 
 /* Bandcamp underlines every button on hover (button:hover); not these icon buttons. */
@@ -428,8 +409,6 @@ html[data-bct-playlists] .bct-cv[data-view="list"] .bct-cv-plist { width: 22px; 
 .bct-cv-move:hover { text-decoration: none; }
 @media (hover: none) { .bct-cv-star { opacity: 1; } }
 .bct-cv-favfilter { cursor: pointer; white-space: nowrap; }
-/* List view: smaller star on the small cover. */
-.bct-cv[data-view="list"] .bct-cv-star { width: 22px; height: 22px; font-size: 14px; line-height: 22px; right: 2px; bottom: 2px; }
 
 /* Download mode: the selection checkbox only, a bar with format, selections and progress. */
 .bct-cv-dlbar { display: none; }
