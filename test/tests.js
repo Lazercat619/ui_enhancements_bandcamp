@@ -323,6 +323,18 @@ await test("releases: genre tags, without place tags", () => {
   eq(Releases.fromApi({ type: "a", tracks: [] }).tags, []);
 });
 
+await test("releases: supporters from the release page, more past what it lists", () => {
+  // As a release page holds them (collectors-data, checked 2026-12-10): icons and reviews are
+  // two lists apart; Bandcamp says when it has more.
+  const page = (blob) => `<div id="collectors-data" data-blob="${JSON.stringify(blob).replace(/&/g, "&amp;").replace(/"/g, "&quot;")}"></div>`;
+  const fan = (id) => ({ fan_id: id, username: `u${id}`, name: "A & B" });
+  eq(Releases.fansFrom(page({ thumbs: [fan(1), fan(2)], reviews: [fan(3)], more_thumbs_available: false, more_reviews_available: false })), { n: 3, more: false });
+  eq(Releases.fansFrom(page({ thumbs: Array.from({ length: 80 }, (_, i) => fan(i)), reviews: [], more_thumbs_available: true })), { n: 80, more: true });
+  eq(Releases.fansFrom(page({ thumbs: [], reviews: [fan(1)], more_reviews_available: true })), { n: 1, more: true });
+  eq(Releases.fansFrom(page({ thumbs: [], reviews: [] })), { n: 0, more: false });
+  eq(Releases.fansFrom("<html>no supporters data</html>"), null);
+});
+
 await test("content scripts: only the features that are on are registered", async () => {
   const R = ContentScripts.registrations;
   const off = Object.fromEntries(Object.keys(ContentScripts.FEATURES).map((id) => [id, { enabled: false }]));

@@ -42,6 +42,25 @@ html[data-bct-artist-star] .bct-artist-dislike::before {
 html[data-bct-artist-star] .bct-artist-dislike:hover { color: #c62828; text-decoration: none; }
 html[data-bct-artist-star] .bct-artist-dislike[aria-pressed="true"] { background: #c62828; color: #fff; }
 
+/* The "browsed" checkbox in the picture's top-left corner (a button, role="checkbox"): a light
+   square like the collection view's Listened box; green with a white tick when ticked. */
+.bct-artist-browsed { display: none; }
+html[data-bct-artist-star] .bct-artist-browsed {
+  display: flex; align-items: center; justify-content: center;
+  position: absolute; left: 4px; top: 4px; z-index: 1;
+  width: 24px; height: 24px; padding: 0; margin: 0; box-sizing: border-box; min-width: 0; min-height: 0;
+  border: 2px solid #777; border-radius: 4px; background: rgba(255, 255, 255, 0.92); cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+html[data-bct-artist-star] .bct-artist-browsed:hover { border-color: #2a8b2a; text-decoration: none; }
+html[data-bct-artist-star] .bct-artist-browsed[aria-checked="true"] { background: #2a8b2a; border-color: #2a8b2a; }
+html[data-bct-artist-star] .bct-artist-browsed[aria-checked="true"]::before {
+  content: ""; width: 16px; height: 16px; background: #fff;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4.5 12.5l5 5 10-11' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4.5 12.5l5 5 10-11' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+html[data-bct-artist-star] .bct-artist-browsed:focus-visible { outline: 2px solid #1da0c3; outline-offset: 1px; }
+
 /* Its tooltip (artist-star.js showTip): on <body>, fixed, under the button. */
 html[data-bct-artist-star] .bct-artist-tip {
   display: block; position: fixed; z-index: 2147483000; max-width: 240px; padding: 5px 8px; border-radius: 4px;

@@ -96,7 +96,7 @@ in memory; everything lasting is in `storage.local`.
 
 | File | Messages | What it does |
 |---|---|---|
-| `releases.js` | `release:get`, `release:seen`, `release:bandId`, `library:*`, `collection:item`, `frame:post` | Release details from the `api/mobile/24/tralbum_details` request Bandcamp's app uses (~10 KB; the release page, ~310 KB, only for physical editions). Your library (owned and wishlisted keys) from the `api/fancollection/1/` batches of 500. |
+| `releases.js` | `release:get`, `release:seen`, `release:bandId`, `library:*`, `collection:item`, `frame:post` | Release details from the `api/mobile/24/tralbum_details` request Bandcamp's app uses (~10 KB; the release page, ~310 KB, for physical editions and, for the discography table, the "supported by" count). Your library (owned and wishlisted keys) from the `api/fancollection/1/` batches of 500. |
 | `fans.js` | `fan:get`, `fan:wake` | A fan's numbers from their profile page (supporter cards). |
 | `artists.js` | `artist:get` | An artist's or label's name, location, genre and releases (artist cards). |
 | `player-host.js` | `player:command`, `player:ready` | Passes the player bars' commands to the Player tab, opening it when needed. |
@@ -140,7 +140,7 @@ counts as other data.
 | Key | Kind | Contents |
 |---|---|---|
 | `features` | settings | every feature's settings |
-| `release:<key>` | cache (either kind) | release details (tracks, durations, price, date, physical editions) |
+| `release:<key>` | cache (either kind) | release details (tracks, durations, price, date, physical editions, supporters `fans: { n, more }`) |
 | `cacheUsed` | index | the day each cached entry was last used (`cache-expiry.js`, the only writer; pages report what they read from storage with `release:seen` or `cache:used`). Replaced `releaseSeen` and `visits` on 2026-12-10 |
 | `library` | cache (yours) | your owned and wishlisted keys, refreshed after 6 hours |
 | `collection:<fan>`, `wishlistview:<fan>`, `othercollection:<fan>` | cache (yours; another fan's: other) | the toolkit view's items (1.7 MB for 4,600 items) |
@@ -153,7 +153,7 @@ counts as other data.
 | `order:<fan>`, `folders:<fan>`, `wishorder:<fan>`, `wishfolders:<fan>` | user data | custom orders and folders |
 | `marks` | user data | per release: `l` listened, `f` favorite (shared by every feature) |
 | `dislikedArtists` | user data | artists and labels you dislike, by band id (`shared/disliked.js`): the Discover and feed filters |
-| `favoriteArtists`, `plays`, `genres`, `released`, `facts` | user data / index | favorite artists; play counts; genre tags, release dates, lengths and prices read by scans |
+| `favoriteArtists`, `browsedArtists`, `plays`, `genres`, `released`, `facts` | user data / index | favorite artists and artists ticked as browsed (`{ band id: { name, url, label, at } }`, at: when marked; as `dislikedArtists`); play counts; genre tags, release dates, lengths and prices read by scans |
 | `player:state` | state | the player's queue and position |
 | `playlistBackup:<playlist id>` | user data | each playlist as it was before the extension's latest change to it (one per playlist), restored from the hub |
 | `subsonicLogin` (storage.session) | secret | your Subsonic login, in memory only (gone when Firefox closes; content scripts can't read storage.session) |

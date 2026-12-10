@@ -5,7 +5,7 @@
 // Release details: storage key "release:<a|t><id>", from Bandcamp's album-details request (the
 // one its mobile app uses, about 10 KB). It lists physical editions by title only, so when a
 // caller needs their kind and stock, the release page is read too (about 310 KB), only for
-// releases that have physical editions. Checked 2026-12-07 against six release pages: track
+// releases that have physical editions, or when asked for its supporters (fans: below). Checked 2026-12-07 against six release pages: track
 // counts, durations, prices, free downloads, preorders and release dates agree.
 // Kept until cleared in the hub; details of releases that aren't yours (other data,
 // shared/cache-kinds.js) also go once unused for the hub's "Remove other data unused for"
@@ -68,10 +68,8 @@
 
   // Physical editions from the release page: kind, title, stock (0 = sold out, null = no limit
   // shown), price and shipping date. Live-stream tickets and private editions are left out.
-  async function physicalFromPage(url) {
-    const response = await fetch(url, { credentials: "include" });
-    if (!response.ok) throw new Error(`release page: HTTP ${response.status}`);
-    const tralbum = attribute(await response.text(), "tralbum");
+  function physicalFrom(html) {
+    const tralbum = attribute(html, "tralbum");
     return (tralbum?.packages ?? [])
       .filter((p) => !p.is_live_ticket && !p.private)
       .map((p) => ({
@@ -84,9 +82,33 @@
       }));
   }
 
-  // { key, bandId, url, physical, tags, force } → { entry, network }. tags: details kept from
-  // before tags were read are read again.
-  async function getRelease({ key, bandId, url, physical, tags, force }) {
+  // The fans in the release page's "supported by": { n, more }, or null when the page has none
+  // of that data. The page holds the first ones only (80 icons and a few with a review, two
+  // lists apart, checked 2026-12-10); more: Bandcamp has more than those (its "more..."). There's
+  // no total anywhere, so the table shows "80+" then, without paging Bandcamp for the rest.
+  function fansFrom(html) {
+    const match = html.match(/id="collectors-data"\s+data-blob="([^"]*)"/);
+    if (!match) return null;
+    let blob;
+    try {
+      blob = JSON.parse(match[1].replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"));
+    } catch {
+      return null;
+    }
+    const n = (blob.thumbs?.length ?? 0) + (blob.reviews?.length ?? 0);
+    return { n, more: Boolean(blob.more_thumbs_available || blob.more_reviews_available) };
+  }
+
+  async function readPage(url) {
+    const response = await fetch(url, { credentials: "include" });
+    if (!response.ok) throw new Error(`release page: HTTP ${response.status}`);
+    return response.text();
+  }
+
+  // { key, bandId, url, physical, fans, tags, force } → { entry, network }. tags: details kept from
+  // before tags were read are read again. physical, fans: read from the release page when not
+  // known yet (one fetch for both). entry.fans undefined: not read yet.
+  async function getRelease({ key, bandId, url, physical, fans, tags, force }) {
     if (!/^[at]\d+$/.test(key ?? "")) throw new Error("bad release key");
     const id = storageKey(key);
     let { [id]: entry } = await browser.storage.local.get(id);
@@ -101,11 +123,18 @@
       if (!response.ok) throw new Error(`details: HTTP ${response.status}`);
       const data = await response.json();
       if (data.error || !Array.isArray(data.tracks)) throw new Error(data.error_message || "no details");
+      const old = entry;
       entry = fromApi(data);
+      // Supporters read before stay unless they're read again now (a rescan asks for them).
+      if (old?.fans !== undefined && !(force && fans)) entry.fans = old.fans;
       network = true;
     }
-    if (physical && entry.physical === null && url) {
-      entry.physical = await physicalFromPage(url);
+    const wantPhysical = physical && entry.physical === null;
+    const wantFans = fans && (entry.fans === undefined || force);
+    if ((wantPhysical || wantFans) && url) {
+      const html = await readPage(url);
+      if (wantPhysical) entry.physical = physicalFrom(html);
+      if (wantFans) entry.fans = fansFrom(html);
       network = true;
     }
     if (network) await browser.storage.local.set({ [id]: entry });
@@ -264,5 +293,5 @@
     }
   });
 
-  globalThis.Releases = { physicalKind, fromApi, attribute }; // for tests
+  globalThis.Releases = { physicalKind, fromApi, attribute, fansFrom }; // for tests
 })();

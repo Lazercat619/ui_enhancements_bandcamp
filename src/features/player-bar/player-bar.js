@@ -98,8 +98,15 @@
     .queue li.single .sep { flex: none; padding: 0 6px; color: #888; }
     .queue li.single .n { width: var(--num-w, auto); box-sizing: content-box; padding-right: 8px; font-variant-numeric: tabular-nums; }
     .queue li.single .t { white-space: normal; overflow: visible; }
-    .queue li.single .d { padding-left: 8px; }
-    .queue li.single button { width: 22px; height: 22px; font-size: 13px; flex: none; margin-left: 4px; }
+    .queue li.single .d { padding-left: 8px; width: var(--dur-w, auto); box-sizing: content-box; text-align: right; }
+    .queue li.single button { width: 22px; height: 22px; font-size: 13px; flex: none;
+      margin-left: calc(4px + (var(--x-w, 22px) - 22px) / 2); margin-right: calc((var(--x-w, 22px) - 22px) / 2); }
+    /* The column titles over the one-track rows: slim, grey, not a row you can click. */
+    .queue li.cols { cursor: default; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #888;
+      padding-top: 0; padding-bottom: 2px; margin-bottom: 2px; border-bottom: 1px solid rgba(127, 127, 127, 0.25); }
+    .queue li.cols:hover { background: none !important; }
+    .queue li.cols .sep { visibility: hidden; }
+    .queue li.single .x { width: var(--x-w, auto); margin-left: 4px; flex: none; text-align: center; }
     .queue .tools { display: flex; justify-content: flex-end; gap: 6px; padding: 0 12px 4px; }
     .queue .tools button { width: auto; height: auto; padding: 3px 10px; border-radius: 4px; border: 1px solid #bbb; font-size: 12px; }
     .ask { position: fixed; left: 50%; bottom: 56px; transform: translateX(-50%); z-index: 2147483001; box-sizing: border-box; max-width: calc(100vw - 24px);
@@ -258,6 +265,7 @@
       tools.append(save);
     }
     if (tools.childElementCount) parts.push(tools);
+    let titled = false; // the column titles, once, over the first one-track row
     state.queue.forEach((r, ri) => {
       // One track (shuffled, or a featured track from the feed or a discography page): one row,
       // "<Artist> - <Track Number> <Track Name>" (asked 2026-12-09). The number only once read:
@@ -280,6 +288,14 @@
         );
         if (t.file !== null) li.addEventListener("click", () => send("jump", { r: ri, t: 0 }));
         const list = el("ol", "single");
+        if (!titled) {
+          titled = true;
+          const cols = el("li", "single cols");
+          cols.setAttribute("aria-hidden", "true"); // each row's own text and button labels say it already
+          // The dash kept (hidden), so the columns line up with the rows'.
+          cols.append(el("span", "a", "Artist"), el("span", "sep", "-"), el("span", "n", "#"), el("span", "t", "Track"), el("span", "d", "Duration"), el("span", "x", "Remove"));
+          list.append(cols);
+        }
         list.append(li);
         parts.push(list);
         return;
@@ -310,7 +326,8 @@
   }
 
   // One-track rows: the artist column as wide as its longest name (at most 200px) and the number
-  // column as wide as its longest number, so every track name starts at the same place.
+  // column as wide as its longest number, so every track name starts at the same place; the
+  // duration and remove columns as wide as their widest too, the column titles included.
   // In pixels: the playing row is bold, so a width in ch would differ on it. Then the panel, as
   // wide as its content, is widened by its scrollbar, which that width doesn't count (else the
   // longest track name wraps).
@@ -319,13 +336,16 @@
     q.style.width = "";
     const names = [...q.querySelectorAll("li.single .a")];
     if (names.length) {
-      q.style.setProperty("--artist-w", "auto");
-      q.style.setProperty("--num-w", "auto");
+      for (const name of ["--artist-w", "--num-w", "--dur-w", "--x-w"]) q.style.setProperty(name, "auto");
       const widest = (list) => Math.ceil(Math.max(0, ...list.map((n) => n.getBoundingClientRect().width)));
       const artist = widest(names);
       const number = widest([...q.querySelectorAll("li.single .n")]) - 8; // without its padding
+      const duration = widest([...q.querySelectorAll("li.single .d")]) - 8; // the title's included
+      const remove = Math.max(22, widest([...q.querySelectorAll("li.single .x")])); // the title's, or the buttons' 22px
       q.style.setProperty("--artist-w", `${Math.min(200, artist)}px`);
       q.style.setProperty("--num-w", `${number}px`);
+      q.style.setProperty("--dur-w", `${duration}px`);
+      q.style.setProperty("--x-w", `${remove}px`);
     }
     const bar = q.offsetWidth - q.clientWidth - 2; // 2: the borders
     if (bar > 0) q.style.width = `${q.offsetWidth + bar}px`;

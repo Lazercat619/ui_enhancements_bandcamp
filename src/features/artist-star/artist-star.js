@@ -1,12 +1,17 @@
 // Two buttons on the artist's (or label's) picture in the sidebar of artists' pages, on album and
-// track pages and on the discography page:
+// track pages and on the discography page. Each list keeps when you marked the artist (at, ms) and
+// their address, for a page listing them later (2026-12-10):
 // - A favorite star, bottom-right, with the custom album page layout (supporterCards, album and track pages)
 //   or the discography table (discographyTable, the discography page). A click marks or unmarks
 //   the artist as a favorite: the same favorites as the stars in the "following" tab of your
-//   profile (favorite-artists.js), storage.local "favoriteArtists" = { "<band id>": { name, at } },
+//   profile (favorite-artists.js), storage.local "favoriteArtists" = { "<band id>": { name, url, label, at } },
 //   which the new releases tab can filter by.
 // - A dislike button, bottom-left (asked for 2026-12-09), with its own tooltip (docs/plan-discover.md), where the star is and whenever the Discover or
 //   feed filters are on (they hide disliked artists' and labels' releases): shared/disliked.js.
+// - A "browsed" checkbox, top-left (asked for 2026-12-10), where the star is: ticked for artists
+//   and labels whose pages you've already looked through. storage.local "browsedArtists" =
+//   { "<band id>": { name, url, label, at } }. A button with role="checkbox", drawn by the stylesheet: a real
+//   checkbox inside the picture's link can't stop the link without undoing its own tick.
 // Bandcamp's sidebar (checked 2026-12-08): div.bio-pic > a.popupImage > img.band-photo (opens the
 // picture larger); the artist's id, name, address and is_label in the data-band script's JSON
 // (is_label checked 2026-12-09).
@@ -17,14 +22,17 @@
   if (window !== window.top || globalThis.__bctArtistButtons) return;
   globalThis.__bctArtistButtons = true;
   const KEY = "favoriteArtists";
+  const BROWSED_KEY = "browsedArtists";
   const root = document.documentElement;
   const IDS = ["supporterCards", "discographyTable", "discoverFilters", "feedFilters"];
   let on = {};
   let favorites = {};
   let disliked = {};
+  let browsed = {};
   let box = null; // holds the buttons
   let star = null;
   let dislike = null;
+  let check = null; // the browsed checkbox, in the top-left corner (not in the box)
   let started = false;
 
   function band() {
@@ -56,6 +64,14 @@
       star.setAttribute("aria-label", `Favorite artist: ${who}`);
       star.title = marked ? "Unmark as a favorite artist" : "Mark as a favorite artist";
     }
+    if (check) {
+      const seen = b && browsed[b.id];
+      check.setAttribute("aria-checked", String(Boolean(seen)));
+      check.setAttribute("aria-label", `Browsed: ${who}`);
+      check.title = seen
+        ? `Unmark as already browsed.`
+        : `Mark as already browsed.`;
+    }
     if (dislike) {
       const marked = Boolean(b && disliked[b.id]);
       dislike.setAttribute("aria-pressed", String(marked));
@@ -68,15 +84,29 @@
     }
   }
 
+  // What each list keeps of an artist, as Disliked does (shared/disliked.js).
+  const entry = (b) => ({ name: b.name, url: b.url, label: b.label, at: Date.now() });
+
   async function toggleStar() {
     const b = band();
     if (!b) return;
     const { [KEY]: stored = {} } = await browser.storage.local.get(KEY);
     if (stored[b.id]) delete stored[b.id];
-    else stored[b.id] = { name: b.name, at: Date.now() };
+    else stored[b.id] = entry(b);
     favorites = stored;
     paint();
     await browser.storage.local.set({ [KEY]: stored });
+  }
+
+  async function toggleBrowsed() {
+    const b = band();
+    if (!b) return;
+    const { [BROWSED_KEY]: stored = {} } = await browser.storage.local.get(BROWSED_KEY);
+    if (stored[b.id]) delete stored[b.id];
+    else stored[b.id] = entry(b);
+    browsed = stored;
+    paint();
+    await browser.storage.local.set({ [BROWSED_KEY]: stored });
   }
 
   async function toggleDislike() {
@@ -134,7 +164,8 @@
     if ((!withStar && !withDislike) || !link?.querySelector("img.band-photo") || !band()) {
       hideTip();
       box?.remove();
-      box = star = dislike = null;
+      check?.remove();
+      box = star = dislike = check = null;
       return;
     }
     if (!box || !box.isConnected) {
@@ -148,13 +179,19 @@
     if (withStar && !star) star = button("bct-artist-star", toggleStar);
     if (!withStar && star) { star.remove(); star = null; }
     box.replaceChildren(...[dislike, star].filter(Boolean));
+    if (withStar && (!check || !check.isConnected)) {
+      check = button("bct-artist-browsed", toggleBrowsed);
+      check.setAttribute("role", "checkbox");
+      link.append(check);
+    }
+    if (!withStar && check) { check.remove(); check = null; }
     paint();
   }
 
   async function start() {
     if (!started) {
       started = true;
-      ({ [KEY]: favorites = {} } = await browser.storage.local.get(KEY));
+      ({ [KEY]: favorites = {}, [BROWSED_KEY]: browsed = {} } = await browser.storage.local.get([KEY, BROWSED_KEY]));
       if (globalThis.Disliked) {
         disliked = await Disliked.load();
         Disliked.watch((list) => {
@@ -163,8 +200,9 @@
         });
       }
       browser.storage.onChanged.addListener((changes, area) => {
-        if (area !== "local" || !changes[KEY]) return;
-        favorites = changes[KEY].newValue ?? {};
+        if (area !== "local" || (!changes[KEY] && !changes[BROWSED_KEY])) return;
+        if (changes[KEY]) favorites = changes[KEY].newValue ?? {};
+        if (changes[BROWSED_KEY]) browsed = changes[BROWSED_KEY].newValue ?? {};
         paint();
       });
     }

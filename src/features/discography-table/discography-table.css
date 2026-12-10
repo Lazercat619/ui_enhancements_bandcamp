@@ -125,9 +125,10 @@ html[data-bct-dtable="table"] .leftMiddleColumns:has(ol#music-grid) { width: cal
 .bct-dt-title { font-weight: bold; }
 .bct-dt-artist { color: var(--muted); font-size: 12px; }
 .bct-dt-table td.bct-col-tracks,
-.bct-dt-table td.bct-col-duration { font-variant-numeric: tabular-nums; }
+.bct-dt-table td.bct-col-duration,
+.bct-dt-table td.bct-col-fans { font-variant-numeric: tabular-nums; }
 /* Numbers and marks centred under their column titles (the titles too, so they line up). */
-.bct-dt-table :is(th, td):is(.bct-col-tracks, .bct-col-duration, .bct-col-owned, .bct-col-listened, .bct-col-favorite, .bct-col-wishlist) { text-align: center; }
+.bct-dt-table :is(th, td):is(.bct-col-tracks, .bct-col-duration, .bct-col-fans, .bct-col-owned, .bct-col-listened, .bct-col-favorite, .bct-col-wishlist) { text-align: center; }
 .bct-owned { color: #2a8b2a; }
 
 .bct-heart,

@@ -133,6 +133,8 @@
   // ---- Columns -----------------------------------------------------------------------------------
   // sort(row) gives a value (null = unknown, always last); dir is the first click's direction.
 
+  const FANS_CAP = 80;
+  const fansCapped = (fans) => fans.more || fans.n > FANS_CAP;
   const isSingle = (row) => (row.entry ? row.entry.type === "t" || row.entry.tracks.length === 1 : row.key[0] === "t" ? true : null);
   const totalSeconds = (row) => (row.entry ? row.entry.tracks.reduce((sum, t) => sum + (t.d || 0), 0) : null);
 
@@ -144,6 +146,8 @@
     { id: "duration", label: "Duration", dir: 1, sort: totalSeconds },
     { id: "price", label: "Price", dir: 1, sort: (r) => F.priceRank(r.entry?.price) },
     { id: "released", label: "Released", dir: -1, sort: (r) => r.entry?.release ?? null },
+    // Fans in the release's "supported by", "80+" past what its page lists (background/releases.js).
+    { id: "fans", label: "Supporters", dir: -1, sort: (r) => (r.entry?.fans ? (fansCapped(r.entry.fans) ? 81 : r.entry.fans.n) : null) },
     { id: "physical", label: "Physical", dir: -1, sort: (r) => (r.entry?.physical ? (r.entry.physical.some((i) => i.left !== 0) ? 2 : r.entry.physical.length ? 1 : 0) : null) },
     { id: "owned", label: "Owned", dir: -1, sort: (r) => (state.library ? (state.library.owned.has(r.key) ? 1 : 0) : null) },
     { id: "wishlist", label: "Wishlist", dir: -1, sort: (r) => (state.library ? (state.library.wishlist.has(r.key) ? 1 : 0) : null) },
@@ -219,6 +223,16 @@
       case "price": cell.append(entry ? F.priceLabel(entry.price, { short: true }) : "–"); break;
       case "released": cell.append(entry?.release ? F.date(entry.release) : "–"); break;
       case "physical": physicalCell(cell, entry); break;
+      case "fans": {
+        const fans = entry?.fans;
+        if (fans === undefined) cell.append(entry ? el("span", "bct-muted", "…") : "–");
+        else if (!fans) cell.append("–");
+        else {
+          cell.append(fansCapped(fans) ? `${FANS_CAP}+` : String(fans.n));
+          cell.title = fansCapped(fans) ? `More than ${FANS_CAP} fans support this release` : `${fans.n} fan${fans.n === 1 ? "" : "s"} support this release`;
+        }
+        break;
+      }
       case "owned": {
         if (state.library) cell.append(state.library.owned.has(row.key) ? el("span", "bct-owned", "✓") : "");
         else if (state.libraryState === "refreshing") cell.append(el("span", "bct-muted", "…"));
@@ -412,7 +426,7 @@
     // Kept until cleared in the hub or Rescan all: no age limit.
     // The version is shared with the background (it was checked as 2 here after the background
     // moved to 3, so every release showed as not scanned).
-    return !e || e.v !== F.DETAILS_VERSION || e.physical === null;
+    return !e || e.v !== F.DETAILS_VERSION || e.physical === null || e.fans === undefined;
   }
   function scanSummary() {
     if (state.scanning) return "";
@@ -444,7 +458,7 @@
       ui.progressText.textContent = `${i + 1} of ${todo.length} · ${row.title}`;
       let network = false;
       try {
-        const answer = await send({ type: "release:get", key: row.key, bandId: row.bandId, url: row.url, physical: true, force });
+        const answer = await send({ type: "release:get", key: row.key, bandId: row.bandId, url: row.url, physical: true, fans: true, force });
         row.entry = answer.entry;
         network = answer.network;
         updateRow(row);

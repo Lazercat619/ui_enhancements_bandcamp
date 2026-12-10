@@ -1,6 +1,8 @@
 // Favorite artists: a ☆ on the corner of each artist's and label's picture in the "following"
 // tab of your own profile page; a click marks or unmarks it. The new releases tab can then show only releases from
-// your favorites. Kept in storage.local "favoriteArtists" = { "<band id>": { name, at } }.
+// your favorites. Kept in storage.local "favoriteArtists" = { "<band id>": { name, url, at } }
+// (at: when marked; url: the artist's address, since 2026-12-10). The star on the artist's own
+// pages (artist-star.js) adds label too, which this list doesn't show.
 // Bandcamp draws each followed artist as li#follow-grid-item-band_<band id> (checked
 // 2026-12-08 in its fan/follow/followeer_item template).
 (() => {
@@ -11,6 +13,14 @@
   let enabled = false;
   let list = null; // #following-bands-container
 
+  // The artist's address (https://name.bandcamp.com or their own domain), from the item's link.
+  function addressOf(li) {
+    try {
+      return new URL(li.querySelector("a[href]")?.href ?? "").origin;
+    } catch {
+      return "";
+    }
+  }
   const bandIdOf = (li) => li.dataset.bctBand ?? li.id.slice("follow-grid-item-band_".length);
 
   function paint(li) {
@@ -42,7 +52,7 @@
     const id = bandIdOf(li);
     const { [KEY]: stored = {} } = await browser.storage.local.get(KEY);
     if (stored[id]) delete stored[id];
-    else stored[id] = { name: li.querySelector(".fan-username")?.textContent.trim() ?? "", at: Date.now() };
+    else stored[id] = { name: li.querySelector(".fan-username")?.textContent.trim() ?? "", url: addressOf(li), at: Date.now() };
     favorites = stored;
     paint(li);
     await browser.storage.local.set({ [KEY]: stored });
