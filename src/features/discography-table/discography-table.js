@@ -356,6 +356,8 @@
     const list = shown.map((r) => ({
       url: new URL(r.url, location.href).href, key: r.key, title: r.title || r.entry?.title || "",
       artist: r.artist || state.bandName, art: r.cover || null, pick: "featured",
+      only: true, // the featured track alone, even when the release is queued whole (PlayerData.playDecision)
+      from: "discography", // not offered for Save as playlist (player-bar.js)
     }));
     document.dispatchEvent(new CustomEvent("bct-player-list", { detail: { list, at } }));
   }

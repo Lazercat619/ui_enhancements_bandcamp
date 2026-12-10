@@ -57,7 +57,7 @@
   async function fresh(r) {
     const old = state.queue[r];
     if (old.tracks.some((t) => t.file) && Date.now() - (fileTimes.get(old.key) ?? 0) < STALE) return old;
-    const read = PlayerData.onlyPicked(await readRelease(old.url, old.key), old.pick);
+    const read = PlayerData.onlyPicked(await readRelease(old.url, old.key), old.pick, old.from);
     fileTimes.set(read.key, Date.now());
     state.queue[r] = read;
     return read;
@@ -72,6 +72,54 @@
     navigator.mediaSession.metadata = t
       ? new MediaMetadata({ title: t.title, artist: r.artist, album: r.title, artwork: r.art ? [{ src: r.art, sizes: "350x350", type: "image/jpeg" }] : [] })
       : null;
+  }
+
+  // One track of a release queued but not read yet (a featured track from the feed or a
+  // discography page) shows no number, and often the release's name, in the queue panel until it
+  // plays. So they're read in the background (asked 2026-12-09): 3 at a time, the AHEAD after the
+  // track playing, again each time a track starts. One that can't be read isn't tried again.
+  const AHEAD = 40;
+  const unreadable = new Set();
+  let filling = false;
+  const stubId = (r) => `${r.key ?? r.url}|${r.pick}`;
+  const needsFill = (r) => r.pick != null && !PlayerData.isRead(r) && !unreadable.has(stubId(r));
+  async function fillPicked() {
+    if (filling) return;
+    filling = true;
+    try {
+      for (;;) {
+        if (!state?.queue?.length) return;
+        const from = state.at?.r ?? 0;
+        const batch = state.queue.slice(from, from + AHEAD + 1).filter(needsFill).slice(0, 3);
+        if (!batch.length) return;
+        const read = await Promise.all(batch.map(async (r) => {
+          try {
+            const got = PlayerData.onlyPicked(await readRelease(r.url, r.key), r.pick, r.from);
+            fileTimes.set(got.key, Date.now());
+            return [stubId(r), got];
+          } catch {
+            unreadable.add(stubId(r));
+            return null;
+          }
+        }));
+        if (!state?.queue?.length) return;
+        // The queue may have changed meanwhile: put each where its stub is now, if it still is.
+        let changed = false;
+        for (const [id, got] of read.filter(Boolean)) {
+          const i = state.queue.findIndex((r) => needsFill(r) && stubId(r) === id);
+          if (i >= 0) {
+            state.queue[i] = got;
+            changed = true;
+          }
+        }
+        if (changed) {
+          markPosition();
+          await save();
+        }
+      }
+    } finally {
+      filling = false;
+    }
   }
 
   async function playAt(at, pos = 0) {
@@ -89,6 +137,7 @@
     audio.currentTime = pos;
     Object.assign(listen, { seconds: 0, last: pos, counted: false });
     showMetadata();
+    fillPicked();
     try {
       await audio.play();
     } catch (err) {
@@ -110,8 +159,8 @@
   // Commands from the bars, through the background.
   const commands = {
     // track: an index in the release's tracks; or trackId: a track's id (from the feed).
-    async play({ url, key = null, track = 0, trackId = null, release: given }) {
-      const r = given ?? (await readRelease(url, key));
+    async play({ url, key = null, track = 0, trackId = null, release: given, from = null }) {
+      const r = PlayerData.withFrom(given ?? (await readRelease(url, key)), from);
       if (given) fileTimes.set(r.key, Date.now());
       if (trackId != null) {
         const index = r.tracks.findIndex((t) => String(t.id) === String(trackId));
@@ -127,7 +176,7 @@
       const queue = list.map(PlayerData.pickedStub);
       if (!queue[at]) return;
       if (first) {
-        queue[at] = PlayerData.onlyPicked(first, queue[at].pick);
+        queue[at] = PlayerData.onlyPicked(first, queue[at].pick, queue[at].from);
         fileTimes.set(queue[at].key, Date.now());
       }
       state = { ...(state ?? {}), queue, at: { r: at, t: 0 }, volume: state?.volume ?? 1 };
@@ -147,9 +196,9 @@
           entries.push(item);
         } else if (i === 0 && first) {
           fileTimes.set(first.key, Date.now());
-          entries.push(PlayerData.onlyPicked(first, item.pick ?? null));
+          entries.push(PlayerData.onlyPicked(first, item.pick ?? null, item.from));
         } else if (!item.title) {
-          const read = PlayerData.onlyPicked(await readRelease(item.url, item.key), item.pick ?? null);
+          const read = PlayerData.onlyPicked(await readRelease(item.url, item.key), item.pick ?? null, item.from);
           fileTimes.set(read.key, Date.now());
           entries.push(read);
         } else entries.push(PlayerData.entryFor(item));

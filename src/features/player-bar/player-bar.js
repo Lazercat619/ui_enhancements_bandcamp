@@ -252,7 +252,8 @@
       });
       tools.append(shuffle);
     }
-    if (root.hasAttribute("data-bct-playlists") && state.queue.length) {
+    // Not for a queue all from the music feed or discography pages: not your releases.
+    if (root.hasAttribute("data-bct-playlists") && state.queue.length && !state.queue.every((r) => r.from === "feed" || r.from === "discography")) {
       const save = button("", "Save the queue as a playlist, or add it to one (tracks you own)", "Save as playlist", () => saveQueue(save));
       tools.append(save);
     }
@@ -592,7 +593,7 @@
     const play = () => send("playList", { list, at });
     if (force) return play();
     const item = list[at];
-    startPlaying({ key: item.key ?? null, url: item.url, pick: item.pick ?? null }, play, item);
+    startPlaying({ key: item.key ?? null, url: item.url, pick: item.pick ?? null, only: Boolean(item.only) }, play, item);
   }
   // The wishlist, or another fan's collection grid (container): one track per item.
   function playWishlist(li, container = "#wishlist-items") {
@@ -610,8 +611,9 @@
   for (const type of ["mousedown", "pointerdown", "click"]) document.addEventListener(type, routeCollectionCover, true);
 
   // ---- Play buttons on covers: artists' discography grids, and the discography table ----
-  // A round play button on each cover (on hover): plays the release in the bar; the rest of the cover still
-  // opens its page. The table adds its own buttons (class bct-pb-cover, data-url) in its cover
+  // A round play button on each cover (on hover): plays the release's featured track in the bar
+  // (asked 2026-12-09), with the other covers shown (their featured tracks, in order) as the list
+  // Previous / Next go through; the rest of the cover still opens its page. The table adds its own buttons (class bct-pb-cover, data-url) in its cover
   // cells, which play the featured track (data-own-list: the table handles the click); Bandcamp's
   // grid gets them here. Shown only while the player is on (CSS).
 
@@ -628,7 +630,13 @@
       if (!art || !link || art.querySelector(".bct-pb-cover")) continue;
       const url = new URL(link.getAttribute("href"), location.href).href;
       if (!/\/(album|track)\//.test(url)) continue;
-      art.append(coverButton(url, li.querySelector(".title")?.textContent.trim() || "this release"));
+      const b = coverButton(url, li.querySelector(".title")?.textContent.trim() || "this release");
+      const [, type, id] = /^(album|track)-(\d+)$/.exec(li.dataset.itemId ?? "") ?? [];
+      if (id) b.dataset.key = `${type === "track" ? "t" : "a"}${id}`;
+      b.dataset.title = li.querySelector(".title")?.childNodes[0]?.textContent.trim() || "";
+      b.dataset.artist = li.querySelector(".title .artist-override")?.textContent.trim() || "";
+      b.dataset.art = li.querySelector(".art img")?.dataset.original || li.querySelector(".art img")?.src || "";
+      art.append(b);
     }
     showCoversPlaying();
   }
@@ -656,8 +664,25 @@
     if (!b || b.hasAttribute("data-own-list")) return; // the discography table plays its own way
     event.preventDefault();
     event.stopImmediatePropagation();
-    if (enabled && b.dataset.url) playUrl(b.dataset.url);
+    if (enabled && b.dataset.url) playGrid(b);
   }, true);
+
+  function playGrid(clicked) {
+    const band = document.querySelector("#band-name-location .title")?.textContent.trim() || "";
+    const buttons = [...document.querySelectorAll(".bct-pb-cover[data-url]:not([data-own-list])")]
+      .filter((b) => b === clicked || (b.closest("li") ?? b).getClientRects().length); // its grid item shown (the button shows on hover only)
+    const list = [];
+    let at = -1;
+    for (const b of buttons) {
+      if (list.some((x) => samePage(x.url, b.dataset.url))) continue;
+      if (b === clicked) at = list.length;
+      list.push({
+        url: b.dataset.url, key: b.dataset.key || null, title: b.dataset.title || "", artist: b.dataset.artist || band,
+        art: b.dataset.art && !b.dataset.art.includes("/img/0.gif") ? b.dataset.art : null, pick: "featured", only: true, from: "discography",
+      });
+    }
+    if (at >= 0) playList(list, at);
+  }
 
   document.addEventListener("bct-player-covers", () => showCoversPlaying());
 
@@ -675,8 +700,8 @@
   // Play a release by its page address: pause or resume if it's the one already playing. With
   // `track` (an index) or `trackId`, that track: in a release already queued, it jumps there.
   // key, title, artist, art: what's known of it, for the queue if it's added to the end.
-  function playUrl(url, { track = null, trackId = null, key = null, title = "", artist = "", art = null } = {}) {
-    startPlaying({ key, url, track, trackId }, () => send("play", { url, track: track ?? 0, trackId }), { url, key, title, artist, art, pick: null });
+  function playUrl(url, { track = null, trackId = null, key = null, title = "", artist = "", art = null, from = null } = {}) {
+    startPlaying({ key, url, track, trackId }, () => send("play", { url, track: track ?? 0, trackId, from }), { url, key, title, artist, art, pick: null, from });
   }
   // The collection view's Add selected to queue: { list } of items to add to the end; the
   // answer ({ added, skipped } or { error }) comes back as "bct-player-enqueued".
@@ -690,7 +715,7 @@
   // For other scripts in this page: the collection toolkit view, the feed's track lists.
   document.addEventListener("bct-player-play", (event) => {
     const d = event.detail;
-    if (d?.url && enabled) playUrl(d.url, { track: d.track ?? null, trackId: d.trackId ?? null, key: d.key ?? null, title: d.title ?? "", artist: d.artist ?? "", art: d.art ?? null });
+    if (d?.url && enabled) playUrl(d.url, { track: d.track ?? null, trackId: d.trackId ?? null, key: d.key ?? null, title: d.title ?? "", artist: d.artist ?? "", art: d.art ?? null, from: d.from ?? null });
   });
 
   // The music feed: a story's play button (on its cover) plays that release's featured track in
@@ -718,6 +743,8 @@
       artist: text(".collection-item-artist").replace(/^by\s+/i, ""),
       art: art.querySelector("img")?.src || null,
       pick: feedWhole ? null : art.dataset.trackid || innards.trackid || "featured",
+      only: !feedWhole, // the featured track alone, never the whole release (PlayerData.playDecision)
+      from: "feed",
       trackTitle: text(".fav-track-title"),
     };
   }

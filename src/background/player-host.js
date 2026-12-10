@@ -46,7 +46,7 @@
       if (PlayerData.isRead(item) || item.title) entries.push(PlayerData.entryFor(item));
       else {
         const read = await readRelease(item.url, item.key).catch(() => null);
-        if (read) entries.push(PlayerData.onlyPicked(read, item.pick ?? null));
+        if (read) entries.push(PlayerData.onlyPicked(read, item.pick ?? null, item.from));
       }
     }
     const { queue, added, skipped } = PlayerData.appendNew(state.queue, entries);

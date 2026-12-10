@@ -144,14 +144,21 @@
   // release's own featured track, known once its page is read) }, as queue entries not read yet:
   // the Player tab reads each when it gets there and keeps only that track (onlyPicked).
   function pickedStub(item) {
-    return {
+    return withFrom({
       key: item.key ?? null, url: item.url, title: item.title ?? "", artist: item.artist ?? "", art: item.art ?? null,
       pick: item.pick != null ? String(item.pick) : null,
       tracks: [{ n: 1, title: item.trackTitle || item.title || "", id: item.pick ?? null, d: 0 }],
-    };
+    }, item.from);
   }
-  function onlyPicked(release, pick) {
-    if (pick == null) return release;
+  // A queue entry's `from`: where it was queued, when that says it isn't yours ("feed",
+  // "discography": the queue panel offers Save as playlist only for a queue not all from there,
+  // asked 2026-12-09). Kept when the entry is read (onlyPicked's `from`).
+  const withFrom = (entry, from) => (from ? { ...entry, from } : entry);
+  function onlyPicked(release, pick, from = null) {
+    if (pick == null) return withFrom(release, from);
+    return withFrom(picked(release, pick), from);
+  }
+  function picked(release, pick) {
     const id = pick === "featured" ? release.featured : pick;
     const found = id != null ? release.tracks.filter((t) => String(t.id) === String(id)) : [];
     // Not found: the first track that can be streamed (or the first track).
@@ -228,7 +235,7 @@
     const work = async () => {
       for (let i = todo.shift(); i !== undefined; i = todo.shift()) {
         const got = await Promise.resolve().then(() => read(out[i])).catch(() => null);
-        if (got?.tracks?.length) out[i] = got;
+        if (got?.tracks?.length) out[i] = withFrom(got, out[i].from);
       }
     };
     await Promise.all(Array.from({ length: Math.min(lanes, todo.length) }, work));
@@ -262,7 +269,11 @@
   function playDecision(queue, at, clicked) {
     if (!queue?.length) return "replace";
     const partOf = (x) => x.pick != null && clicked.pick == null && !isTrackRelease(x) && !isTrackRelease(clicked);
-    const r = queue.findIndex((x) => sameRelease(x, clicked) && !partOf(x));
+    // clicked.only: that one track and nothing more (the feed's cover with its track lists off,
+    // asked 2026-12-09): the release queued whole isn't it, or playing it would go on through
+    // the whole release.
+    const whole = (x) => clicked.only && clicked.pick != null && x.pick == null && !isTrackRelease(x);
+    const r = queue.findIndex((x) => sameRelease(x, clicked) && !partOf(x) && !whole(x));
     if (r < 0) return queue.length > 1 ? "ask" : "replace";
     const release = queue[r];
     let t = null;
@@ -305,6 +316,6 @@
 
   globalThis.PlayerData = {
     releaseFromHtml, releaseFromTralbum, releaseFromPlayerData, readTracklist, next, previous, firstPlayable, positionNow, time, pickedStub, onlyPicked, PLAYS_KEY, playedEnough, addPlay,
-    samePage, isRead, entryFor, appendNew, shuffleTracks, readAll, playDecision,
+    samePage, isRead, entryFor, appendNew, shuffleTracks, readAll, playDecision, withFrom,
   };
 })();

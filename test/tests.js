@@ -1031,6 +1031,36 @@ await test("PlayerData.readAll and appendNew after a shuffle", async () => {
   eq(PlayerData.appendNew([t1], [{ key: "a1", url: "u", pick: "6", tracks: [{ id: 6 }] }]).added, 1);
   eq(PlayerData.appendNew([t1], [{ key: "a1", url: "u", pick: "5", tracks: [{ id: 5 }] }]).skipped, 1);
 });
+await test("PlayerData.playDecision: the feed's featured track alone doesn't jump into the album queued whole", () => {
+  const whole = (key, n) => ({ key, url: `https://x.bandcamp.com/album/${key}`, pick: null, featured: 102,
+    tracks: Array.from({ length: n }, (_, i) => ({ n: i + 1, title: `t${i}`, id: 101 + i, d: 60, file: "f" })) });
+  const queue = [whole("a1", 5), whole("a2", 3), whole("a3", 4)];
+  const at = { r: 0, t: 0 };
+  // The feed's cover with track lists off: not the whole album, so it isn't found (several queued: ask).
+  eq(PlayerData.playDecision(queue, at, { key: "a2", pick: "102", only: true }), "ask");
+  eq(PlayerData.playDecision([whole("a2", 3)], at, { key: "a2", pick: "102", only: true }), "replace");
+  // An album page's track row (no only): plays that track of the album queued whole, as before.
+  eq(PlayerData.playDecision(queue, at, { key: "a2", pick: "102" }), { jump: { r: 1, t: 1 } });
+  // The same featured track queued alone: found (toggle when it's the one playing).
+  const single = [{ key: "a2", url: "https://x.bandcamp.com/album/a2", pick: "102", tracks: [{ n: 2, id: 102, file: "f" }] }, whole("a3", 2)];
+  eq(PlayerData.playDecision(single, at, { key: "a2", pick: "102", only: true }), "toggle");
+});
+
+await test("PlayerData: a queue entry's from is kept when it's read", async () => {
+  const stub = PlayerData.pickedStub({ url: "https://x.bandcamp.com/album/a", key: "a1", title: "A", pick: "featured", from: "feed" });
+  eq(stub.from, "feed");
+  eq(PlayerData.pickedStub({ url: "u", key: "a2" }).from, undefined);
+  const release = { key: "a1", url: "https://x.bandcamp.com/album/a", featured: 12, tracks: [{ id: 11, file: "f" }, { id: 12, file: "f" }] };
+  const read = PlayerData.onlyPicked(release, stub.pick, stub.from);
+  eq([read.from, read.tracks.map((x) => x.id)], ["feed", [12]]);
+  eq(PlayerData.onlyPicked(release, null, "discography").from, "discography");
+  eq(PlayerData.onlyPicked(release, "11").from, undefined);
+  const whole = PlayerData.withFrom({ key: "a1", url: "u", pick: null, tracks: [{ n: 1, title: "A", id: null, d: 0 }] }, "feed");
+  const out = await PlayerData.readAll([whole], async () => release);
+  eq([out[0].from, out[0].tracks.length], ["feed", 2]);
+  eq(PlayerData.shuffleTracks(out, { r: 0, t: 0 }).queue.map((r) => r.from), ["feed", "feed"]);
+});
+
 print(`\n${report.passed} passed, ${report.failed.length} failed`, report.failed.length ? "fail" : "");
 await fetch("/__result", { method: "POST", body: JSON.stringify(report) }).catch(() => {});
 

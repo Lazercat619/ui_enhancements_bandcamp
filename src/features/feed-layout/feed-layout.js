@@ -102,7 +102,7 @@
             event.stopPropagation();
             const url = new URL(albumUrl);
             url.search = "";
-            document.dispatchEvent(new CustomEvent("bct-player-play", { detail: { url: url.href, trackId: t.id } }));
+            document.dispatchEvent(new CustomEvent("bct-player-play", { detail: { url: url.href, trackId: t.id, from: "feed" } }));
           });
         }
         row.append(el("span", "bct-n", `${t.n}.`), title, el("span", "bct-d", duration(t.d)));
