@@ -47,6 +47,31 @@ It stops at the first problem with an `ERROR:` line saying what to fix.
 2. Commit the changes.
 3. Run `sh scripts/build-xpi.sh --test` and check that everything passes.
 
+## Releases on GitHub
+
+`.github/workflows/release.yml` publishes a release on the repository's Releases tab whenever a
+version tag is pushed. After the version bump is committed and merged into `main`:
+
+```sh
+git tag v0.4.6                          # the commit on main with version 0.4.6
+git push --atomic origin main v0.4.6    # main and the tag together
+```
+
+The workflow:
+
+1. Checks that the tag is `v` + the version in `src/manifest.json`, and that the tagged commit
+   is on `main` (push `main` before or with the tag, never after).
+2. Runs `sh scripts/build-xpi.sh` (version check, vendored files, lint, build, package check).
+   The tests aren't run: they need Firefox. Run `--test` locally before tagging.
+3. Creates the release named after the tag, with the tagged commit's message as its notes and
+   `ui-enhancements-for-bandcamp-<version>.xpi` attached.
+
+The attached package is **unsigned**: release Firefox loads it only temporarily. For a
+permanent install, sign it with `--sign` (below) or install it from AMO.
+
+If a run fails, fix the problem, then move the tag (`git tag -f v0.4.6 <commit>`,
+`git push -f origin v0.4.6`); if the release was already created, delete it on GitHub first.
+
 ## Signing for yourself (`--sign`)
 
 Firefox only installs add-ons signed by Mozilla for good. An unsigned package only loads
