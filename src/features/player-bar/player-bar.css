@@ -38,3 +38,34 @@ html[data-bct-player-on] .bct-pb-cover:hover { background: rgba(0, 0, 0, 0.85); 
 @media (hover: none) { html[data-bct-player-on] .bct-pb-cover { opacity: 0.85; } }
 html[data-bct-player-on] td.bct-col-cover { position: relative; }
 html[data-bct-player-on] td.bct-col-cover .bct-pb-cover { width: 28px; height: 28px; }
+
+/* Playlist pages (player-bar.js showPlaylistPlaying): the track playing in the bar marked as
+   Bandcamp marks its own (li.currently-playing, its PlaylistPage stylesheet, checked 2026-12-09):
+   equalizer bars instead of the number, the title in blue, a pause icon on the cover (play while
+   paused, the bars still). The bars and their animation copy Bandcamp's .animated-equalizer. */
+.bct-pl-eq, .bct-pl-icon { display: none; }
+html[data-bct-player-on] .track-list-item.bct-pl-current .track-number::before { display: none !important; }
+html[data-bct-player-on] .track-list-item.bct-pl-current .bct-pl-eq {
+  --bct-pl-bar: round(.2em, .5px);
+  display: inline-block; position: relative; height: 1em; width: calc(5 * var(--bct-pl-bar));
+  font-size: var(--bc-font-size-200, 16px);
+}
+html[data-bct-player-on] .bct-pl-eq > span {
+  position: absolute; bottom: 0; display: block; width: var(--bct-pl-bar); height: 100%;
+  background: var(--blue, #007c9e); animation: bct-pl-equalize 1.2s linear infinite;
+}
+html[data-bct-player-on] .bct-pl-eq > span:nth-child(1) { animation-delay: -1.9s; }
+html[data-bct-player-on] .bct-pl-eq > span:nth-child(2) { animation-delay: -0.5s; left: calc(2 * var(--bct-pl-bar)); }
+html[data-bct-player-on] .bct-pl-eq > span:nth-child(3) { animation-delay: -0.3s; left: calc(4 * var(--bct-pl-bar)); }
+html[data-bct-player-on] .track-list-item.bct-pl-current:not(.bct-pl-playing) .bct-pl-eq > span { animation-play-state: paused; }
+@keyframes bct-pl-equalize { 0% { height: 100%; } 25% { height: 20%; } 50% { height: 60%; } 75% { height: 40%; } to { height: 80%; } }
+html[data-bct-player-on] .track-list-item.bct-pl-current .track-title { color: var(--blue, #007c9e) !important; }
+/* The cover: Bandcamp's own play icon hidden, ours shown in its place (same button, same spot). */
+html[data-bct-player-on] .track-list-item.bct-pl-current .over-art :is(.play-pause-button, .play-pause-overlay) > svg:not(.bct-pl-icon) { display: none !important; }
+html[data-bct-player-on] .track-list-item.bct-pl-current .bct-pl-icon {
+  display: block; visibility: visible !important; width: 34px; height: 34px; flex-shrink: 0;
+}
+html[data-bct-player-on] .bct-pl-icon circle { fill: var(--gray700, #222); stroke: #fff; stroke-width: 2; }
+html[data-bct-player-on] .bct-pl-icon path { fill: #fff; }
+html[data-bct-player-on] .track-list-item.bct-pl-playing .bct-pl-play,
+html[data-bct-player-on] .track-list-item.bct-pl-current:not(.bct-pl-playing) .bct-pl-pause { display: none; }

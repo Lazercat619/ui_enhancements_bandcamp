@@ -783,6 +783,172 @@
   }
   for (const type of ["mousedown", "pointerdown", "click"]) document.addEventListener(type, routeFeedPlay, true);
 
+  // ---- Playlist pages (bandcamp.com/<fan>/playlist/<name>) ----
+  // Bandcamp's playlist page (a Vue app, checked 2026-12-09) plays in its own floating player,
+  // whose audio isn't in the page (so the "play" listener below never hears it): with the bar on,
+  // the big play button beside the playlist's picture and each track's play button (its cover
+  // and title, button.play-pause-button[trackindex]) play the playlist in the bar instead, one
+  // track of each entry, from the track clicked (the big button: from the first).
+  const playlistPage = () => location.hostname === "bandcamp.com" && /^\/[^/]+\/playlist\//.test(location.pathname);
+  function playlistData() {
+    try {
+      return JSON.parse(document.getElementById("PlaylistPage")?.dataset.blob || "null")?.appData?.tracklist ?? null;
+    } catch {
+      return null;
+    }
+  }
+  // The page's data holds the first 50 tracks; the rest come from the request the page itself
+  // uses as you scroll (Player_2.player_data_web, next_cursor), read once and kept.
+  let playlistTracks = null;
+  async function allPlaylistTracks() {
+    if (playlistTracks) return playlistTracks;
+    const list = playlistData();
+    if (!list) return [];
+    const tracks = [...(list.tracks ?? [])];
+    let cursor = list.nextCursor;
+    for (let page = 0; cursor && page < 40; page++) {
+      const response = await Platform.pageFetch("https://bandcamp.com/api/player/2/player_data_web", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ item_type: list.itemType ?? "playlist", item_id: list.itemId, next_cursor: cursor }),
+      });
+      if (!response.ok) break;
+      const more = (await response.json())?.tracklist;
+      if (!more?.tracks?.length) break;
+      tracks.push(...more.tracks);
+      cursor = more.nextCursor;
+    }
+    return (playlistTracks = tracks);
+  }
+  // A playlist track as a one-track list item (as the wishlist's): its album with this track
+  // picked, or the track's own page for a track without an album.
+  function playlistItem(t) {
+    const album = t.album?.url && t.album.id ? t.album : null;
+    return {
+      url: album ? album.url : t.url,
+      key: album ? `a${album.id}` : `t${t.id}`,
+      title: album ? album.title ?? "" : t.title ?? "",
+      artist: t.artistName ?? "",
+      art: t.artId ? `https://f4.bcbits.com/img/a${String(t.artId).padStart(10, "0")}_2.jpg` : null,
+      pick: String(t.id),
+      only: true,
+      trackTitle: t.title ?? "",
+    };
+  }
+  async function playPlaylist(index) {
+    const tracks = await allPlaylistTracks();
+    const list = [];
+    let at = -1;
+    tracks.forEach((t, i) => {
+      if (!t?.url || t.isStreamingDisabled) return;
+      if (i === index || (at < 0 && i > index)) at = list.length; // a track that can't stream: the next one
+      list.push(playlistItem(t));
+    });
+    if (at >= 0) playList(list, at);
+  }
+  let pausingPlaylist = false; // our own click on Bandcamp's pause button: let it through
+  function routePlaylistPlay(event) {
+    if (!enabled || pausingPlaylist || event.button !== 0 || !playlistPage()) return;
+    const b = event.target.closest?.("#PlaylistPage button.play-pause-button");
+    if (!b) return;
+    const row = b.closest(".track-list-item");
+    const big = b.closest(".play-pause-container");
+    if (!row && !big) return; // the floating player's own controls: left to Bandcamp
+    if (!playlistData()?.tracks?.length) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const index = row ? Number.parseInt(b.getAttribute("trackindex") ?? "", 10) : 0;
+    playPlaylist(Number.isFinite(index) ? index : 0);
+  }
+  document.addEventListener("click", routePlaylistPlay, true);
+  // If Bandcamp's floating player plays anyway (its own controls), the bar starting pauses it:
+  // its audio isn't in the page, so by its own pause button.
+  function pausePlaylistPlayer() {
+    if (!playlistPage()) return;
+    for (const b of document.querySelectorAll('#PlaylistPage button.play-pause-button[aria-label="Pause"]')) {
+      pausingPlaylist = true;
+      try {
+        b.click();
+      } finally {
+        pausingPlaylist = false;
+      }
+      return;
+    }
+  }
+
+  // The track playing in the bar is marked in the list as Bandcamp marks its own (seen
+  // 2026-12-09: li.currently-playing): moving equalizer bars in place of its number, its title in
+  // blue, and a pause icon on its cover (a play icon while paused, and the bars still). Drawn
+  // with the extension's own classes: Bandcamp's rules are scoped to its components (data-v-…
+  // hashes that change with its builds). The icons go inside Bandcamp's own cover buttons, so a
+  // click on them is a click on the track (play / pause through the bar).
+  const NS = "http://www.w3.org/2000/svg";
+  function playlistIcon() {
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 64 64");
+    svg.setAttribute("aria-hidden", "true");
+    svg.classList.add("bct-pl-icon");
+    const circle = document.createElementNS(NS, "circle");
+    circle.setAttribute("cx", "32");
+    circle.setAttribute("cy", "32");
+    circle.setAttribute("r", "31");
+    const pause = document.createElementNS(NS, "path");
+    pause.classList.add("bct-pl-pause");
+    pause.setAttribute("d", "M23 19h6.5v26H23zM34.5 19H41v26h-6.5z");
+    const play = document.createElementNS(NS, "path");
+    play.classList.add("bct-pl-play");
+    play.setAttribute("d", "M23.565 31.955V16.356l27.186 15.69-27.186 15.508z");
+    svg.append(circle, pause, play);
+    return svg;
+  }
+  function playlistEqualizer() {
+    const eq = el("span", "bct-pl-eq");
+    eq.setAttribute("aria-hidden", "true");
+    for (let i = 0; i < 3; i++) eq.append(el("span"));
+    return eq;
+  }
+  function showPlaylistPlaying() {
+    if (!playlistPage()) return;
+    const r = state?.queue?.[state.at?.r];
+    const id = enabled && r ? r.tracks?.[state.at.t]?.id ?? (r.pick !== "featured" ? r.pick : null) : null;
+    const tracks = playlistTracks ?? playlistData()?.tracks ?? [];
+    for (const li of document.querySelectorAll("#PlaylistPage .track-list-item")) {
+      const index = Number.parseInt(li.querySelector("button.play-pause-button[trackindex]")?.getAttribute("trackindex") ?? "", 10);
+      const mine = id != null && Number.isFinite(index) && String(tracks[index]?.id) === String(id);
+      li.classList.toggle("bct-pl-current", mine);
+      li.classList.toggle("bct-pl-playing", mine && Boolean(state?.playing));
+      if (!mine) continue;
+      const number = li.querySelector(".track-number");
+      if (number && !number.querySelector(".bct-pl-eq")) number.append(playlistEqualizer());
+      for (const spot of li.querySelectorAll(".over-art .play-pause-button, .over-art .play-pause-overlay")) {
+        if (!spot.querySelector(".bct-pl-icon")) spot.append(playlistIcon());
+      }
+    }
+  }
+  // Bandcamp draws the list after the page loads, adds rows as you scroll, and redraws a row
+  // (dropping what was added to it): marked again, once per frame at most.
+  let playlistWatched = false;
+  function watchPlaylist() {
+    if (playlistWatched || !playlistPage()) return;
+    const page = document.getElementById("PlaylistPage");
+    if (!page) return;
+    playlistWatched = true;
+    let queued = false;
+    new MutationObserver((records) => {
+      if (queued || !enabled) return;
+      // Only our own additions: nothing to do. (Our marks removed by a redraw: drawn again.)
+      const ours = (n) => n.nodeType === 1 && n.matches(".bct-pl-eq, .bct-pl-icon");
+      if (records.every((rec) => !rec.removedNodes.length && [...rec.addedNodes].every(ours))) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        showPlaylistPlaying();
+      });
+    }).observe(page, { childList: true, subtree: true });
+    showPlaylistPlaying();
+  }
+
   // Another player on the page (Bandcamp's, or a video) pauses the bar.
   document.addEventListener("play", (event) => {
     if (enabled && state?.playing && event.target instanceof HTMLMediaElement) send("pause");
@@ -794,10 +960,14 @@
     if (area !== "local" || !(KEY in changes)) return;
     const was = state?.playing;
     state = changes[KEY].newValue ?? null;
-    if (enabled && state?.playing && !was) for (const media of document.querySelectorAll("audio, video")) media.pause();
+    if (enabled && state?.playing && !was) {
+      for (const media of document.querySelectorAll("audio, video")) media.pause();
+      pausePlaylistPlayer();
+    }
     draw();
     showPagePlaying();
     showCoversPlaying();
+    showPlaylistPlaying();
   });
 
   Toolkit.follow("player", async (settings) => {
@@ -810,11 +980,13 @@
       if (enabled) {
         addPlayButtons();
         watchGrid();
+        watchPlaylist();
       }
       else {
         for (const b of document.querySelectorAll(".bct-pb")) b.remove();
         showPagePlaying();
       }
+      showPlaylistPlaying();
     };
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ready, { once: true });
     else ready();

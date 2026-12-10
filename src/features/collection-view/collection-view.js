@@ -186,7 +186,7 @@
         img.decoding = "async";
         cover.append(img);
       }
-      const star = el("button", "bct-cv-star", "☆");
+      const star = el("button", "bct-cv-star"); // drawn by the stylesheet, by aria-pressed
       star.type = "button";
       star.setAttribute("aria-pressed", "false");
       star.setAttribute("aria-label", `Favorite: ${item.t}`);
@@ -243,7 +243,7 @@
       pick.type = "checkbox";
       pick.setAttribute("aria-label", `Select ${item.t}`);
       tools.append(pick);
-      for (const [action, label, hint] of [["top", "⤒", "Move to top"], ["position", "#", "Move to position…"], ["bottom", "⤓", "Move to bottom"], ["folder", "📁", "Move to folder…"]]) {
+      for (const [action, label, hint] of [["top", "⤒", "Move to top"], ["bottom", "⤓", "Move to bottom"], ["folder", "📁", "Move to folder…"]]) {
         const button = el("button", "bct-cv-move", label);
         button.type = "button";
         button.dataset.action = action;
@@ -371,7 +371,6 @@
       if (done) dl.title = `Downloaded as ${BulkDownload.label(done.f)} on ${new Date(done.at).toLocaleDateString()}`;
       const on = isFavorite(e.item.k);
       const star = e.li.querySelector(".bct-cv-star");
-      star.textContent = on ? "★" : "☆";
       star.setAttribute("aria-pressed", String(on));
       star.title = on ? "Favorite (click to unmark)" : "Mark as favorite";
       const id = useFolders() ? state.folders.of[e.item.k] : null;
@@ -514,11 +513,23 @@
         ui.refresh.disabled = true;
         return;
       }
-      // Another fan's collection not cached yet: "Cache collection" caches it, then reads its
-      // genres too, as Refresh now does.
-      await refreshCache(true);
-      refreshLabel();
-      await scanGenres();
+      if (state.fetching) return;
+      // One scan at a time across tabs (background/scan-lock.js): another tab scanning a
+      // collection or a discography, and this one doesn't start (Bandcamp throttles two at once).
+      const whose = WISH ? "your wishlist" : state.own ? "your collection" : `${location.pathname.split("/")[1] ?? ""}'s collection`;
+      ui.refresh.disabled = true;
+      const lock = await ScanLock.acquire({ what: "collection", title: whose });
+      ui.refresh.disabled = false;
+      if (lock.busy) return showMessage(ScanLock.busyText(lock.busy));
+      try {
+        // Another fan's collection not cached yet: "Cache collection" caches it, then reads its
+        // genres too, as Refresh now does.
+        await refreshCache(true);
+        refreshLabel();
+        await scanGenres();
+      } finally {
+        lock.release();
+      }
     }
 
     // "Refresh now", or "Cache collection" on another fan's collection that isn't cached yet
@@ -840,11 +851,11 @@
         showGenreOrder();
         showGenres();
       });
-      // Albums / Tracks right after the search (then Name your price only, on another fan's collection); Genre right after Sort, then Favorites (your own collection only).
-      // Albums / Tracks right after the search; Genre right after Sort, then Favorites (your own collection only).
+      // Albums / Tracks right after the search, then Favorites (your own collection only) or Name
+      // your price (another fan's collection); Genre right after Sort.
       // The wishlist: Favorites right after Name your price.
       if (WISH) controls.append(search, kinds, nypWrap, favWrap, sortLabel, genreLabel, genreOrder, hiddenFilter);
-      else controls.append(search, kinds, ...(state.own ? [] : [nypWrap]), sortLabel, genreLabel, genreOrder, ...(state.own ? [favWrap] : []), hiddenFilter);
+      else controls.append(search, kinds, ...(state.own ? [favWrap] : [nypWrap]), sortLabel, genreLabel, genreOrder, hiddenFilter);
       // Queue mode: pick several items and play them, or add them to the player's queue. Shown only
       // while the player is on (CSS: html[data-bct-player-on]).
       const queueing = el("button", "bct-cv-button bct-cv-queue", "Queue albums");
@@ -1064,8 +1075,9 @@
       if (!keys.length) return;
       const O = CollectionOrder;
       const what = keys.length === 1 ? "1 item" : `${keys.length.toLocaleString()} items`;
-      if (action === "top") return saveOrder(O.moveTo(state.order, keys, 0), `Moved ${what} to the top.`);
-      if (action === "bottom") return saveOrder(O.moveTo(state.order, keys, Infinity), `Moved ${what} to the bottom.`);
+      // Top and bottom say nothing: the move shows in the grid (no "Moved 1 item…" message).
+      if (action === "top") return saveOrder(O.moveTo(state.order, keys, 0));
+      if (action === "bottom") return saveOrder(O.moveTo(state.order, keys, Infinity));
       if (action === "position") {
         const answer = prompt(`Move ${what} to which position in your whole order? (1 to ${state.order.length.toLocaleString()})`);
         const n = Number.parseInt(answer ?? "", 10);

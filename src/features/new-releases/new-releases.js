@@ -1,6 +1,7 @@
 // New releases tab (docs/plan-new-releases-tab.md): on your own profile page, logged in, a
 // "new releases" tab after Bandcamp's, listing the releases of artists you follow, newest
-// first, with a Name your price only checkbox, an artist filter and New marks. (No Albums /
+// first, with a Name your price only checkbox, an artist filter and New marks, and a Listened
+// box on each cover (the shared marks, shared/marks.js) with a Hide listened checkbox. (No Albums /
 // Tracks checkboxes: your feed's new-release stories are albums; Bandcamp announces standalone
 // tracks by email only, checked 2026-12-08.)
 // The list comes from your feed page (one request, the 40 Bandcamp shows there) and is kept in
@@ -13,7 +14,7 @@
 (() => {
   const root = document.documentElement;
   const FAVORITES_KEY = "favoriteArtists"; // written by favorite-artists.js
-  const STATE_KEY = "newReleasesState"; // remembered Name your price only checkbox
+  const STATE_KEY = "newReleasesState"; // remembered checkboxes (NYP only, favorites, hide listened)
   // Refreshing reads your feed back to where the last refresh read it, so it's usually one or
   // two requests: it starts when your profile page loads (if the last one is over 10 minutes
   // old), so the list is ready when you click the tab, and again on clicking the tab (if over a
@@ -65,7 +66,9 @@
     fanId: null,
     store: null, // { fetched, opened, items }
     newSince: null, // releases first seen after this are marked New
-    filters: { nyp: false, favs: false, artist: "" },
+    filters: { nyp: false, favs: false, listened: false, artist: "" },
+    marks: {}, // your Listened and favorite marks (shared/marks.js)
+    plays: {}, // play counts in the extension's player: owned and played counts as listened
     favorites: {}, // favorite artists (favorite-artists.js): { "<band id>": { name, at } }
     owned: new Set(),
     wishlist: new Set(),
@@ -242,7 +245,7 @@
     let text;
     if (state.lookingBack) text = `Looking further back… ${day}`;
     else if (state.store.back?.end) text = "That's the start of your feed.";
-    else if (at <= limit()) text = `Showing ${state.settings.keepDays} days, the limit set in the hub.`;
+    else if (at <= limit()) text = `Showing releases from the past ${state.settings.keepDays} days, the limit set in the extension settings.`;
     else text = `Looked back to ${day}. Scroll down to look further.`;
     ui.more.textContent = text;
     ui.moreButton.hidden = state.lookingBack || Boolean(state.store.back?.end) || at <= limit();
@@ -452,6 +455,24 @@
     state.owned = owned;
   }
 
+  // ---- Listened ----
+  // The same mark as the discography table's, the feed's and Discover's (shared/marks.js): your
+  // own when you set one, otherwise listened for releases you own and have played in the
+  // extension's player. Unticking one ticked for you is remembered (l: false), as there.
+
+  const playedOwned = (key) => Boolean(state.owned.has(key) && state.plays[key]?.n);
+  function isListened(key) {
+    const mark = state.marks[key]?.l;
+    return mark === undefined ? playedOwned(key) : mark;
+  }
+
+  function paintListened(box, item) {
+    box.checked = isListened(item.k);
+    box.title = !box.checked ? "Mark as listened"
+      : state.marks[item.k]?.l === undefined ? "Listened: you own this and have played it in the extension's player (click to untick)"
+      : "Listened (click to untick)";
+  }
+
   // ---- Drawing ----
 
   const artUrl = (id) => (id ? `https://f4.bcbits.com/img/a${String(id).padStart(10, "0")}_2.jpg` : "");
@@ -469,6 +490,7 @@
     return NewReleasesData.sorted(state.store.items).filter((item) =>
       (!f.nyp || NewReleasesData.isNameYourPrice(item)) &&
       (!f.favs || isFavoriteArtist(item)) &&
+      (!f.listened || !isListened(item.k)) &&
       (!needle || item.a.toLowerCase().includes(needle)));
   }
 
@@ -625,10 +647,22 @@
       });
       cover.append(heart);
     }
+    // Listened box on the cover's top-left corner. Its own click only: not the cover's link or
+    // the player's click on the cover (which would cancel the tick).
+    const listened = el("input", "bct-nr-listened");
+    listened.type = "checkbox";
+    listened.setAttribute("aria-label", `Listened: ${item.t}`);
+    paintListened(listened, item);
+    listened.addEventListener("click", (event) => event.stopPropagation());
+    listened.addEventListener("change", () => {
+      // With Hide listened on, the release leaves the list when the marks change (Marks.watch).
+      Marks.set(item.k, "l", listened.checked, { keepFalse: playedOwned(item.k) }).catch(() => paintListened(listened, item));
+    });
+    cover.append(listened);
     // × on the cover's top-right corner: dismiss it, here and in your feed's sidebar.
     const close = el("button", "bct-nr-dismiss", "×");
     close.type = "button";
-    close.title = "Dismiss: removes it from this list and from your feed's New Releases. Can't be undone.";
+    close.title = "Dismiss";
     close.setAttribute("aria-label", `Dismiss ${item.t}`);
     close.addEventListener("click", (event) => {
       event.preventDefault();
@@ -702,8 +736,8 @@
   // ---- The tab ----
 
   function saveFilters() {
-    const { nyp, favs } = state.filters;
-    browser.storage.local.set({ [STATE_KEY]: { nyp, favs } });
+    const { nyp, favs, listened } = state.filters;
+    browser.storage.local.set({ [STATE_KEY]: { nyp, favs, listened } });
   }
 
   let previousTab = null; // Bandcamp's tab that was active before ours
@@ -796,7 +830,7 @@
         saveFilters();
         draw();
       });
-      wrap.append(input, " Name your price only");
+      wrap.append(input, " NYP only");
       controls.append(wrap);
     }
     // Favorite artists only: marked with ☆ in the "following" tab (favorite-artists.js).
@@ -812,6 +846,20 @@
     });
     favWrap.append(favs, " Favorite artists only");
     controls.append(favWrap);
+    // Hide listened: releases you've ticked Listened (the box on each cover).
+    const listenedWrap = el("label");
+    listenedWrap.title = "Hides releases you've marked as listened (the box on each cover's top-left corner).";
+    const hideListened = el("input");
+    hideListened.type = "checkbox";
+    hideListened.name = "hideListened";
+    hideListened.checked = state.filters.listened;
+    hideListened.addEventListener("change", () => {
+      state.filters.listened = hideListened.checked;
+      saveFilters();
+      draw();
+    });
+    listenedWrap.append(hideListened, " Hide listened");
+    controls.append(listenedWrap);
 
     const artist = el("input", "bct-nr-artistfilter");
     artist.type = "search";
@@ -864,15 +912,40 @@
     const profile = parts.length === 1 || ["wishlist", "followers", "following", "playlists"].includes(parts[1]);
     if (!profile || !blob.fan_data?.is_own_page) return;
     state.fanId = fanId;
-    const stored = await browser.storage.local.get([storeKey(), STATE_KEY, FAVORITES_KEY]);
+    const stored = await browser.storage.local.get([storeKey(), STATE_KEY, FAVORITES_KEY, "plays"]);
     state.favorites = stored[FAVORITES_KEY] ?? {};
     state.filters.favs = Boolean(stored[STATE_KEY]?.favs);
+    state.filters.listened = Boolean(stored[STATE_KEY]?.listened);
+    state.plays = stored.plays ?? {};
+    state.marks = await Marks.load();
+    // Owned (for "owned and played counts as listened") is loaded each time the tab opens; before
+    // that, only when Hide listened changes the tab's count (the cached collection can be MBs).
+    if (state.filters.listened) await loadLibrary();
     state.store = stored[storeKey()] ?? { fetched: 0, opened: null, items: {} };
     state.filters.nyp = Boolean(stored[STATE_KEY]?.nyp); // older saves also had albums and tracks
     if (!buildUi()) return;
     started = true;
     state.newSince = state.store.opened ?? null;
     tabLabel();
+    // Listened marks set here, in another tab or by another feature; plays from the player.
+    // With Hide listened off, the boxes are repainted in place (the list stays, and the box
+    // just clicked keeps its focus); with it on, the list is drawn again.
+    const listenedChanged = () => {
+      if (state.filters.listened) return draw();
+      for (const box of ui.grid.querySelectorAll(".bct-nr-listened")) {
+        const item = state.store.items[box.closest(".bct-nr-item")?.dataset.key];
+        if (item) paintListened(box, item);
+      }
+    };
+    Marks.watch((marks) => {
+      state.marks = marks;
+      listenedChanged();
+    });
+    browser.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local" || !changes.plays) return;
+      state.plays = changes.plays.newValue ?? {};
+      listenedChanged();
+    });
     browser.storage.onChanged.addListener((changes, area) => {
       if (area !== "local" || !changes[FAVORITES_KEY]) return;
       state.favorites = changes[FAVORITES_KEY].newValue ?? {};

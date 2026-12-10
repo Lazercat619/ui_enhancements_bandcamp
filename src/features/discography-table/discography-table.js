@@ -427,6 +427,14 @@
     if (!todo.length) return showMessage("Every release is already scanned.");
     const run = { stop: false };
     state.scanning = run;
+    // One scan at a time across tabs (background/scan-lock.js): another tab scanning a
+    // discography or a collection, and this one doesn't start (Bandcamp throttles two at once).
+    const lock = await ScanLock.acquire({ what: "discography", title: document.querySelector("#band-name-location .title")?.textContent.trim() || location.hostname });
+    if (lock.busy) {
+      state.scanning = null;
+      return showMessage(ScanLock.busyText(lock.busy));
+    }
+    showMessage("");
     ui.root.classList.add("bct-scanning");
     ui.progress.max = todo.length;
     const failed = [];
@@ -446,6 +454,7 @@
       }
       if (network && i < todo.length - 1 && !run.stop) await sleep(state.settings.delay);
     }
+    lock.release();
     ui.progress.value = ui.progress.max;
     state.scanning = null;
     ui.root.classList.remove("bct-scanning");

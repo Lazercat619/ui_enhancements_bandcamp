@@ -102,6 +102,7 @@ in memory; everything lasting is in `storage.local`.
 | `playlists.js` | `playlist:*` | Edit playlists through Bandcamp's Subsonic server: reads (or, from the hub's switch, makes) your Subsonic login, lists, reads, saves (one whole-list replace, sent as `songId[]`, read back), adds, deletes and restores playlists, and checks ownership (Subsonic answers only for your collection). Keeps a backup before each change. Uses `shared/md5.js` for Subsonic's token. |
 | `downloads.js` | `download:*` | Saves bulk downloads with the `downloads` API, under `Bandcamp/Artist - Title.ext`. |
 | `content-scripts.js` | (storage changes) | Registers the enabled features' scripts. |
+| `scan-lock.js` | `scan:begin`, `scan:alive`, `scan:end` | One scan at a time across tabs (collection view's Refresh now / Scan collection, the discography table's Scan releases / Rescan all): the holder (tab, what, title) in `storage.session`, renewed every 10 s by its tab (`shared/scan-lock.js`), free once 30 s old or when its tab closes; a scan asked for meanwhile doesn't start and says which tab is scanning. |
 | `cache-expiry.js` | (startup, install, the keep setting changing; Bandcamp tabs' addresses) | Notes your visits to fans' profiles and artists' discographies (`visits`), and removes other fans' cached data (`fan:`, `othercollection:`, `otherfollowing:`, `otherfollowedgenres:`) and artists' details (`artist:`) read and last visited longer ago than `cachedData.keepDays`. |
 | `background.js` | `open:sifter` | The toolbar button: opens or focuses the hub. |
 
@@ -119,7 +120,8 @@ in memory; everything lasting is in `storage.local`.
   release's page (`shared/wishlist.js`), as Bandcamp's own heart button does.
 - **Scans** (genres in the collection view, release details in the discography table, track
   counts in the feed) read one release at a time, pause 0.5 s after each network request, and
-  back off with doubling waits when throttled. Two readers at once got throttled (2026-12-08).
+  back off with doubling waits when throttled. Two readers at once got throttled (2026-12-08),
+  so only one scan runs at a time across every tab (`background/scan-lock.js`, 2026-12-09).
 
 ## Storage
 

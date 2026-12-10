@@ -25,7 +25,9 @@
     }
     const name = li.querySelector(".fan-username")?.textContent.trim() || "this artist";
     const on = Boolean(favorites[id]);
-    star.textContent = on ? "★" : "☆";
+    // Drawn by the stylesheet (a mask, by aria-pressed), not a text glyph: a font's ★ sits off
+    // centre in a round button (as artist-star.js).
+    star.textContent = "";
     star.setAttribute("aria-pressed", String(on));
     star.setAttribute("aria-label", `Favorite artist: ${name}`);
     star.title = on ? "Unmark as favorite" : "Mark as a favorite";

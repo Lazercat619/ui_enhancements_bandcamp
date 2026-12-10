@@ -1,0 +1,36 @@
+// One scan at a time across tabs (background/scan-lock.js), page side. Defines globalThis.ScanLock.
+//   const lock = await ScanLock.acquire({ what: "collection", title: "…" });
+//   if (lock.busy) → show ScanLock.busyText(lock.busy) and don't scan
+//   … scan … ; lock.release();
+// While held, the lock is renewed every 10 s; leaving the page releases it.
+(() => {
+  if (globalThis.ScanLock) return;
+  const RENEW = 10 * 1000;
+  const send = (message) => browser.runtime.sendMessage(message).catch(() => null);
+
+  async function acquire({ what = "", title = "" } = {}) {
+    const answer = await send({ type: "scan:begin", what, title: title || document.title, url: location.href });
+    // No answer (the extension reloaded): scan anyway rather than never.
+    if (answer?.busy) return { busy: answer.busy };
+    const timer = setInterval(() => send({ type: "scan:alive" }), RENEW);
+    const onHide = () => release();
+    let released = false;
+    function release() {
+      if (released) return;
+      released = true;
+      clearInterval(timer);
+      removeEventListener("pagehide", onHide);
+      send({ type: "scan:end" });
+    }
+    addEventListener("pagehide", onHide);
+    return { busy: null, release };
+  }
+
+  function busyText(busy) {
+    const where = busy.what === "discography" ? "an artist's discography" : busy.what === "collection" ? "a collection" : "something";
+    const name = busy.title ? ` (${busy.title})` : "";
+    return `Another tab is already scanning ${where}${name}. Only one scan may run at a time.`;
+  }
+
+  globalThis.ScanLock = { acquire, busyText };
+})();
