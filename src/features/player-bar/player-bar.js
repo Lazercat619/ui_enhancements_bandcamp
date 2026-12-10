@@ -583,7 +583,13 @@
     if (event.type !== "click") return;
     if (li.closest("#wishlist-items")) playWishlist(li);
     else if (otherFan() && li.closest("#collection-items")) playWishlist(li, "#collection-items");
-    else playUrl(url);
+    else playUrl(url, { key: itemKey(li) });
+  }
+  // A collection grid item's key ("a123" / "t456"): what reads a release made private (its page
+  // answers 404) from Bandcamp's player data instead.
+  function itemKey(li) {
+    const type = li.dataset.tralbumtype;
+    return (type === "a" || type === "t") && li.dataset.tralbumid ? `${type}${li.dataset.tralbumid}` : null;
   }
 
   // The wishlist tab: a cover plays that item's featured track only (the one Bandcamp's own
@@ -592,11 +598,10 @@
   function wishlistItem(li) {
     const url = li.querySelector("a.item-link")?.href;
     if (!url) return null;
-    const type = li.dataset.tralbumtype;
     const text = (selector) => li.querySelector(selector)?.textContent.replace(/\s+/g, " ").trim() ?? "";
     return {
       url,
-      key: (type === "a" || type === "t") && li.dataset.tralbumid ? `${type}${li.dataset.tralbumid}` : null,
+      key: itemKey(li),
       title: text(".collection-item-title"),
       artist: text(".collection-item-artist").replace(/^by\s+/i, ""),
       art: li.querySelector("img.collection-item-art")?.src || null,
@@ -721,7 +726,7 @@
   // `track` (an index) or `trackId`, that track: in a release already queued, it jumps there.
   // key, title, artist, art: what's known of it, for the queue if it's added to the end.
   function playUrl(url, { track = null, trackId = null, key = null, title = "", artist = "", art = null, from = null } = {}) {
-    startPlaying({ key, url, track, trackId }, () => send("play", { url, track: track ?? 0, trackId, from }), { url, key, title, artist, art, pick: null, from });
+    startPlaying({ key, url, track, trackId }, () => send("play", { url, key, track: track ?? 0, trackId, from }), { url, key, title, artist, art, pick: null, from });
   }
   // The collection view's Add selected to queue: { list } of items to add to the end; the
   // answer ({ added, skipped } or { error }) comes back as "bct-player-enqueued".
