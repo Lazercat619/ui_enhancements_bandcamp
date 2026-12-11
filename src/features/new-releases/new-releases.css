@@ -234,3 +234,29 @@ html[data-bct-following-search] .bct-fs-searching .expand-container { display: n
 /* Bandcamp underlines every button on hover (button:hover); not this one. */
 .followeer .genre-info .bct-fg-unfollow:hover { border-color: #c0392b; color: #c0392b; text-decoration: none; }
 .followeer .genre-info .bct-fg-unfollow:disabled { opacity: 0.6; cursor: progress; }
+
+/* Preorders: a ribbon across the cover's top-right corner, as on Bandcamp's own grids. It lets
+   clicks through to the cover. The dismiss × stays above it. */
+.bct-nr-preorder {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 84px;
+  height: 84px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.bct-nr-preorder[hidden] { display: none; }
+.bct-nr-preorder > span {
+  position: absolute;
+  top: 17px;
+  right: -31px;
+  width: 120px;
+  transform: rotate(45deg);
+  background: #1da0c3;
+  color: #fff;
+  font: 600 12px/20px sans-serif;
+  text-align: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+.bct-nr .bct-nr-dismiss { z-index: 1; }

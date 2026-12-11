@@ -566,7 +566,7 @@
         const answer = await send({ type: "release:get", key: item.k, bandId: item.bid });
         network ||= answer.network;
         const tracks = answer.entry.tracks ?? [];
-        details.set(item.k, { seconds: tracks.reduce((sum, t) => sum + (t.d || 0), 0), tracks: tracks.length, price: answer.entry.price });
+        details.set(item.k, { seconds: tracks.reduce((sum, t) => sum + (t.d || 0), 0), tracks: tracks.length, price: answer.entry.price, release: answer.entry.release });
       } catch {
         details.set(item.k, null);
       }
@@ -577,12 +577,21 @@
     detailsRunning = false;
   }
 
+  // A preorder by the feed's data, or by the release details once read (newer: a preorder kept in
+  // the list since is out by now); no longer once its release day, from the details, has passed.
+  function isPreorder(item) {
+    const known = details.get(item.k);
+    const flagged = known?.price ? known.price.preorder : item.price.preorder;
+    return ReleaseFormat.isPreorder(flagged, known?.release);
+  }
+
   // "48 min · 12 tracks" for albums, "3:45" for a track; also the price from the details,
   // which knows free downloads (the feed's data can't tell them from name your price).
   function showDetails(item) {
     const li = ui?.grid.querySelector(`li[data-key="${item.k}"]`);
     const known = details.get(item.k);
     if (!li) return;
+    li.querySelector(".bct-nr-preorder").hidden = !isPreorder(item);
     const cell = li.querySelector(".bct-nr-duration");
     if (known === undefined) {
       cell.textContent = "";
@@ -644,6 +653,11 @@
     const play = el("span", "bct-nr-play");
     play.setAttribute("aria-hidden", "true");
     cover.append(play);
+    // A ribbon across the top-right corner on preorders, under the dismiss ×.
+    const ribbon = el("span", "bct-nr-preorder");
+    ribbon.append(el("span", null, "Pre-order"));
+    ribbon.hidden = !isPreorder(item);
+    cover.append(ribbon);
     cover.addEventListener("click", (event) => {
       if (!document.documentElement.hasAttribute("data-bct-player-on") || event.button !== 0) return;
       event.preventDefault();

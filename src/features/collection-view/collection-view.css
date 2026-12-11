@@ -576,3 +576,28 @@ html[data-bct-cview] .missing-purchases-wrapper { display: none !important; }
 /* Bandcamp's collection controls row (its search box and those links) while the toolkit view,
    which has its own search, shows the collection: no empty gap under the tabs. */
 html[data-bct-cview]:has(#collection-grid.active .bct-cv) #owner-controls.collection-controls { display: none !important; }
+
+/* Preorders: a ribbon across the cover's top-right corner, as on Bandcamp's own grids. It lets
+   clicks through to the cover. */
+.bct-cv-preorder {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 84px;
+  height: 84px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.bct-cv-preorder[hidden] { display: none; }
+.bct-cv-preorder > span {
+  position: absolute;
+  top: 17px;
+  right: -31px;
+  width: 120px;
+  transform: rotate(45deg);
+  background: #1da0c3;
+  color: #fff;
+  font: 600 12px/20px sans-serif;
+  text-align: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}

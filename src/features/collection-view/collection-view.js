@@ -78,11 +78,12 @@
 
     // ---- Fetching ------------------------------------------------------------------------------
 
-    const CACHE_VERSION = 3; // 3: band IDs (bid), for reading genres
+    // 3: band IDs (bid), for reading genres; 4: preorders (po).
+    const CACHE_VERSION = 4;
     // Another fan's collection: 4 adds their favorite tracks (ft), 5 how many collections each item
-    // appears in (ac). Your own stays at 3, so it isn't read again.
-    const OTHER_CACHE_VERSION = 5;
-    const WISH_CACHE_VERSION = 1; // the wishlist
+    // appears in (ac), 6 preorders (po).
+    const OTHER_CACHE_VERSION = 6;
+    const WISH_CACHE_VERSION = 2; // the wishlist; 2: preorders (po)
     const cacheVersion = () => (WISH ? WISH_CACHE_VERSION : state.own ? CACHE_VERSION : OTHER_CACHE_VERSION);
 
     // A wishlist item's price, from Bandcamp's wishlist data, in the release details' form
@@ -113,6 +114,9 @@
         // How many fans' collections it appears in (Bandcamp's "appears in N collections").
         ac: typeof raw.also_collected_count === "number" ? raw.also_collected_count : null,
         ...(WISH ? { pr: apiPrice(raw) } : {}),
+        // A preorder when fetched (only stored when true, to keep the cache small): the cover's
+        // ribbon, until its release day passes (isPreorder).
+        ...(raw.is_preorder ? { po: true } : {}),
       };
     }
 
@@ -222,6 +226,11 @@
         listened.setAttribute("aria-label", `Listened: ${item.t}`);
         cover.append(listened);
       }
+      // A ribbon across the top-right corner on preorders (updateItem shows it).
+      const ribbon = el("span", "bct-cv-preorder");
+      ribbon.append(el("span", null, "Pre-order"));
+      ribbon.hidden = true;
+      cover.append(ribbon);
       // Shown on hover while the player is on: a click on the cover plays the release in the bar.
       const play = el("span", "bct-cv-play");
       play.setAttribute("aria-hidden", "true");
@@ -356,6 +365,13 @@
       return mark === undefined ? playedOwned(key) : mark;
     }
 
+    // Flagged as a preorder by the cached collection or wishlist, or by the release details read
+    // with the genres; no longer once its release day (read with them too) has passed.
+    function isPreorder(item) {
+      const flagged = item.po || item.pr?.preorder || state.facts[item.k]?.p?.preorder;
+      return ReleaseFormat.isPreorder(flagged, state.released[item.k]);
+    }
+
     // Selection tick, star and folder mark of a drawn item.
     function updateItem(e) {
       const listened = e.li.querySelector(".bct-cv-listened");
@@ -379,6 +395,7 @@
         lengthLine.hidden = !lengthLine.textContent;
         priceLine.hidden = !priceLine.textContent;
       }
+      e.li.querySelector(".bct-cv-preorder").hidden = !isPreorder(e.item);
       const pick = e.li.querySelector(".bct-cv-pick");
       pick.checked = state.selected.has(e.item.k);
       pick.disabled = (state.downloading && !e.item.d) || (state.queueing && !e.item.u);

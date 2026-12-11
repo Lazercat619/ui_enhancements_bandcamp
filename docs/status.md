@@ -5,7 +5,7 @@ Last updated 2026-12-10. Read this first when resuming, after `architecture.md`.
 ## Now
 
 - **UI Enhancements for Bandcamp**, add-on ID `ui-enhancements-bandcamp@lazercat619`, version
-  0.4.5. Not published on addons.mozilla.org yet.
+  0.4.6. Not published on addons.mozilla.org yet.
 - Branch `develop`, pushed to GitHub; not merged into `main`.
 - Every feature in the hub is built and checked live on desktop Firefox; `features.md` lists
   each one with what was tested and what wasn't.

@@ -54,11 +54,18 @@
     return new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   }
 
+  // Still a preorder: Bandcamp said so (`flagged`, from data that may be old: a cached collection,
+  // the feed) and its release day, when known, hasn't come yet. Bandcamp gives a preorder's future
+  // release day as its release_date, so a past one means it's out.
+  function isPreorder(flagged, release, now = Date.now()) {
+    return Boolean(flagged) && !(release && release <= now);
+  }
+
   // The version of the release details kept as storage.local "release:<key>" (written by
   // background/releases.js): one number for the background and the pages that read the records
   // (the discography table counts older ones as not scanned). 3: tracks say whether they can be
   // streamed (s).
   const DETAILS_VERSION = 3;
 
-  globalThis.ReleaseFormat = { money, priceLabel, priceRank, duration, longDuration, date, DETAILS_VERSION };
+  globalThis.ReleaseFormat = { money, priceLabel, priceRank, duration, longDuration, date, isPreorder, DETAILS_VERSION };
 })();

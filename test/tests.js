@@ -233,6 +233,11 @@ await test("prices: sort order is free, name your price, by amount, not for sale
     .map((p) => [R(p), ReleaseFormat.priceLabel(p)]).sort((a, b) => a[0] - b[0]).map((x) => x[1].replace(/\s/g, " "));
   eq(order, ["Free", "Name your price", "£0.50 or more", "£5 or more", "Not for sale"]);
 });
+await test("preorders: flagged and not released yet", () => {
+  const P = ReleaseFormat.isPreorder, now = Date.UTC(2026, 11, 10);
+  eq([P(true, null, now), P(true, now + 1, now), P(true, now - 1, now), P(false, now + 1, now), P(undefined, null, now)],
+     [true, true, false, false, false]);
+});
 await test("durations", () => {
   eq([ReleaseFormat.duration(186), ReleaseFormat.duration(4659), ReleaseFormat.longDuration(368), ReleaseFormat.longDuration(4659)],
      ["3:06", "1:17:39", "6 min", "1 h 18 min"]);
