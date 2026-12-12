@@ -63,3 +63,46 @@ html[data-bct-discover] .bct-dc-listened {
 html[data-bct-discover] li.results-grid-item:hover .bct-dc-listened,
 html[data-bct-discover] .bct-dc-listened:is(:focus-visible, :checked) { opacity: 1; }
 @media (hover: none) { html[data-bct-discover] .bct-dc-listened { opacity: 1; } }
+
+/* The play button on each cover drawn as the collection toolkit view's (.bct-cv-play, asked
+   2026-12-11): a round 46 px button in the middle, shown on hover. Bandcamp's own button
+   (.play-pause-button.over-image) already covers the whole cover, with its icon in the bottom-left
+   corner: its icons are hidden (and the player bar's, player-bar.js showDiscoverPlaying) and ours
+   drawn in the middle. While the result plays (Bandcamp's player: aria-label "Pause"; the
+   extension's player: .bct-dc-playing) it stays shown, with a pause icon; in the bar but paused
+   (.bct-dc-current), shown with a play icon. Clicks are Bandcamp's button's, as before. */
+html[data-bct-discover] li.results-grid-item .play-pause-button.over-image > svg { display: none !important; }
+html[data-bct-discover] li.results-grid-item .play-pause-button.over-image::before,
+html[data-bct-discover] li.results-grid-item .play-pause-button.over-image::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  pointer-events: none;
+}
+html[data-bct-discover] li.results-grid-item .play-pause-button.over-image::before {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+}
+html[data-bct-discover] li.results-grid-item .play-pause-button.over-image::after {
+  width: 23px;
+  height: 23px;
+  background: #fff;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 5v14l11-7z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 5v14l11-7z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+html[data-bct-discover] li.results-grid-item .play-pause-button.over-image:is([aria-label="Pause"], .bct-dc-playing)::after {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 5h4v14H6zM14 5h4v14h-4z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 5h4v14H6zM14 5h4v14h-4z'/%3E%3C/svg%3E");
+}
+html[data-bct-discover] li.results-grid-item .play-pause-button.over-image:is(:hover, :focus-visible, [aria-label="Pause"], .bct-dc-current)::before,
+html[data-bct-discover] li.results-grid-item .play-pause-button.over-image:is(:hover, :focus-visible, [aria-label="Pause"], .bct-dc-current)::after { opacity: 1; }
+html[data-bct-discover] li.results-grid-item .play-pause-button.over-image:hover::before { background: rgba(0, 0, 0, 0.85); }
+@media (hover: none) {
+  html[data-bct-discover] li.results-grid-item .play-pause-button.over-image::before,
+  html[data-bct-discover] li.results-grid-item .play-pause-button.over-image::after { opacity: 0.85; }
+}
