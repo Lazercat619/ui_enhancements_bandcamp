@@ -50,24 +50,37 @@ It stops at the first problem with an `ERROR:` line saying what to fix.
 ## Releases on GitHub
 
 `.github/workflows/release.yml` publishes a release on the repository's Releases tab whenever a
-version tag is pushed. After the version bump is committed and merged into `main`:
+version tag is pushed. After the version bump is committed and pushed to `chrome`:
 
 ```sh
-git tag v0.4.6                          # the commit on main with version 0.4.6
-git push --atomic origin main v0.4.6    # main and the tag together
+git tag v0.4.6                            # the commit on chrome with version 0.4.6
+git push --atomic origin chrome v0.4.6    # chrome and the tag together
 ```
 
 The workflow:
 
 1. Checks that the tag is `v` + the version in `src/manifest.json`, and that the tagged commit
-   is on `main` (push `main` before or with the tag, never after).
-2. Runs `sh scripts/build-xpi.sh` (version check, vendored files, lint, build, package check).
-   The tests aren't run: they need Firefox. Run `--test` locally before tagging.
+   is on `chrome` (push `chrome` before or with the tag, never after).
+2. Runs `sh scripts/build-xpi.sh` and `sh scripts/build-crx.sh --key <key>` to build the Firefox
+   `.xpi` and Chrome `.crx`. The tests aren't run: they need Firefox. Run `--test` locally before
+   tagging.
 3. Creates the release named after the tag, with the tagged commit's message as its notes and
-   `ui-enhancements-for-bandcamp-<version>.xpi` attached.
+   `ui-enhancements-for-bandcamp-<version>.xpi` and `ui-enhancements-for-bandcamp-<version>.crx`
+   attached.
 
-The attached package is **unsigned**: release Firefox loads it only temporarily. For a
-permanent install, sign it with `--sign` (below) or install it from AMO.
+The `.xpi` is **unsigned**: release Firefox loads it only temporarily. For a permanent install,
+sign it with `--sign` (below) or install it from AMO. The `.crx` is signed with the persistent
+Chrome key stored in the repository's `CHROME_EXTENSION_PRIVATE_KEY` Actions secret.
+
+### Chrome release key
+
+Generate the key once with `sh scripts/build-crx.sh`; without `--key`, the script creates
+`dist/ui-enhancements-for-bandcamp.pem`. Set the repository Actions secret
+`CHROME_EXTENSION_PRIVATE_KEY` to the contents of that PEM file. Back up this key securely and
+keep using the same key for every release: Chrome derives the extension ID from it, so replacing
+it changes the ID and prevents existing installs from receiving updates. The workflow writes the
+secret to a temporary file, uses it to build the `.crx`, and removes the file when the build step
+finishes.
 
 If a run fails, fix the problem, then move the tag (`git tag -f v0.4.6 <commit>`,
 `git push -f origin v0.4.6`); if the release was already created, delete it on GitHub first.

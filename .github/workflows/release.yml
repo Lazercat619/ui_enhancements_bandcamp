@@ -1,5 +1,5 @@
-# Builds the .xpi and publishes it as a GitHub release when a version tag (v1.2.3) is pushed.
-# The tag must point at a commit on main and match the version in src/manifest.json.
+# Builds the .xpi and .crx and publishes them as a GitHub release when a version tag is pushed.
+# The tag must point at a commit on chrome and match the version in src/manifest.json.
 # See docs/build-and-sign.md, "Releases on GitHub".
 name: Release
 
@@ -19,7 +19,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Check the tag is on main and matches the version
+      - name: Check the tag is on chrome and matches the version
         run: |
           tag="${GITHUB_REF_NAME}"
           version=$(node -p "require('./src/manifest.json').version")
@@ -27,9 +27,9 @@ jobs:
             echo "::error::Tag $tag doesn't match src/manifest.json's version $version (expected v$version)."
             exit 1
           fi
-          git fetch origin main
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "::error::Tag $tag points at a commit that isn't on main. Push main first, then the tag."
+          git fetch origin chrome
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/chrome; then
+            echo "::error::Tag $tag points at a commit that isn't on chrome. Push chrome first, then the tag."
             exit 1
           fi
 
@@ -44,13 +44,28 @@ jobs:
       - name: Lint, build and check the package
         run: sh scripts/build-xpi.sh
 
+      - name: Build signed Chrome package
+        env:
+          CHROME_EXTENSION_PRIVATE_KEY: ${{ secrets.CHROME_EXTENSION_PRIVATE_KEY }}
+        run: |
+          if [ -z "$CHROME_EXTENSION_PRIVATE_KEY" ]; then
+            echo "::error::Set the CHROME_EXTENSION_PRIVATE_KEY repository secret to the persistent Chrome extension PEM key."
+            exit 1
+          fi
+          key="$RUNNER_TEMP/chrome-extension.pem"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$CHROME_EXTENSION_PRIVATE_KEY" > "$key"
+          chmod 600 "$key"
+          sh scripts/build-crx.sh --key "$key"
+
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           xpi="dist/ui-enhancements-for-bandcamp-${GITHUB_REF_NAME#v}.xpi"
+          crx="dist/ui-enhancements-for-bandcamp-${GITHUB_REF_NAME#v}.crx"
           git log -1 --format=%B "$GITHUB_SHA" > release-notes.md
-          gh release create "$GITHUB_REF_NAME" "$xpi" \
+          gh release create "$GITHUB_REF_NAME" "$xpi" "$crx" \
             --title "$GITHUB_REF_NAME" \
             --notes-file release-notes.md \
             --verify-tag
