@@ -43,13 +43,17 @@
   }
 
   // From its page; when that can't be read (a release made private or removed, still in your
-  // collection), from Bandcamp's player data for its key (PlayerData.readTracklist).
+  // collection, or one whose bandcamp.com address redirects to the artist's custom domain, which
+  // the extension may have no permission to read), from Bandcamp's player data for its key
+  // (PlayerData.readTracklist).
   async function readRelease(url, key = null) {
-    const response = await fetch(url, { credentials: "include" });
-    const found = response.ok ? PlayerData.releaseFromHtml(await response.text(), url) : null;
+    const response = await fetch(url, { credentials: "include" }).catch((err) => err);
+    const failed = response instanceof Error;
+    const found = !failed && response.ok ? PlayerData.releaseFromHtml(await response.text(), url) : null;
     if (found) return found;
     const fallback = await PlayerData.readTracklist(key, url).catch(() => null);
     if (fallback) return fallback;
+    if (failed) throw response;
     throw new Error(response.ok ? "no track list on its page" : `its page answered HTTP ${response.status}`);
   }
 

@@ -50,10 +50,11 @@
   }
 
   // A release's track list from its page, else from Bandcamp's player data (a release made
-  // private or removed; the Player tab does the same when it's already open).
+  // private or removed, or redirected to a custom domain the extension can't read; the Player tab
+  // does the same when it's already open).
   async function readRelease(url, key = null) {
-    const response = await fetch(url, { credentials: "include" });
-    const found = response.ok ? PlayerData.releaseFromHtml(await response.text(), url) : null;
+    const response = await fetch(url, { credentials: "include" }).catch(() => null);
+    const found = response?.ok ? PlayerData.releaseFromHtml(await response.text(), url) : null;
     return found ?? PlayerData.readTracklist(key, url).catch(() => null);
   }
 

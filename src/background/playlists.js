@@ -371,8 +371,9 @@
       let wanted = null;
       if (Array.isArray(trackIds)) wanted = trackIds.map((t) => `t:${t}`);
       else if (pick === "featured" && url) {
-        const page = await inLane(() => fetch(url, { credentials: "include" }));
-        const featured = page.ok ? PlayerData.releaseFromHtml(await page.text(), url)?.featured : null;
+        // A custom domain the extension can't read makes the fetch throw: then the first song.
+        const page = await inLane(() => fetch(url, { credentials: "include" })).catch(() => null);
+        const featured = page?.ok ? PlayerData.releaseFromHtml(await page.text(), url)?.featured : null;
         wanted = [featured != null ? `t:${featured}` : songs[0]].filter(Boolean);
       } else if (pick != null && pick !== "featured") wanted = [`t:${pick}`];
       const mine = new Set(songs);
