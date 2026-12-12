@@ -16,3 +16,4 @@ docs/plan-*.md
 
 # Local Claude Code notes (links to the plans above); never commit.
 CLAUDE.local.md
+.claude/
