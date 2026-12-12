@@ -137,10 +137,10 @@ await test("settings: the cache settings in months, carried over from the days a
   all = await Toolkit.load();
   eq([all.cachedData.unusedMonths, all.newReleasesTab.keepMonths], [24, 1]);
 });
-await test("settings: the Discover filters are off, and each filter too", async () => {
+await test("settings: the Discover filters are on, and each filter off", async () => {
   fakeStorage({});
   const all = await Toolkit.load();
-  eq(all.discoverFilters, { enabled: false, hideListened: false, hideDisliked: false, hideTracks: false, nyp: false, coverSize: 200 });
+  eq(all.discoverFilters, { enabled: true, hideListened: false, hideDisliked: false, hideTracks: false, nyp: false, coverSize: 200 });
   eq(all.feedFilters.hideDisliked, false);
   // The cover size: Bandcamp's own (200) by default, 150 to 250 px.
   fakeStorage({ features: { discoverFilters: { coverSize: 900 } } });

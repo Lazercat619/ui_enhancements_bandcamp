@@ -3,13 +3,13 @@
 (() => {
   if (globalThis.Toolkit) return;
 
-  // Features are off until turned on in the hub.
+  // Features are on by default (the hub's switches turn them off).
   const FEATURES = {
     // "Custom user profile layout" in the hub: every change to profile pages (the toolkit view,
     // and the new releases tab below, whose switch follows this one). Its id is still
     // collectionView, so the stored settings carry over.
     collectionView: {
-      enabled: false, // the toolkit view in place of Bandcamp's collection grid, and the rest
+      enabled: true, // the toolkit view in place of Bandcamp's collection grid, and the rest
       // The toolkit view's cover size in px, 100 to 300 (the hub's slider). It was the collection
       // layout's until 2026-12-09, used by both; now only the toolkit view has one.
       gridSize: 180,
@@ -25,7 +25,7 @@
       keepMonths: 6,
     },
     feedFilters: {
-      enabled: false, // the filter bar on your feed
+      enabled: true, // the filter bar on your feed
       kindsOff: [], // kinds of story hidden: nr, fp (fan activity: purchases, also bought, new followers), df, other
       nyp: false, // name your price only
       hidePreorders: false,
@@ -39,7 +39,7 @@
     },
     // "Custom Discover page layout" in the hub: the filter bar on bandcamp.com/discover.
     discoverFilters: {
-      enabled: false,
+      enabled: true,
       hideListened: false, // releases you've marked Listened, or own and have played
       hideDisliked: false, // releases sold by artists and labels you dislike (shared/disliked.js)
       hideTracks: false, // single tracks, and albums of one track
@@ -53,10 +53,10 @@
     // Add to playlist on release pages and in the collection view, Save queue as playlist in the
     // player. Turning it on in the hub reads (or makes) your Subsonic login.
     playlists: {
-      enabled: false,
+      enabled: true,
     },
     player: {
-      enabled: false, // the bar at the bottom of Bandcamp's pages and the play buttons
+      enabled: true, // the bar at the bottom of Bandcamp's pages and the play buttons
       continueQueue: true, // go on to the next release in the queue
     },
     // Not a page feature: how long cached "other data" (shared/cache-kinds.js: other fans,
@@ -68,21 +68,21 @@
       unusedMonths: 6, // 1 to 24 months
     },
     darkMode: {
-      enabled: false, // every page of bandcamp.com and Bandcamp Daily dark (not artists' pages)
+      enabled: true, // every page of bandcamp.com and Bandcamp Daily dark (not artists' pages)
     },
     // "Custom album page layout" in the hub: every change to album and track pages. Its id is
     // still supporterCards, the first of them, so the stored on/off setting carries over.
     supporterCards: {
-      enabled: false, // so far: fans' numbers on their icons in "supported by"
+      enabled: true, // so far: fans' numbers on their icons in "supported by"
     },
     // "Custom artist discography layout" in the hub: every change to artists' discography pages.
     // Its id is still discographyTable, the first of them, so the stored settings carry over.
     discographyTable: {
-      enabled: false,
+      enabled: true,
       view: "table", // "table" or "bandcamp", switched on the artist's page
-      // ms between requests while scanning: 0.75 s in Chrome, 0.5 s in Firefox (platform.js loads
+      // ms between requests while scanning: 1 s in Chrome, 0.5 s in Firefox (platform.js loads
       // first and tells which).
-      delay: globalThis.Platform?.isChrome ? 750 : 500,
+      delay: globalThis.Platform?.isChrome ? 1000 : 500,
     },
   };
 
