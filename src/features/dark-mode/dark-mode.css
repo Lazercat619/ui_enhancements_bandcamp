@@ -14,10 +14,13 @@ html[data-bct-dark] #bct-dark-layer {
   pointer-events: none;
   backdrop-filter: invert(1) hue-rotate(180deg) contrast(0.88);
 }
+/* <body> only with a picture: Discover's genre pages (2026-12-11) leave "background-image: ;"
+   (empty) in its style, which turned the whole page back, so the layer made it light again. */
 html[data-bct-dark] :is(img, picture, video, canvas, iframe, embed, object, #fan-banner, .flag-icon),
-html[data-bct-dark] [style*="background-image"],
-html[data-bct-dark] [style*="background: url"],
-html[data-bct-dark] [style*="background:url"] {
+html[data-bct-dark] :not(body)[style*="background-image"],
+html[data-bct-dark] body[style*="background-image"][style*="url("],
+html[data-bct-dark] :not(body)[style*="background: url"],
+html[data-bct-dark] :not(body)[style*="background:url"] {
   /* contrast(1.14) offsets the layer's contrast(0.88), so pictures look as they should */
   filter: contrast(1.14) invert(1) hue-rotate(180deg);
 }
@@ -29,3 +32,17 @@ html[data-bct-dark] :is(picture, [style*="background-image"]) img { filter: none
    line, in a centred heading, showed inverted). */
 html[data-bct-dark] .bct-emoji { display: inline-block; filter: contrast(1.14) invert(1) hue-rotate(180deg); }
 html[data-bct-dark] :is(picture, [style*="background-image"], #fan-banner) .bct-emoji { filter: none; }
+/* Discover's genre colours (checked 2026-12-11): a light genre (electronic, ambient…) tints the page
+   and the top bar with its gradient, the subgenre row with its secondary colour and the selected
+   chips with its primary one, which the layer turned into bright bands. Neutral greys instead, so
+   every genre looks like Discover itself. (Dark genres show Bandcamp's own dark theme, with the
+   layer off: dark-mode.js.) */
+html[data-bct-dark] body:has(.genre-theme) { background: #fff !important; }
+html[data-bct-dark] .genre-theme .menu-bar nav { background: #fff !important; }
+html[data-bct-dark] .filters-banner :is(.subgenre-filter, .tags-background) { background: #ececec !important; }
+html[data-bct-dark] .filters-banner.genre-theme :is(.category-filter, .genre-filter) :is(.radio-item, .list-box-option, .chip-button, .g-button) {
+  --g-chip-selected-background-color: #c4c4c4 !important;
+  --g-chip-selected-text-color: #111 !important;
+  --g-button-background-color: #c4c4c4 !important;
+  --g-button-text-color: #111 !important;
+}

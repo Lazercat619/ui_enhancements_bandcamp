@@ -38,7 +38,7 @@
   // The layer, outside <body> so nothing in the page can cover or restyle it.
   let layer = null;
   const apply = () => {
-    const on = Boolean(settings?.enabled);
+    const on = Boolean(settings?.enabled) && !bandcampDark();
     root.toggleAttribute("data-bct-dark", on);
     if (on && !layer?.isConnected) {
       layer = document.createElement("div");
@@ -48,6 +48,20 @@
     fixShadows();
     if (on && document.body) wrapEmoji(document.body);
   };
+
+  // Some of Discover's genres (rock, metal, alternative, hip-hop/rap, experimental, punk; checked
+  // 2026-12-11) switch the page to Bandcamp's own dark theme, body[data-theme="dark"], which the
+  // layer turned light. Such a page is already dark: the layer stays off while it is, and Bandcamp's
+  // own dark design shows. Keeping it on Bandcamp's light theme instead was tried and left out: its
+  // components also take the theme from their own state (g-button.dark-mode, the top bar's
+  // icons, the genre's colours), so parts stayed white on white. Bandcamp sets the theme again
+  // on each change of genre: followed (themeObserver).
+  const bandcampDark = () => document.body?.dataset.theme === "dark";
+  const themeObserver = new MutationObserver((records) => {
+    if (settings && records.some((r) => r.target === document.body)) apply();
+  });
+  themeObserver.observe(root, { attributes: true, attributeFilter: ["data-theme"], subtree: true });
+  document.addEventListener("DOMContentLoaded", () => { if (settings) apply(); });
 
   // Emoji are text, so the layer inverts them along with it; each run of emoji in the page is
   // wrapped in a span that's turned back (dark-mode.css), as pictures are. Only characters shown

@@ -33,6 +33,11 @@ html[data-bct-discover] .bct-dc label { cursor: pointer; white-space: nowrap; }
 html[data-bct-discover] .bct-dc-count { color: #666; }
 html[data-bct-discover] .bct-dc-button { border: 1px solid #ccc; border-radius: 4px; background: #fff; padding: 0 8px; cursor: pointer; }
 html[data-bct-discover] .bct-dc-button[hidden] { display: none; }
+/* Genres Bandcamp shows in its own dark theme (rock, metal…: body[data-theme="dark"]; dark mode
+   leaves those pages as they are): the bar in dark colours too. */
+html[data-bct-discover] body[data-theme="dark"] .bct-dc { background: #1f1f1f; border-color: #3a3a3a; color: #e6e6e6; }
+html[data-bct-discover] body[data-theme="dark"] .bct-dc-count { color: #aaa; }
+html[data-bct-discover] body[data-theme="dark"] .bct-dc-button { background: #2a2a2a; border-color: #555; }
 
 /* The Listened box in the top-left corner of each cover (discover-filters.js addBox), as on the
    feed: on a light square; always shown when ticked, otherwise on hover or focus (always on touch
