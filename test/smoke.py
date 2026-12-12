@@ -129,8 +129,9 @@ def main():
                 time.sleep(0.5)
         else:
             sys.exit("Couldn't connect to Firefox")
+        subprocess.run(["node", str(ROOT / "scripts" / "build.mjs"), "--target", "firefox"], check=True, stdout=subprocess.DEVNULL)
         bidi.send("session.new", {"capabilities": {}})
-        bidi.send("webExtension.install", {"extensionData": {"type": "path", "path": str(ROOT / "src")}})
+        bidi.send("webExtension.install", {"extensionData": {"type": "path", "path": str(ROOT / "dist" / "firefox")}})
         # Web content may not open extension pages, so open the tab from the browser window itself.
         app_url = f"moz-extension://{ext_uuid}/app/code_tester.html"
         chrome = bidi.send("browsingContext.getTree", {"moz:scope": "chrome"})["contexts"][0]["context"]

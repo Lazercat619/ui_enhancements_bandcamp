@@ -7,6 +7,7 @@ __pycache__/
 
 # Local secrets (Bandcamp login cookie); never commit.
 .env
+*.pem
 
 # Firefox profile kept between `npm start` runs (logins, extension data); never commit.
 .firefox-profile/

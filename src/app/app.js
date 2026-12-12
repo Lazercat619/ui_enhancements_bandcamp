@@ -212,7 +212,7 @@ function waitForLoad(tabId) {
       browser.tabs.onRemoved.removeListener(onRemoved);
       err ? reject(err) : resolve();
     }
-    browser.tabs.onUpdated.addListener(onUpdated, { tabId, properties: ["status", "url"] });
+    browser.tabs.onUpdated.addListener(onUpdated);
     browser.tabs.onRemoved.addListener(onRemoved);
     browser.tabs.get(tabId).then((tab) => { if (loaded(tab)) done(); }, () => {});
   });

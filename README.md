@@ -25,8 +25,8 @@ Bandcamp settings (making one if you have none) and keeps it in memory until Fir
 
 ## Install
 
-Firefox 140 or later (desktop). The extension isn't on addons.mozilla.org yet. To try it, download this project, open `about:debugging#/runtime/this-firefox` in Firefox, click **Load Temporary Add-on** and choose
-`src/manifest.json`. It stays loaded until Firefox restarts.
+- **Firefox (140 or later, desktop):** The extension isn't on addons.mozilla.org yet. Download this project, open `about:debugging#/runtime/this-firefox` in Firefox, click **Load Temporary Add-on**, and choose `src/manifest.json` (or `dist/firefox/manifest.json` after building). It stays loaded until Firefox restarts.
+- **Chrome / Chromium (desktop):** Build the Chrome target (`npm install` then `npm run build:chrome`, which creates `dist/chrome/`), open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select the `dist/chrome` folder.
 
 It doesn't run in private windows.
 

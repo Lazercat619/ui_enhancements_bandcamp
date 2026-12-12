@@ -5,7 +5,7 @@
 import path from "node:path";
 
 export default {
-  sourceDir: "src",
+  sourceDir: "dist/firefox",
   run: {
     firefoxProfile: path.resolve(".firefox-profile"),
     profileCreateIfMissing: true,

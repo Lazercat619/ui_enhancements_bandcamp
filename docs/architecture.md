@@ -6,10 +6,11 @@ first, then `docs/features.md` (what's built and how each part was tested) and `
 
 ## Goals and constraints
 
-- **Firefox first, Manifest V3, plain JavaScript.** No bundler, no framework, no build step: the
-  files in `src/` are the extension. Desktop Firefox 140+, Android 142+ (the built-in data
-  consent, `data_collection_permissions: none`). A Chrome port is planned,
-  so browser differences stay in one file (`src/shared/platform.js`).
+- **Firefox first, Manifest V3, plain JavaScript.** No bundler, no framework, no transpilation: the
+  files in `src/` are the extension, and `scripts/build.mjs` copies them into `dist/firefox/` and
+  `dist/chrome/` (transforming the manifest and generating `background/worker.js` for Chrome).
+  Desktop Firefox 140+, Android 142+ (the built-in data consent, `data_collection_permissions: none`),
+  and Chromium-based browsers (Chrome 111+). Browser differences stay in `src/shared/platform.js`.
 - **addons.mozilla.org rules**: no code loaded from the network (tesseract.js and its WebAssembly
   are bundled in `src/vendor/`), `npm run lint` must pass (3 known warnings, all in the bundled
   tesseract files).
@@ -164,7 +165,10 @@ counts as other data.
 - **Where the audio plays**: Firefox unloads the background page while audio plays, so the audio
   lives in a pinned **Player tab** (`src/player/`). Firefox only lets a tab play after it has been
   in front once, so the first Play of a session opens it in front and switches back as soon as it
-  has been drawn. (Chrome will use an offscreen document behind the same messages.)
+  has been drawn. In Chrome, the same `player/player.html` runs silently in an **offscreen document**
+  (`Platform.offscreen` in `src/shared/platform.js` and `src/background/player-host.js`), using
+  `Platform.createStorageProxy` over `runtime.sendMessage` because offscreen documents have no
+  `chrome.storage` API.
 - **Bars** (`src/features/player-bar/`, a shadow root on each Bandcamp page) send commands through
   the background and draw from `player:state` in storage, so every tab shows the same player.
 - **The queue** holds releases. Entries not played yet are stubs (`PlayerData.pickedStub`): just
@@ -222,9 +226,10 @@ Needs Firefox and, for the npm scripts, Node.js; the tests need Python 3.
 
 ```sh
 npm install
-npm start               # Firefox with the extension loaded (profile kept in .firefox-profile/)
+npm start               # Firefox with dist/firefox/ loaded (profile kept in .firefox-profile/)
 npm run start:fresh     # the same in a throwaway profile
 npm run start:android   # on a phone over USB (adb)
+npm run build:chrome    # builds dist/chrome/ and dist/<name>-<version>-chrome.zip
 npm run lint
 npm run build:xpi       # checks, lints and builds dist/<name>-<version>.xpi (--test, --sign)
 ```

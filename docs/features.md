@@ -77,7 +77,7 @@ Phone testing (Firefox for Android) waits until everything is tested on desktop.
 
 | Feature | Area | Checked against Bandcamp so far | Still to check |
 | --- | --- | --- | --- |
-| Chrome port | `src/shared/platform.js` | — | starts once the Firefox UI is settled |
+| Chrome port (`dist/chrome/`, MV3 service worker, offscreen audio host, PNG icons, `unlimitedStorage`, `tabs.onUpdated` compatibility) | `scripts/build.mjs`, `src/shared/platform.js`, `src/background/player-host.js`, `src/player/player.js`, `src/app/app.js`, `src/icons/icon-*.png` | unit (`Platform.createStorageProxy`); headless Chromium (Edge 159 via CDP): service worker loads `worker.js`, `ContentScripts` registers scripts, offscreen `player.html` opens/responds and persists `player:state` via storage proxy, hub loads with permissions granted, Yum Code Tester OCR reads `sheet.png` | live Bandcamp pages in Chrome (playback audio, BandcampFrame, playlists, bulk downloads, Discover/feed MAIN-world hooks) |
 
 ## Later (decided, not planned in detail)
 

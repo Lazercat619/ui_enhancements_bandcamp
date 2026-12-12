@@ -1122,6 +1122,66 @@ await test("PlayerData: a queue entry's from is kept when it's read", async () =
   eq(PlayerData.shuffleTracks(out, { r: 0, t: 0 }).queue.map((r) => r.from), ["feed", "feed"]);
 });
 
+await test("Platform.createStorageProxy: proxies storage.local and onChanged over runtime messaging", async () => {
+  const listeners = new Set();
+  const calls = [];
+  const runtime = {
+    onMessage: { addListener: (fn) => listeners.add(fn) },
+    sendMessage: async (msg) => {
+      calls.push(msg);
+      if (msg.op === "get") return { result: { features: { darkMode: { enabled: true } } } };
+      if (msg.op === "remove" && msg.keys === "bad") return { error: "disallowed storage operation" };
+      return { result: undefined };
+    },
+  };
+  const storage = Platform.createStorageProxy(runtime);
+  eq(await storage.local.get("features"), { features: { darkMode: { enabled: true } } });
+  await storage.local.set({ plays: { a1: { n: 1 } } });
+  await storage.local.remove("player:state");
+  let err = null;
+  try { await storage.local.remove("bad"); } catch (e) { err = e.message; }
+  eq(err, "disallowed storage operation");
+  eq(calls.map((c) => c.op), ["get", "set", "remove", "remove"]);
+  const seen = [];
+  const fn = (changes, area) => seen.push([area, changes]);
+  storage.onChanged.addListener(fn);
+  for (const l of listeners) l({ type: "platform:storageChanged", area: "local", changes: { features: { newValue: {} } } });
+  storage.onChanged.removeListener(fn);
+  for (const l of listeners) l({ type: "platform:storageChanged", area: "local", changes: { features: { newValue: { x: 1 } } } });
+  eq(seen, [["local", { features: { newValue: {} } }]]);
+});
+
+await test("Platform.pageFetch: calls fetch without binding globalThis and ignores DOM #content", async () => {
+  const realFetch = globalThis.fetch;
+  const hadContent = "content" in globalThis;
+  const oldContent = globalThis.content;
+  let receiver = "unset";
+  globalThis.fetch = async function (url) {
+    receiver = this;
+    if (this === globalThis) throw new TypeError("Illegal invocation");
+    return { ok: true, url };
+  };
+  try {
+    // Simulate a page element with id="content" (Bandcamp profile pages have <div id="content">).
+    globalThis.content = { nodeType: 1 };
+    const res = await Platform.pageFetch("/test");
+    eq([res.ok, res.url, receiver], [true, "/test", undefined]);
+    // Simulate Firefox's content.fetch Xray method (expects `this === content`).
+    globalThis.content = {
+      async fetch(url) {
+        if (this !== globalThis.content) throw new TypeError("bad this");
+        return { ok: true, url, fromContent: true };
+      },
+    };
+    const ffRes = await Platform.pageFetch("/ff");
+    eq([ffRes.ok, ffRes.url, ffRes.fromContent], [true, "/ff", true]);
+  } finally {
+    globalThis.fetch = realFetch;
+    if (hadContent) globalThis.content = oldContent;
+    else delete globalThis.content;
+  }
+});
+
 print(`\n${report.passed} passed, ${report.failed.length} failed`, report.failed.length ? "fail" : "");
 await fetch("/__result", { method: "POST", body: JSON.stringify(report) }).catch(() => {});
 

@@ -70,13 +70,16 @@ if [ "$run_tests" = yes ]; then
   python test/smoke.py
 fi
 
+step "Staging dist/firefox"
+node scripts/build.mjs --target firefox
+
 step "Linting (web-ext lint)"
 # Fails on errors. The 3 known warnings come from the bundled tesseract.js and are expected.
-npx --no-install web-ext lint --source-dir src
+npx --no-install web-ext lint --source-dir dist/firefox
 
 step "Building"
 name="ui-enhancements-for-bandcamp-$version.xpi"
-npx --no-install web-ext build --source-dir src --artifacts-dir dist --overwrite-dest --filename "$name"
+npx --no-install web-ext build --source-dir dist/firefox --artifacts-dir dist --overwrite-dest --filename "$name"
 xpi="dist/$name"
 [ -f "$xpi" ] || fail "web-ext didn't produce $xpi."
 
@@ -110,7 +113,7 @@ if [ "$sign" = yes ]; then
   signdir="dist/signing"
   rm -rf "$signdir"
   mkdir -p "$signdir"
-  npx --no-install web-ext sign --no-config-discovery --source-dir src --artifacts-dir "$signdir" --channel unlisted     || fail "Signing failed (see above). A version AMO has already signed can't be signed again: bump the version."
+  npx --no-install web-ext sign --no-config-discovery --source-dir dist/firefox --artifacts-dir "$signdir" --channel unlisted     || fail "Signing failed (see above). A version AMO has already signed can't be signed again: bump the version."
   signed_src=$(ls -t "$signdir"/*.xpi 2>/dev/null | head -n 1)
   [ -n "$signed_src" ] || fail "web-ext didn't download a signed package into $signdir."
   signed="dist/ui-enhancements-for-bandcamp-$version-signed.xpi"

@@ -6,7 +6,39 @@
 // Defines globalThis.Platform.
 (() => {
   if (globalThis.Platform) return;
-  if (!globalThis.browser) globalThis.browser = globalThis.chrome;
+  if (!globalThis.browser && globalThis.chrome) globalThis.browser = globalThis.chrome;
+
+  // Chrome's offscreen document (the persistent player's audio host) exposes runtime messaging
+  // but not chrome.storage: proxy storage.local and storage.onChanged through the background.
+  function createStorageProxy(runtime) {
+    const changeListeners = new Set();
+    runtime.onMessage.addListener((message) => {
+      if (message?.type !== "platform:storageChanged") return false;
+      for (const fn of changeListeners) fn(message.changes, message.area);
+      return false;
+    });
+    const rpc = (op, extra) => runtime.sendMessage({ type: "platform:storage", op, ...extra }).then((res) => {
+      if (res?.error) throw new Error(res.error);
+      return res?.result;
+    });
+    return {
+      local: {
+        get: (keys = null) => rpc("get", { keys }),
+        set: (items) => rpc("set", { items }),
+        remove: (keys) => rpc("remove", { keys }),
+      },
+      onChanged: {
+        addListener: (fn) => changeListeners.add(fn),
+        removeListener: (fn) => changeListeners.delete(fn),
+      },
+    };
+  }
+
+  if (globalThis.browser && !globalThis.browser.storage && globalThis.browser.runtime?.sendMessage) {
+    globalThis.browser = Object.create(globalThis.browser, {
+      storage: { value: createStorageProxy(globalThis.browser.runtime), enumerable: true },
+    });
+  }
 
   /**
    * Listens for runtime messages. `listener(message, sender)` returns the answer, or a promise
@@ -22,11 +54,28 @@
     });
   }
 
+  const offscreenApi = globalThis.browser?.offscreen ?? null;
+  const offscreen = offscreenApi ? {
+    async has(url) {
+      if (browser.runtime.getContexts) {
+        const contexts = await browser.runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT"], documentUrls: [url] });
+        return contexts.length > 0;
+      }
+      return null; // caller can fall back to runtime messaging
+    },
+    open: (options) => offscreenApi.createDocument(options),
+    close: () => offscreenApi.closeDocument(),
+  } : null;
+
   globalThis.Platform = {
     onMessage,
+    createStorageProxy,
+    offscreen,
     // In a content script, a fetch made as the page itself (its origin, cookies and referrer),
     // which some Bandcamp requests require. Firefox gives content scripts `content.fetch` for
-    // this; in Chrome a content script's fetch already is.
-    pageFetch: (...args) => (globalThis.content?.fetch ?? globalThis.fetch).apply(globalThis.content ?? globalThis, args),
+    // this; in Chrome a content script's fetch already is (must be called unbound, because
+    // `globalThis` in a Chrome isolated world is not `Window`, and pages with `#content` expose
+    // that element as `globalThis.content`).
+    pageFetch: (...args) => (typeof globalThis.content?.fetch === "function" ? globalThis.content.fetch(...args) : fetch(...args)),
   };
 })();

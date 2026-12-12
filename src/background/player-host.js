@@ -1,25 +1,45 @@
 // Persistent player (docs/plan-player.md), background side: passes the bars' commands to the
-// Player tab (player/player.html), opening it when needed. Firefox: a pinned tab that must be
-// in front once for its audio to start, so the first Play of a session opens it in front and,
-// as soon as it has been drawn, switches back to the tab you were on. (Chrome will use an offscreen document,
-// behind the same messages; see plan-chrome.md.)
-// Message "player:command" { command, ...args } -> the Player tab's answer.
+// audio host (player/player.html), opening it when needed.
+// - Firefox: a pinned tab that must be in front once for its audio to start, so the first Play
+//   of a session opens it in front and, as soon as it has been drawn, switches back.
+// - Chrome: an offscreen document (AUDIO_PLAYBACK), which plays silently without opening a tab.
+// Message "player:command" { command, ...args } -> the Player's answer.
 (() => {
   const URL_ = browser.runtime.getURL("player/player.html");
   const KEY = "player:state";
-  // Commands that start or continue sound and so need the Player tab.
+  // Commands that start or continue sound and so need the audio host.
   const NEEDS_HOST = new Set(["play", "playList", "enqueueList", "toggle", "resume", "next", "prev", "seek", "jump"]);
-  let ready = null; // resolves when a newly opened Player tab says it's ready
+  let ready = null; // resolves when a newly opened Firefox Player tab says it's ready
+  let opening = null; // serializes concurrent Chrome offscreen document creation
 
   async function host() {
+    if (Platform.offscreen) {
+      const open = await Platform.offscreen.has(URL_);
+      if (open !== null) return open ? { offscreen: true } : null;
+    }
     const where = await browser.runtime.sendMessage({ type: "player:where" }).catch(() => null);
-    return where?.tabId != null ? where : null;
+    return where?.tabId != null || where?.offscreen ? where : null;
   }
 
-  // Opens the Player tab in front and switches back to returnTo as soon as the tab has been
-  // drawn once (its "player:ready"): that is all Firefox needs to let it play later, so the
-  // track list and the audio load behind your tab, not in front of it.
+  // Opens the audio host: in Chrome an offscreen document; in Firefox a pinned tab in front
+  // that switches back to returnTo as soon as it has been drawn once ("player:ready").
   async function openHost(returnTo) {
+    if (Platform.offscreen) {
+      if (opening) return opening;
+      opening = (async () => {
+        if (!(await host())) {
+          await Platform.offscreen.open({
+            url: URL_,
+            reasons: ["AUDIO_PLAYBACK"],
+            justification: "Play Bandcamp audio in the background while browsing Bandcamp.",
+          }).catch((err) => {
+            if (!/single offscreen/i.test(err?.message ?? "")) throw err;
+          });
+        }
+        return { offscreen: true };
+      })().finally(() => { opening = null; });
+      return opening;
+    }
     let markReady;
     ready = new Promise((resolve) => { markReady = resolve; });
     ready.resolve = markReady;
@@ -112,15 +132,45 @@
   });
 
   // The bars live on Bandcamp's pages only, so once the last Bandcamp tab is closed nothing can
-  // control the Player tab: close it too (it saves its track and position, paused, as it goes).
+  // control the audio host: close it too (saving its track and position, paused, as it goes).
   // The host permissions are enough for tabs.query to match on URL.
   const BANDCAMP_TABS = ["https://bandcamp.com/*", "https://*.bandcamp.com/*"];
   browser.tabs.onRemoved.addListener(async (tabId) => {
     const where = await host();
     if (!where || where.tabId === tabId) return;
     const left = (await browser.tabs.query({ url: BANDCAMP_TABS })).filter((t) => t.id !== tabId);
-    if (!left.length) await browser.tabs.remove(where.tabId).catch(() => {});
+    if (left.length) return;
+    if (where.offscreen) {
+      await browser.runtime.sendMessage({ type: "player:do", command: "pause" }).catch(() => {});
+      await Platform.offscreen.close().catch(() => {});
+    } else {
+      await browser.tabs.remove(where.tabId).catch(() => {});
+    }
   });
+
+  // Chrome's offscreen document has no chrome.storage API, so the background handles its
+  // storage reads/writes and forwards settings changes while the document is open.
+  if (Platform.offscreen) {
+    const STORAGE_KEYS = new Set([KEY, PlayerData.PLAYS_KEY, "features"]);
+    const allowedKeys = (keys) => {
+      if (typeof keys === "string") return STORAGE_KEYS.has(keys);
+      if (Array.isArray(keys)) return keys.every((k) => STORAGE_KEYS.has(k));
+      if (keys && typeof keys === "object") return Object.keys(keys).every((k) => STORAGE_KEYS.has(k));
+      return false;
+    };
+    Platform.onMessage((message, sender) => {
+      if (message?.type !== "platform:storage" || sender?.id !== browser.runtime.id || sender?.tab) return undefined;
+      if (message.op === "get" && allowedKeys(message.keys)) return browser.storage.local.get(message.keys).then((result) => ({ result }));
+      if (message.op === "set" && allowedKeys(message.items)) return browser.storage.local.set(message.items).then(() => ({ result: undefined }));
+      if (message.op === "remove" && allowedKeys(message.keys)) return browser.storage.local.remove(message.keys).then(() => ({ result: undefined }));
+      return Promise.resolve({ error: "disallowed storage operation" });
+    });
+    browser.storage.onChanged.addListener(async (changes, area) => {
+      if (area !== "local" || !changes.features) return;
+      if (!(await host())?.offscreen) return;
+      browser.runtime.sendMessage({ type: "platform:storageChanged", area, changes: { features: changes.features } }).catch(() => {});
+    });
+  }
 
   // A new browser session starts with no player, and so does a new install. Firefox keeps an
   // extension's storage by its id: a temporarily loaded extension isn't uninstalled when Firefox

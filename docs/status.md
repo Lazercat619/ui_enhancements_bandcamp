@@ -27,7 +27,7 @@ Last updated 2026-12-10. Read this first when resuming, after `architecture.md`.
 | Supporter cards | built; a Follow button on the cards is later |
 | Wishlist folders | built |
 | Cached data (two caches) | built 2026-12-10 (not committed yet); not checked on Bandcamp's pages yet |
-| Chrome port | waiting: starts once the Firefox UI is settled |
+| Chrome port | built 2026-12-11 (`npm run build:chrome` → `dist/chrome/`); Chromium service worker, offscreen player & OCR verified headless; live Bandcamp checks in Chrome remain |
 
 ## Next
 

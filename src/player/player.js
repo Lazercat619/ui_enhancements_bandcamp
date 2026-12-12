@@ -360,6 +360,7 @@
 
   Platform.onMessage((message, sender) => {
     if (message?.type === "player:where") {
+      if (!browser.tabs?.getCurrent) return Promise.resolve({ offscreen: true });
       return browser.tabs.getCurrent().then((tab) => ({ tabId: tab?.id, windowId: tab?.windowId }));
     }
     if (message?.type !== "player:do") return undefined;
@@ -393,5 +394,7 @@
 
   // Ready once the tab has been drawn in front (frames are only drawn for a tab that is shown):
   // from then on Firefox lets it play, so the background can switch back to your tab at once.
-  requestAnimationFrame(() => browser.runtime.sendMessage({ type: "player:ready" }).catch(() => {}));
+  const sendReady = () => browser.runtime.sendMessage({ type: "player:ready" }).catch(() => {});
+  if (browser.tabs?.getCurrent) requestAnimationFrame(sendReady);
+  else sendReady();
 })();
