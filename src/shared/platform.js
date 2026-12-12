@@ -67,7 +67,12 @@
     close: () => offscreenApi.closeDocument(),
   } : null;
 
+  // Chrome's extension URLs are chrome-extension://, Firefox's moz-extension://.
+  let isChrome = false;
+  try { isChrome = String(globalThis.browser?.runtime?.getURL?.("") ?? "").startsWith("chrome-extension:"); } catch {}
+
   globalThis.Platform = {
+    isChrome,
     onMessage,
     createStorageProxy,
     offscreen,

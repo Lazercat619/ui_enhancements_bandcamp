@@ -80,7 +80,9 @@
     discographyTable: {
       enabled: false,
       view: "table", // "table" or "bandcamp", switched on the artist's page
-      delay: 500, // ms between requests while scanning
+      // ms between requests while scanning: 0.75 s in Chrome, 0.5 s in Firefox (platform.js loads
+      // first and tells which).
+      delay: globalThis.Platform?.isChrome ? 750 : 500,
     },
   };
 
@@ -94,7 +96,7 @@
     all.newReleasesTab.enabled = all.collectionView.enabled;
     // The scan's wait between releases: 0.25 to 3 s (the hub's slider); a longer one saved
     // before the slider changed (it went to 10 s) counts as 3 s.
-    all.discographyTable.delay = Math.min(3000, Math.max(250, Number(all.discographyTable.delay) || 500));
+    all.discographyTable.delay = Math.min(3000, Math.max(250, Number(all.discographyTable.delay) || FEATURES.discographyTable.delay));
     const months = (value, fallback) => Math.min(24, Math.max(1, Math.round(Number(value) || fallback)));
     // The new releases tab's range in days until 2026-12-10, now months (90 days → 3).
     const releases = saved?.newReleasesTab ?? {};

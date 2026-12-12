@@ -66,6 +66,14 @@ html[data-bct-player-on] .track-list-item.bct-pl-current .bct-pl-icon {
   display: block; visibility: visible !important; width: 34px; height: 34px; flex-shrink: 0;
 }
 html[data-bct-player-on] .bct-pl-icon circle { fill: var(--gray700, #222); stroke: #fff; stroke-width: 2; }
+/* Discover: the result playing in the bar, on its play button and the big one beside the grid
+   (player-bar.js, showDiscoverPlaying). */
+html[data-bct-player-on] #DiscoverApp .play-pause-button.bct-dc-current > svg:not(.bct-pl-icon) { display: none !important; }
+html[data-bct-player-on] #DiscoverApp .play-pause-button.bct-dc-current > .bct-pl-icon { display: block; width: var(--width, 40px); height: var(--height, 40px); flex-shrink: 0; }
+html[data-bct-player-on] #DiscoverApp .play-pause-button.bct-dc-playing .bct-pl-play,
+html[data-bct-player-on] #DiscoverApp .play-pause-button.bct-dc-current:not(.bct-dc-playing) .bct-pl-pause { display: none; }
+html[data-bct-player-on] #DiscoverApp .static-player .bct-pl-icon circle { fill: none; stroke: currentColor; stroke-width: 1.5; }
+html[data-bct-player-on] #DiscoverApp .static-player .bct-pl-icon path { fill: currentColor; }
 html[data-bct-player-on] .bct-pl-icon path { fill: #fff; }
 html[data-bct-player-on] .track-list-item.bct-pl-playing .bct-pl-play,
 html[data-bct-player-on] .track-list-item.bct-pl-current:not(.bct-pl-playing) .bct-pl-pause { display: none; }

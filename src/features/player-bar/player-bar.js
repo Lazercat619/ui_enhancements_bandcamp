@@ -259,8 +259,8 @@
       });
       tools.append(shuffle);
     }
-    // Not for a queue all from the music feed or discography pages: not your releases.
-    if (root.hasAttribute("data-bct-playlists") && state.queue.length && !state.queue.every((r) => r.from === "feed" || r.from === "discography")) {
+    // Not for a queue all from the music feed, discography pages or Discover: not your releases.
+    if (root.hasAttribute("data-bct-playlists") && state.queue.length && !state.queue.every((r) => r.from === "feed" || r.from === "discography" || r.from === "discover")) {
       const save = button("", "Save the queue as a playlist, or add it to one (tracks you own)", "Save as playlist", () => saveQueue(save));
       tools.append(save);
     }
@@ -876,9 +876,9 @@
     });
     if (at >= 0) playList(list, at);
   }
-  let pausingPlaylist = false; // our own click on Bandcamp's pause button: let it through
+  let pausingBandcamp = false; // our own click on Bandcamp's pause button: let it through
   function routePlaylistPlay(event) {
-    if (!enabled || pausingPlaylist || event.button !== 0 || !playlistPage()) return;
+    if (!enabled || pausingBandcamp || event.button !== 0 || !playlistPage()) return;
     const b = event.target.closest?.("#PlaylistPage button.play-pause-button");
     if (!b) return;
     const row = b.closest(".track-list-item");
@@ -892,15 +892,16 @@
   }
   document.addEventListener("click", routePlaylistPlay, true);
   // If Bandcamp's floating player plays anyway (its own controls), the bar starting pauses it:
-  // its audio isn't in the page, so by its own pause button.
-  function pausePlaylistPlayer() {
-    if (!playlistPage()) return;
-    for (const b of document.querySelectorAll('#PlaylistPage button.play-pause-button[aria-label="Pause"]')) {
-      pausingPlaylist = true;
+  // its audio isn't in the page, so by its own pause button. The same on Discover.
+  function pauseBandcampPlayer() {
+    const app = playlistPage() ? "#PlaylistPage" : discoverPage() ? "#DiscoverApp" : null;
+    if (!app) return;
+    for (const b of document.querySelectorAll(`${app} button.play-pause-button[aria-label="Pause"]`)) {
+      pausingBandcamp = true;
       try {
         b.click();
       } finally {
-        pausingPlaylist = false;
+        pausingBandcamp = false;
       }
       return;
     }
@@ -976,6 +977,105 @@
       });
     }).observe(page, { childList: true, subtree: true });
     showPlaylistPlaying();
+  }
+
+  // ---- Discover (bandcamp.com/discover) ----
+  // Discover is a Vue app like the playlist page (checked 2026-12-11), its audio not in the page:
+  // each result's play button (li.results-grid-item .play-slot button.play-pause-button[trackid])
+  // and the big one of the result shown beside the grid (.static-player, the same trackid) play
+  // that result's featured track in Bandcamp's floating player. With the bar on, they play it in
+  // the bar instead, and Previous / Next go to the results shown before and after it, one
+  // featured track each, as on the wishlist (results hidden by the Discover filters are skipped).
+  // The floating player's own controls are left to Bandcamp.
+  const discoverPage = () => location.hostname === "bandcamp.com" && /^\/discover(\/|$)/.test(location.pathname);
+  const DISCOVER_BUTTON = "#DiscoverApp :is(li.results-grid-item, .static-player) button.play-pause-button[trackid]";
+  function discoverItem(li) {
+    const button = li.querySelector("button.play-pause-button[trackid]");
+    const link = li.querySelector("a.stretch-link")?.href;
+    if (!button || !link) return null;
+    const url = new URL(link);
+    url.search = "";
+    const id = /results-grid-item-(\d+)/.exec(li.dataset.test ?? "")?.[1];
+    const type = /\/track\//.test(url.pathname) ? "t" : "a";
+    const text = (selector) => li.querySelector(selector)?.textContent.replace(/\s+/g, " ").trim() ?? "";
+    return {
+      url: url.href,
+      key: id ? `${type}${id}` : null,
+      title: text(".title"),
+      artist: text(".attribution-meta").replace(/^by\s+/i, ""),
+      art: li.querySelector("img")?.src || null,
+      pick: button.getAttribute("trackid"),
+      only: true,
+      from: "discover",
+    };
+  }
+  function playDiscover(result) {
+    const list = [];
+    const seen = new Set();
+    let at = -1;
+    for (const li of document.querySelectorAll("#DiscoverApp li.results-grid-item")) {
+      if (li !== result && !li.getClientRects().length) continue; // hidden (the Discover filters)
+      const item = discoverItem(li);
+      if (!item) continue;
+      const id = item.key ?? item.url;
+      if (seen.has(id)) {
+        if (li === result) at = list.findIndex((x) => (x.key ?? x.url) === id);
+        continue;
+      }
+      seen.add(id);
+      if (li === result) at = list.length;
+      list.push(item);
+    }
+    if (at < 0) return;
+    const from = Math.max(0, at - 250);
+    playList(list.slice(from, at + 251), at - from);
+  }
+  function routeDiscoverPlay(event) {
+    if (!enabled || pausingBandcamp || (event.button ?? 0) !== 0 || !discoverPage()) return;
+    const b = event.target.closest?.(DISCOVER_BUTTON);
+    if (!b) return;
+    // The big button: the result with its track (the first, if several have it).
+    const trackId = b.getAttribute("trackid");
+    const result = b.closest("li.results-grid-item")
+      ?? [...document.querySelectorAll("#DiscoverApp li.results-grid-item button.play-pause-button[trackid]")].find((x) => x.getAttribute("trackid") === trackId)?.closest("li");
+    if (!result) return; // not in the grid: left to Bandcamp
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.type === "click") playDiscover(result);
+  }
+  for (const type of ["mousedown", "pointerdown", "click"]) document.addEventListener(type, routeDiscoverPlay, true);
+  // The track playing in the bar: its result's button and the big one show a pause icon (a play
+  // icon while paused), drawn with the playlist page's icon in place of Bandcamp's.
+  function showDiscoverPlaying() {
+    if (!discoverPage()) return;
+    const r = state?.queue?.[state.at?.r];
+    const id = enabled && r ? r.tracks?.[state.at.t]?.id ?? (r.pick !== "featured" ? r.pick : null) : null;
+    for (const b of document.querySelectorAll(DISCOVER_BUTTON)) {
+      const mine = id != null && b.getAttribute("trackid") === String(id);
+      if (b.classList.contains("bct-dc-current") !== mine) b.classList.toggle("bct-dc-current", mine);
+      const playing = mine && Boolean(state?.playing);
+      if (b.classList.contains("bct-dc-playing") !== playing) b.classList.toggle("bct-dc-playing", playing);
+      if (mine && !b.querySelector(".bct-pl-icon")) b.append(playlistIcon());
+    }
+  }
+  let discoverWatched = false;
+  function watchDiscover() {
+    if (discoverWatched || !discoverPage()) return;
+    const app = document.getElementById("DiscoverApp");
+    if (!app) return;
+    discoverWatched = true;
+    let queued = false;
+    new MutationObserver((records) => {
+      if (queued || !enabled) return;
+      const ours = (n) => n.nodeType === 1 && n.matches(".bct-pl-icon");
+      if (records.every((rec) => rec.type === "childList" && !rec.removedNodes.length && [...rec.addedNodes].every(ours))) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        showDiscoverPlaying();
+      });
+    }).observe(app, { childList: true, subtree: true, attributes: true, attributeFilter: ["trackid"] });
+    showDiscoverPlaying();
   }
 
   // ---- A profile's Playlists tab: a play button on each playlist's picture ----
@@ -1092,12 +1192,13 @@
     state = changes[KEY].newValue ?? null;
     if (enabled && state?.playing && !was) {
       for (const media of document.querySelectorAll("audio, video")) media.pause();
-      pausePlaylistPlayer();
+      pauseBandcampPlayer();
     }
     draw();
     showPagePlaying();
     showCoversPlaying();
     showPlaylistPlaying();
+    showDiscoverPlaying();
   });
 
   Toolkit.follow("player", async (settings) => {
@@ -1111,6 +1212,7 @@
         addPlayButtons();
         watchGrid();
         watchPlaylist();
+        watchDiscover();
         watchPlaylistCards();
         scanPlaylistCards();
       }
@@ -1120,6 +1222,7 @@
         showPagePlaying();
       }
       showPlaylistPlaying();
+      showDiscoverPlaying();
     };
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ready, { once: true });
     else ready();
