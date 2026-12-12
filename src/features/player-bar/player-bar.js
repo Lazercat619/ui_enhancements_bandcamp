@@ -260,7 +260,7 @@
       tools.append(shuffle);
     }
     // Not for a queue all from the music feed, discography pages or Discover: not your releases.
-    if (root.hasAttribute("data-bct-playlists") && state.queue.length && !state.queue.every((r) => r.from === "feed" || r.from === "discography" || r.from === "discover")) {
+    if (root.hasAttribute("data-bct-playlists") && state.queue.length && !state.queue.every((r) => r.from === "feed" || r.from === "discography" || r.from === "discover" || r.from === "unowned")) {
       const save = button("", "Save the queue as a playlist, or add it to one (tracks you own)", "Save as playlist", () => saveQueue(save));
       tools.append(save);
     }
@@ -357,7 +357,11 @@
     const node = document.querySelector("script[data-tralbum]");
     if (!node) return null;
     try {
-      return PlayerData.releaseFromTralbum(JSON.parse(node.dataset.tralbum), location.href);
+      const release = PlayerData.releaseFromTralbum(JSON.parse(node.dataset.tralbum), location.href);
+      // Bandcamp shows #purchased-msg ("You own this") only on releases you own. Not yours: the
+      // queue panel doesn't offer Save as playlist for a queue all of these (asked 2026-12-11).
+      const owned = Boolean(document.getElementById("purchased-msg")?.getClientRects().length);
+      return release && !owned ? { ...release, from: "unowned" } : release;
     } catch {
       return null;
     }

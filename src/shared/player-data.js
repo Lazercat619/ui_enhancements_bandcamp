@@ -152,7 +152,7 @@
   }
   // A queue entry's `from`: where it was queued, when that says it isn't yours ("feed",
   // "discography": the queue panel offers Save as playlist only for a queue not all from there,
-  // asked 2026-12-09). Kept when the entry is read (onlyPicked's `from`).
+  // asked 2026-12-09; "unowned": an album page of a release you don't own, 2026-12-11). Kept when the entry is read (onlyPicked's `from`).
   const withFrom = (entry, from) => (from ? { ...entry, from } : entry);
   function onlyPicked(release, pick, from = null) {
     if (pick == null) return withFrom(release, from);
