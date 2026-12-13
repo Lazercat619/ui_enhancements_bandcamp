@@ -677,6 +677,11 @@
   function showCoversPlaying() {
     const r = state?.queue?.[state.at?.r];
     const current = enabled && r ? r.tracks?.[state.at.t] : null;
+    for (const story of document.querySelectorAll("li.story")) {
+      const link = story.querySelector(".item-link")?.href;
+      const active = Boolean(enabled && r && state.playing && link && samePage(r.url, link));
+      story.classList.toggle("bct-feed-playing", active);
+    }
     for (const list of document.querySelectorAll(".bct-feed-list[data-url]")) {
       const mine = Boolean(current && samePage(r.url, list.dataset.url));
       list.classList.toggle("bct-has-playing", mine);
