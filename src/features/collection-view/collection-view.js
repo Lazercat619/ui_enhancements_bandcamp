@@ -120,22 +120,25 @@
       };
     }
 
-    async function fetchAll(kind, fanId, onBatch) {
+    async function fetchAll(kind, fanId, onBatch, firstCount = 500, run = null) {
       let token = `${Math.floor(Date.now() / 1000)}::a::`;
       const items = [];
       for (;;) {
+        if (run?.stopped) throw new Error("Collection scan stopped");
         const response = await Platform.pageFetch(`https://bandcamp.com/api/fancollection/1/${kind}`, {
           method: "POST",
           credentials: "include",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ fan_id: fanId, older_than_token: token, count: 500 }),
+          body: JSON.stringify({ fan_id: fanId, older_than_token: token, count: firstCount }),
         });
         const data = await response.json();
+        if (run?.stopped) throw new Error("Collection scan stopped");
         if (data.error) throw new Error(data.error_message || `${kind} refused`);
         const batch = data.items ?? [];
         items.push(...batch.map((raw) => toItem(raw, data.redownload_urls)));
         onBatch(batch.length);
         const next = batch.at(-1)?.token;
+        if (firstCount !== 500) return items;
         if (!data.more_available || !batch.length || !next) return items;
         token = next;
         await sleep(1000);
@@ -155,7 +158,7 @@
       me: null, // your fan ID (logged in), for the wishlist hearts on another fan's collection
       wishlist: null, // your wishlist's keys (a Set) once known; hearts show from then on
       mine: new Set(), // what you own (from the stored library, if any): no heart on those
-      filters: { text: "", genreText: "", showGenreTags: true, sort: "custom", albums: true, tracks: true, hidden: "all", folder: "all", favorites: false, genre: "", nyp: false },
+      filters: { text: "", genreText: "", showGenreTags: false, sort: "custom", albums: true, tracks: true, hidden: "all", folder: "all", favorites: false, genre: "", nyp: false },
       genres: {}, // key → genre tags, from GENRES_KEY
       released: {}, // key → release date (ms, 0: none given), from RELEASED_KEY
       facts: {}, // key → { d, p }: length and price, from FACTS_KEY
@@ -513,6 +516,7 @@
     // shared by every collection shown here.
 
     let scanning = null; // { stopped }
+    let refreshing = null;
 
     function genreCounts() {
       const showHidden = state.own && !WISH; // your hidden items: always included (the Show menu picks them)
@@ -534,6 +538,7 @@
 
     function showGenres() {
       if (!ui || !state.cache) return;
+      ui.details.hidden = genresLeft() === 0;
       const list = genreCounts();
       const current = state.filters.genre;
       const options = [["", "All genres"]];
@@ -562,11 +567,10 @@
 
     const genresLeft = () => state.cache?.items.filter((i) => !state.genres[i.k]).length ?? 0;
 
-    // Refresh now: caches the collection again, then reads the genres not read yet. While it
-    // reads genres, the button stops it (what's read is kept; the next Refresh goes on).
+    // Refresh the collection cache independently from reading release details.
     async function refreshNow() {
-      if (scanning) {
-        scanning.stopped = true;
+      if (refreshing) {
+        refreshing.stopped = true;
         ui.refresh.disabled = true;
         return;
       }
@@ -580,23 +584,30 @@
       if (lock.busy) return showMessage(ScanLock.busyText(lock.busy));
       try {
         // Another fan's collection or wishlist not cached yet: "Scan …" caches it, then reads its
-        // genres too, as Refresh now does.
-        await refreshCache(true);
+        // details are read separately by the dedicated action.
+        await refreshCache(true, true);
         refreshLabel();
-        await scanGenres();
       } finally {
         lock.release();
       }
     }
 
-    // "Refresh now", or "Scan collection" / "Scan wishlist" on another fan's that isn't cached yet
-    // (it's not cached by itself: only when asked).
+    async function readMissingDetails() {
+      if (scanning) {
+        scanning.stopped = true;
+        ui.details.disabled = true;
+        return;
+      }
+      await scanGenres();
+    }
+
+    // Label the cache refresh according to whether this collection has been read before.
     function refreshLabel() {
       const first = !state.own && !state.cache;
-      ui.refresh.textContent = first ? `Scan ${NOUN}` : "Refresh now";
+      ui.refresh.textContent = first ? `Read ${NOUN}` : "Refresh";
       ui.refresh.title = first
         ? `Reads the items in this ${NOUN} then reads the genre tags from each item.`
-        : `Refreshes the ${NOUN} data that had been saved on the browser.`;
+        : `Reads the ${NOUN} items again to find new items.`;
     }
 
     let genresTimer = null;
@@ -660,8 +671,10 @@
       const todo = state.cache?.items.filter((i) => !state.genres[i.k]) ?? [];
       if (scanning || !todo.length || state.fetching) return;
       const run = scanning = { stopped: false };
-      ui.refresh.textContent = "Stop";
-      ui.refresh.disabled = false;
+      ui.refresh.hidden = true;
+      ui.details.textContent = "Stop";
+      ui.details.title = "Stop items scan";
+      ui.details.disabled = false;
       ui.progress.hidden = false;
       ui.progress.max = todo.length;
       let done = 0;
@@ -731,11 +744,13 @@
       await flush();
       if (READ_SORTS.has(state.filters.sort)) sorted.sort = null;
       scanning = null;
-      ui.refresh.textContent = "Refresh now";
-      ui.refresh.disabled = false;
+      ui.refresh.hidden = false;
+      ui.details.textContent = "Read missing items details";
+      ui.details.title = "Resumes reading details for items that have not been read yet.";
+      ui.details.disabled = false;
       ui.progress.hidden = true;
       showGenres();
-      showMessage(failed ? `Couldn't read the genres of ${failed.toLocaleString()} release${failed === 1 ? "" : "s"}; Refresh now tries them again.` : "");
+      showMessage(failed ? `Couldn't read the details of ${failed.toLocaleString()} item${failed === 1 ? "" : "s"}; Read missing items details tries them again.` : "");
     }
 
     function ago(ms) {
@@ -793,13 +808,17 @@
       // No title on your own collection; on another fan's, a note that it can't be changed.
       const status = el("span", "bct-cv-status");
       status.setAttribute("aria-live", "polite");
-      const refresh = el("button", "bct-cv-button", "Refresh now");
+      const refresh = el("button", "bct-cv-button", "Refresh");
       refresh.type = "button";
-      refresh.title = `Caches the ${WISH ? "wishlist" : "collection"} again, then reads the details tags of releases not read yet.`;
+      refresh.title = `Reads the ${WISH ? "wishlist" : "collection"} items again to find new items.`;
       refresh.addEventListener("click", refreshNow);
+      const details = el("button", "bct-cv-button", "Read missing items details");
+      details.type = "button";
+      details.title = "Resumes reading details for items that have not been read yet.";
+      details.addEventListener("click", readMissingDetails);
       const progress = el("progress", "bct-cv-progress");
       progress.hidden = true;
-      bar.append(status, progress, refresh);
+      bar.append(status, progress, refresh, details);
 
       const controls = el("div", "bct-cv-controls");
       const search = el("input", "bct-cv-search");
@@ -1119,7 +1138,7 @@
       box.classList.toggle("bct-cv-readonly", !state.own);
       box.classList.toggle("bct-cv-wish", WISH && state.own); // your wishlist: the ♥ bottom-left
       ui = {
-        root: box, status, progress, refresh, count, message, empty, grid, hiddenFilter, arrange, sort, selection, selectionMoves, folderBar, favCount, genre, genreMenu, genreSearch, genreOptions, genreOrder,
+        root: box, status, progress, refresh, details, count, message, empty, grid, hiddenFilter, arrange, sort, selection, selectionMoves, folderBar, favCount, genre, genreMenu, genreSearch, genreOptions, genreOrder,
         download, dlStart, dlRun, dlProgress, dlLine, dlResults, format, dlNone: dlPicks.querySelector('[data-pick="none"]'),
         queueing, qPlay, qAdd, qShuffle, qResult, qNone: qPicks.querySelector('[data-pick="none"]'),
       };
@@ -1963,12 +1982,16 @@
 
     // Fetches everything again when the page's counts differ from those at the last fetch (a
     // purchase, an item hidden or removed), or when asked to. The old cache shows meanwhile.
-    async function refreshCache(force) {
+    async function refreshCache(force, recentFirst = false) {
       if (state.fetching || scanning) return;
       const same = state.cache?.v === cacheVersion() && JSON.stringify(state.cache.pageCounts) === JSON.stringify(state.pageCounts);
       if (!force && same) return;
       state.fetching = true;
+      const run = refreshing = { stopped: false };
       ui.refresh.disabled = true;
+      ui.refresh.textContent = "Stop";
+      ui.refresh.disabled = false;
+      ui.details.hidden = true;
       ui.progress.hidden = false;
       const expected = (state.pageCounts.visible ?? 0) + (state.own ? state.pageCounts.hidden ?? 0 : 0);
       const whose = whoseText({ this: true });
@@ -1980,8 +2003,27 @@
         showStatus(`Scanning ${whose}… ${loaded.toLocaleString()} of about ${expected.toLocaleString()}`);
       };
       try {
-        const visible = await fetchAll(WISH ? "wishlist_items" : "collection_items", state.fanId, onBatch);
-        const hidden = state.own && !WISH ? await fetchAll("hidden_items", state.fanId, onBatch).catch(() => []) : [];
+        let visible;
+        if (recentFirst && state.cache && !WISH) {
+          const recent = await fetchAll("collection_items", state.fanId, onBatch, 20, run);
+          const existing = new Set(state.cache.items.map((item) => item.k));
+          const changed = recent.filter((item) => !existing.has(item.k)).length;
+          if (changed < 20) {
+            const merged = new Map(state.cache.items.map((item) => [item.k, item]));
+            for (const item of recent) if (!merged.has(item.k)) merged.set(item.k, item);
+            visible = [...merged.values()].filter((item) => !item.h);
+          } else {
+            visible = await fetchAll("collection_items", state.fanId, onBatch, 500, run);
+          }
+        } else {
+          visible = await fetchAll(WISH ? "wishlist_items" : "collection_items", state.fanId, onBatch, 500, run);
+        }
+        if (run.stopped) return;
+        const hidden = state.own && !WISH
+          ? recentFirst && state.cache
+            ? state.cache.items.filter((item) => item.h)
+            : await fetchAll("hidden_items", state.fanId, onBatch, 500, run).catch((err) => { if (run.stopped) throw err; return []; })
+          : [];
         const seen = new Set();
         const items = [...visible, ...hidden.map((i) => ({ ...i, h: true }))]
           .filter((i) => !seen.has(i.k) && seen.add(i.k))
@@ -1996,10 +2038,12 @@
         showMessage("");
         render();
       } catch (err) {
-        showMessage(`Couldn't cache ${whose}: ${err.message}. ${state.cache ? "Showing the last cached copy." : "Bandcamp's grid is shown instead."}`);
+        if (!run.stopped) showMessage(`Couldn't cache ${whose}: ${err.message}. ${state.cache ? "Showing the last cached copy." : "Bandcamp's grid is shown instead."}`);
       } finally {
+        refreshing = null;
         state.fetching = false;
         ui.refresh.disabled = false;
+        refreshLabel();
         ui.progress.hidden = true;
         showStatus();
         showGenres();
@@ -2125,7 +2169,7 @@
       if (WISH && state.own) {
         refreshCache(true);
         followWishlist();
-      } else if (state.own || state.cache) refreshCache(false);
+      } else if (!state.own && state.cache) refreshCache(false);
     }
 
     // The wishlist changed somewhere else on this page or in another tab (a heart in the new
