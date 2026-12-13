@@ -80,9 +80,8 @@
     discographyTable: {
       enabled: true,
       view: "table", // "table" or "bandcamp", switched on the artist's page
-      // ms between requests while scanning: 1 s in Chrome, 0.5 s in Firefox (platform.js loads
-      // first and tells which).
-      delay: globalThis.Platform?.isChrome ? 1000 : 500,
+      // ms between requests while scanning: 1 s in both Chrome and Firefox.
+      delay: 1000,
     },
   };
 
