@@ -51,11 +51,11 @@ html[data-bct-wview-ready] #wishlist-grid > :not(.bct-cv) { display: none !impor
 .bct-cv-genrelbl { position: relative; display: inline-flex; align-items: center; gap: 4px; }
 .bct-cv-genregroup .bct-cv-genreorder { height: 26px; box-sizing: border-box; }
 .bct-cv-genre-trigger { height: 26px; box-sizing: border-box; min-width: 105px; text-align: left; white-space: nowrap; }
-.bct-cv-genre-menu { position: absolute; z-index: 20; top: calc(100% + 3px); left: 0; width: 240px; padding: 6px; border: 1px solid #bbb; border-radius: 4px; background: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, .18); }
+.bct-cv-genre-menu { position: absolute; z-index: 20; top: calc(100% + 3px); left: 0; width: max-content; min-width: 240px; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 6px; border: 1px solid #bbb; border-radius: 4px; background: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, .18); }
 .bct-cv-genre-menu[hidden] { display: none; }
 .bct-cv-genre-menu .bct-cv-search { box-sizing: border-box; width: 100%; margin-bottom: 5px; }
 .bct-cv-genre-options { max-height: 240px; overflow-y: auto; }
-.bct-cv-genre-option { display: block; width: 100%; padding: 5px 7px; border: 0; border-radius: 3px; background: #fff; text-align: left; cursor: pointer; }
+.bct-cv-genre-option { display: block; width: 100%; padding: 5px 7px; border: 0; border-radius: 3px; background: #fff; text-align: left; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
 .bct-cv-genre-option:hover, .bct-cv-genre-option:focus-visible { background: #eef4f6; }
 .bct-cv-genre-option[aria-selected="true"] { font-weight: bold; background: #e7f1f4; }
 .bct-cv-genre-tags-toggle { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; cursor: pointer; }
