@@ -51,12 +51,11 @@
     const FACTS_KEY = "facts";
     const isNyp = (price) => Boolean(price && price.purchasable && !price.set && !price.min); // as the feed's filter
     const factsOf = (entry) => ({ n: (entry.tracks ?? []).length, d: (entry.tracks ?? []).reduce((sum, t) => sum + (t.d || 0), 0), p: entry.price ?? null });
-    const PAUSE = 500; // after each request to Bandcamp while scanning genres
     const READERS = 1; // releases read at once while scanning genres: one (2 or more got throttled by Bandcamp, 2026-12-08)
     // Bandcamp answering "too many requests" (HTTP 429) or "unavailable" (503): every reader waits,
-    // 5 s the first time, twice as long each time after (at most 2 min), and the release is tried
-    // again (up to 3 times); a release read fine brings the wait back to 5 s.
-    const BACKOFF = { first: 5000, max: 120000, tries: 3 };
+    // 10 s the first time, twice as long each time after (at most 2 min), and the release is tried
+    // again (up to 3 times); a release read fine brings the wait back to 10 s.
+    const BACKOFF = { first: 10000, max: 120000, tries: 3 };
     const throttled = (err) => /HTTP (429|503)\b/.test(err?.message ?? "");
     const PLAYS_KEY = "plays"; // play counts, written by the Player tab (PlayerData.addPlay)
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -546,7 +545,7 @@
       if (current && !list.some(([id]) => id === current)) options.push([current, current]);
       const needle = ui.genreSearch.value.trim().toLowerCase();
       const selected = options.find(([value]) => value === current);
-      ui.genre.textContent = selected?.[1] ?? "All genres";
+      ui.genre.textContent = state.filters.genreText || selected?.[1] || "All genres";
       ui.genreOptions.replaceChildren(...options.filter(([value, text]) => !needle || !value || text.toLowerCase().includes(needle)).map(([value, text]) => {
         const option = el("button", "bct-cv-genre-option", text);
         option.type = "button";
@@ -668,6 +667,7 @@
     }
 
     async function scanGenres() {
+      const delay = (await Toolkit.load()).scanSettings?.delay ?? 1000;
       const todo = state.cache?.items.filter((i) => !state.genres[i.k]) ?? [];
       if (scanning || !todo.length || state.fetching) return;
       const run = scanning = { stopped: false };
@@ -737,7 +737,7 @@
             flush();
             showGenresSoon();
           }
-          if (network && !run.stopped) await sleep(PAUSE);
+          if (network && !run.stopped) await sleep(delay);
         }
       };
       await Promise.all(Array.from({ length: Math.min(READERS, todo.length) }, reader));
@@ -796,8 +796,8 @@
 
     function saveFilters() {
       if (!state.own) return; // another fan's collection: your own settings stay as they are
-      const { sort, albums, tracks, hidden, folder, favorites, genre, genreText, showGenreTags } = state.filters;
-      browser.storage.local.set({ [STATE_KEY]: { sort, albums, tracks, hidden, folder, favorites, genre, genreText, showGenreTags, format: state.format, genreOrder: state.genreOrder } });
+      const { sort, albums, tracks, hidden, folder, favorites, showGenreTags } = state.filters;
+      browser.storage.local.set({ [STATE_KEY]: { sort, albums, tracks, hidden, folder, favorites, showGenreTags, format: state.format, genreOrder: state.genreOrder } });
     }
 
     function buildUi(container) {
@@ -845,6 +845,8 @@
           saveFilters();
           applyView();
           showGenres();
+          genreMenu.hidden = true;
+          genre.setAttribute("aria-expanded", "false");
         }
       });
 
@@ -1657,7 +1659,7 @@
       const queue = state.order.filter((key) => state.selected.has(key) && byKey.get(key)?.d).map((key) => byKey.get(key));
       if (!queue.length) return;
       const format = state.format;
-      const delay = (await Toolkit.load()).discographyTable?.delay ?? 1000;
+      const delay = (await Toolkit.load()).scanSettings?.delay ?? 1000;
       const abort = new AbortController();
       let downloadId = null;
       job = {
@@ -2135,6 +2137,9 @@
       });
       if (state.own) Object.assign(state.filters, stored[STATE_KEY] ?? {});
       else state.filters.sort = "bought";
+      // Genre filters are temporary for this page visit; always start with all genres on reload.
+      state.filters.genre = "";
+      state.filters.genreText = "";
       buildUi(container);
       const meta = stored[metaKey()];
       if (meta) {

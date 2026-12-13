@@ -466,7 +466,7 @@
       } catch (err) {
         failed.push(`${row.title} (${err.message})`);
       }
-      if (network && i < todo.length - 1 && !run.stop) await sleep(state.settings.delay);
+      if (network && i < todo.length - 1 && !run.stop) await sleep((await Toolkit.load()).scanSettings?.delay ?? 1000);
     }
     lock.release();
     ui.progress.value = ui.progress.max;

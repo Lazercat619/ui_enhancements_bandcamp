@@ -212,11 +212,10 @@
           <span class="muted">Entries that have not been referenced within this time range are removed on the next cleanup period.</span></div>
         <p class="size"><input type="range" name="unusedMonths" min="1" max="24" step="1" data-unit="months" aria-labelledby="keep-others-title"> <output></output></p>
       </form>
-      <!-- The scans' pause: the discography table's setting (discographyTable.delay), also read by
-           the profile's Refresh now. A form, so hub.js saves it; usable with that layout off. -->
-      <form class="cache-row" data-feature="discographyTable">
+      <!-- Shared pause for discography and profile item scans. -->
+      <form class="cache-row" data-feature="scanSettings">
         <div><b id="delay-title">Delay between items while scanning</b>
-          <span class="muted">Pause between reading each item during a scan. Increase this value if you are seeing a "too many requests" error from Bandcamp's server. </span></div>
+          <span class="muted">Pause between reading each item during a collection or discography scan. Increase this value if you are seeing a "too many requests" error from Bandcamp's server. </span></div>
         <p class="size"><input type="range" name="delay" min="250" max="3000" step="250" data-unit="ms" aria-labelledby="delay-title"> <output></output></p>
       </form>
     </section>

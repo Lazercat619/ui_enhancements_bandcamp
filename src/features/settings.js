@@ -67,6 +67,9 @@
     cachedData: {
       unusedMonths: 6, // 1 to 24 months
     },
+    scanSettings: {
+      delay: 1000, // ms between item requests during discography and profile scans
+    },
     darkMode: {
       enabled: true, // every page of bandcamp.com and Bandcamp Daily dark (not artists' pages)
     },
@@ -80,9 +83,6 @@
     discographyTable: {
       enabled: true,
       view: "table", // "table" or "bandcamp", switched on the artist's page
-      // ms between requests while scanning: 1 s in Chrome, 0.5 s in Firefox (platform.js loads
-      // first and tells which).
-      delay: globalThis.Platform?.isChrome ? 1000 : 500,
     },
   };
 
@@ -94,9 +94,9 @@
     // One switch for profile pages: the new releases tab (and the following tab's stars and
     // search, which go with it) is on when the custom profile layout is.
     all.newReleasesTab.enabled = all.collectionView.enabled;
-    // The scan's wait between releases: 0.25 to 3 s (the hub's slider); a longer one saved
-    // before the slider changed (it went to 10 s) counts as 3 s.
-    all.discographyTable.delay = Math.min(3000, Math.max(250, Number(all.discographyTable.delay) || FEATURES.discographyTable.delay));
+    // The shared scan delay moved from discographyTable.delay to scanSettings.delay.
+    const delay = saved?.scanSettings?.delay ?? saved?.discographyTable?.delay ?? FEATURES.scanSettings.delay;
+    all.scanSettings.delay = Math.min(3000, Math.max(250, Number(delay) || FEATURES.scanSettings.delay));
     const months = (value, fallback) => Math.min(24, Math.max(1, Math.round(Number(value) || fallback)));
     // The new releases tab's range in days until 2026-12-10, now months (90 days → 3).
     const releases = saved?.newReleasesTab ?? {};
