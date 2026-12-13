@@ -63,8 +63,9 @@ await test("settings: full width is the custom profile layout's, narrow only if 
 });
 await test("settings: update changes one feature and keeps the rest", async () => {
   const data = fakeStorage({ features: { collectionView: { enabled: true } } });
-  await Toolkit.update("discographyTable", { enabled: true, delay: 2500 });
-  eq([data.features.collectionView.enabled, data.features.discographyTable.enabled, data.features.discographyTable.delay], [true, true, 2500]);
+  await Toolkit.update("discographyTable", { enabled: true });
+  await Toolkit.update("scanSettings", { delay: 2500 });
+  eq([data.features.collectionView.enabled, data.features.discographyTable.enabled, data.features.scanSettings.delay], [true, true, 2500]);
 });
 await test("settings: a saved Also bought (np) or Follows (nf) choice is dropped: both are Fan activity now", async () => {
   fakeStorage({ features: { feedFilters: { enabled: true, kindsOff: ["np", "df", "nf"] } } });
