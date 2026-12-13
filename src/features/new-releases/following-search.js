@@ -91,8 +91,8 @@
   }
 
   function bandUrl(a) {
-    if (a.url_hints?.custom_domain) return `https://${a.url_hints.custom_domain}`;
-    if (a.url_hints?.subdomain) return `https://${a.url_hints.subdomain}.bandcamp.com`;
+    if (a.url_hints?.custom_domain) return `https://${a.url_hints.custom_domain}/music`;
+    if (a.url_hints?.subdomain) return `https://${a.url_hints.subdomain}.bandcamp.com/music`;
     return null;
   }
   function pictureUrl(a) {
@@ -195,6 +195,19 @@
     results.setAttribute("role", "list");
     keepOwn(results);
     inner.prepend(bar, results);
+    // Bandcamp's native list can also open artist names in a new tab. Point those
+    // names at the discography and keep navigation in this tab, including as items load.
+    const fixNames = (root) => {
+      for (const link of root.querySelectorAll?.("a.fan-username") ?? []) {
+        if (!link.href) continue;
+        try { link.href = `${new URL(link.href).origin}/music`; } catch {}
+        link.target = "_self";
+      }
+    };
+    fixNames(box);
+    new MutationObserver((records) => records.forEach((record) => record.addedNodes.forEach((node) => {
+      if (node.nodeType === Node.ELEMENT_NODE) fixNames(node.matches?.("a.fan-username") ? node.parentElement : node);
+    }))).observe(box, { childList: true, subtree: true });
     let timer = null;
     input.addEventListener("input", () => {
       clearTimeout(timer);
