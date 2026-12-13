@@ -50,17 +50,17 @@ It stops at the first problem with an `ERROR:` line saying what to fix.
 ## Releases on GitHub
 
 `.github/workflows/release.yml` publishes a release on the repository's Releases tab whenever a
-version tag is pushed. After the version bump is committed and pushed to `chrome`:
+version tag is pushed. After the version bump is committed and pushed to `main`:
 
 ```sh
-git tag v0.4.6                            # the commit on chrome with version 0.4.6
-git push --atomic origin chrome v0.4.6    # chrome and the tag together
+git tag v0.4.6                            # the commit on main with version 0.4.6
+git push --atomic origin main v0.4.6      # main and the tag together
 ```
 
 The workflow:
 
 1. Checks that the tag is `v` + the version in `src/manifest.json`, and that the tagged commit
-   is on `chrome` (push `chrome` before or with the tag, never after).
+   is on `main` (push `main` before or with the tag, never after).
 2. Runs `sh scripts/build-xpi.sh` and `sh scripts/build-crx.sh --key <key>` to build the Firefox
    `.xpi` and Chrome `.crx`. The tests aren't run: they need Firefox. Run `--test` locally before
    tagging.

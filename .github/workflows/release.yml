@@ -1,5 +1,5 @@
 # Builds the .xpi and .crx and publishes them as a GitHub release when a version tag is pushed.
-# The tag must point at a commit on chrome and match the version in src/manifest.json.
+# The tag must point at a commit on main and match the version in src/manifest.json.
 # See docs/build-and-sign.md, "Releases on GitHub".
 name: Release
 
@@ -19,7 +19,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Check the tag is on chrome and matches the version
+      - name: Check the tag is on main and matches the version
         run: |
           tag="${GITHUB_REF_NAME}"
           version=$(node -p "require('./src/manifest.json').version")
@@ -27,9 +27,9 @@ jobs:
             echo "::error::Tag $tag doesn't match src/manifest.json's version $version (expected v$version)."
             exit 1
           fi
-          git fetch origin chrome
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/chrome; then
-            echo "::error::Tag $tag points at a commit that isn't on chrome. Push chrome first, then the tag."
+          git fetch origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag $tag points at a commit that isn't on main. Push main first, then the tag."
             exit 1
           fi
 
