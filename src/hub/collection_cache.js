@@ -15,6 +15,16 @@ function dateText(value) {
   return value ? new Date(value).toLocaleDateString() : "—";
 }
 
+function trackCount(details) {
+  return details?.tracks?.length ? details.tracks.length.toLocaleString() : "—";
+}
+
+function totalDuration(details) {
+  const tracks = details?.tracks;
+  if (!tracks?.length || tracks.some((track) => !Number.isFinite(track.d))) return "—";
+  return ReleaseFormat.duration(tracks.reduce((total, track) => total + track.d, 0));
+}
+
 function cell(text, className = "") {
   const td = document.createElement("td");
   if (className) td.className = className;
@@ -30,6 +40,9 @@ function draw() {
   const shown = filtered.slice(page * pageSize, (page + 1) * pageSize);
   tableBody.replaceChildren();
   for (const item of shown) {
+    const details = releaseDetails[item.k];
+    const price = details?.price;
+    const tags = details?.tags ?? [];
     const row = document.createElement("tr");
     const release = cell("", "release");
     if (item.u) {
@@ -65,10 +78,20 @@ function draw() {
       cell(dateText(item.b)),
       cell(dateText(releaseDates[item.k])),
       cell(favoriteTrack(item)),
+      cell(trackCount(details)),
+      cell(totalDuration(details)),
+      cell(price ? (!price.purchasable || !price.digital
+        ? "N/A"
+        : price.set === false && !price.min && !price.free
+          ? "NYP"
+          : ReleaseFormat.priceLabel(price, { short: true }) || "—") : "—"),
+      cell(price?.currency || "—"),
+      cell(tags.length ? tags.join(", ") : "—", "genres"),
       cell(item.po ? "Yes" : "No"),
       cell(item.ac == null ? "—" : item.ac.toLocaleString()),
     );
     tableBody.append(row);
+    if (tags.length) row.lastElementChild.title = tags.join(", ");
   }
   status.textContent = items.length
     ? `${filtered.length.toLocaleString()} of ${items.length.toLocaleString()} cached items`

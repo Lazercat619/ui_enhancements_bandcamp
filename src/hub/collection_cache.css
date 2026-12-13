@@ -6,7 +6,8 @@ main { max-width: none; width: 100%; }
 .pagination span { color: var(--muted); font-variant-numeric: tabular-nums; }
 .pagination-bottom { margin-top: 0.75rem; }
 .table-wrap { overflow-x: auto; }
-table { min-width: 58rem; }
+table { min-width: 75rem; }
+td.genres { max-width: 20rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 td.release { width: 80ch; min-width: 80ch; max-width: 80ch; }
 .release-link { display: flex; align-items: center; gap: 0.55rem; color: inherit; text-decoration: none; }
 .release-title { min-width: 0; overflow-wrap: anywhere; }
