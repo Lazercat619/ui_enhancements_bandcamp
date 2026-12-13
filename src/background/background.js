@@ -1,6 +1,7 @@
 // Event page: loaded on demand and unloaded when idle, so it keeps no state of its own.
 const HUB = { url: browser.runtime.getURL("hub/settings.html"), where: "hub:where" };
 const SIFTER = { url: browser.runtime.getURL("app/code_tester.html"), where: "app:where" };
+const COLLECTION_CACHE = { url: browser.runtime.getURL("hub/collection_cache.html"), where: "collection-cache:where" };
 
 // Bring an extension page forward, or open it. Each page answers its `where` message with its tab.
 async function openPage(page) {
@@ -19,5 +20,6 @@ browser.action.onClicked.addListener(() => openPage(HUB));
 
 Platform.onMessage((message) => {
   if (message?.type === "open:sifter") return openPage(SIFTER);
+  if (message?.type === "open:collection-cache") return openPage(COLLECTION_CACHE);
   if (message?.type === "open:hub") return openPage(HUB); // e.g. "Set up in the extension's settings" on a playlist page
 });

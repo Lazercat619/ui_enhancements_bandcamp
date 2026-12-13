@@ -1,0 +1,123 @@
+const search = document.getElementById("search");
+const status = document.getElementById("status");
+const tableBody = document.getElementById("albums");
+const pageSize = 100;
+let items = [];
+let releaseDates = {};
+let releaseDetails = {};
+let page = 0;
+
+function artUrl(id) {
+  return id ? `https://f4.bcbits.com/img/a${String(id).padStart(10, "0")}_2.jpg` : "";
+}
+
+function dateText(value) {
+  return value ? new Date(value).toLocaleDateString() : "—";
+}
+
+function cell(text, className = "") {
+  const td = document.createElement("td");
+  if (className) td.className = className;
+  td.textContent = text;
+  return td;
+}
+
+function draw() {
+  const query = search.value.trim().toLocaleLowerCase();
+  const filtered = items.filter((item) => `${item.t ?? ""} ${item.a ?? ""}`.toLocaleLowerCase().includes(query));
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  page = Math.min(page, pageCount - 1);
+  const shown = filtered.slice(page * pageSize, (page + 1) * pageSize);
+  tableBody.replaceChildren();
+  for (const item of shown) {
+    const row = document.createElement("tr");
+    const release = cell("", "release");
+    if (item.u) {
+      const link = document.createElement("a");
+      link.className = "release-link";
+      link.href = item.u;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      if (item.art) {
+        const cover = document.createElement("img");
+        cover.className = "cover";
+        cover.alt = "";
+        cover.loading = "lazy";
+        cover.src = artUrl(item.art);
+        link.append(cover);
+      }
+      const title = document.createElement("span");
+      title.className = "release-title";
+      title.textContent = item.t || "Untitled release";
+      link.append(title);
+      release.append(link);
+    } else {
+      release.textContent = item.t || "Untitled release";
+    }
+    const type = document.createElement("span");
+    type.className = "meta";
+    type.textContent = item.type === "t" ? "Track" : "Album";
+    if (item.h) type.textContent += " · Hidden";
+    release.append(type);
+    row.append(
+      release,
+      cell(item.a || "—"),
+      cell(dateText(item.b)),
+      cell(dateText(releaseDates[item.k])),
+      cell(favoriteTrack(item)),
+      cell(item.po ? "Yes" : "No"),
+      cell(item.ac == null ? "—" : item.ac.toLocaleString()),
+    );
+    tableBody.append(row);
+  }
+  status.textContent = items.length
+    ? `${filtered.length.toLocaleString()} of ${items.length.toLocaleString()} cached items`
+    : "No collection cache found. Open your collection on Bandcamp and use Scan collection first.";
+  if (items.length && !filtered.length) status.textContent = "No cached items match that search.";
+  for (const nav of document.querySelectorAll(".pagination")) {
+    nav.hidden = filtered.length <= pageSize;
+    const pageLabel = nav.querySelector("span");
+    if (pageLabel) pageLabel.textContent = `Page ${page + 1} of ${pageCount}`;
+    const previous = nav.querySelector('[data-page="previous"]') ?? nav.querySelector("#previous-page");
+    const next = nav.querySelector('[data-page="next"]') ?? nav.querySelector("#next-page");
+    if (previous) previous.disabled = page === 0;
+    if (next) next.disabled = page >= pageCount - 1;
+  }
+}
+
+function favoriteTrack(item) {
+  if (!item.ft) return "—";
+  const tracks = releaseDetails[item.k]?.tracks ?? [];
+  const track = tracks.find((entry) => String(entry.id) === String(item.ft));
+  return track?.title || `Track ${item.ft}`;
+}
+
+async function load() {
+  const all = await browser.storage.local.get(null);
+  const caches = Object.entries(all)
+    .filter(([key, value]) => key.startsWith("collection:") && Array.isArray(value?.items))
+    .sort((a, b) => (b[1].fetched ?? 0) - (a[1].fetched ?? 0));
+  const preferred = all.library?.fanId && all[`collection:${all.library.fanId}`];
+  const cache = preferred?.items ? preferred : caches[0]?.[1];
+  items = (cache?.items ?? []).slice().sort((a, b) => (b.b ?? 0) - (a.b ?? 0));
+  releaseDates = all.released ?? {};
+  releaseDetails = Object.fromEntries(items.map((item) => [item.k, all[`release:${item.k}`]]).filter(([, value]) => value));
+  draw();
+}
+
+search.addEventListener("input", () => { page = 0; draw(); });
+for (const button of document.querySelectorAll(".pagination [data-page], #previous-page, #next-page")) {
+  button.addEventListener("click", () => {
+    page += button.matches('[data-page="previous"], #previous-page') ? -1 : 1;
+    draw();
+  });
+}
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && Object.keys(changes).some((key) => key === "library" || key === "released" || key.startsWith("collection:") || key.startsWith("release:"))) load();
+});
+Platform.onMessage((message) => {
+  if (message?.type === "collection-cache:where") {
+    return browser.tabs.getCurrent().then((tab) => ({ tabId: tab.id, windowId: tab.windowId }));
+  }
+});
+load();
