@@ -412,6 +412,7 @@
   function updateScanFilters() {
     const none = !state.rows.some((r) => r.entry);
     ui.scanButton.classList.toggle("bct-hidden", state.rows.every((r) => !needsScan(r)));
+    ui.refreshButton.classList.toggle("bct-hidden", none);
     ui.rescan.classList.toggle("bct-hidden", none);
     for (const control of ui.scanFilters) {
       control.disabled = none;
@@ -478,6 +479,35 @@
     if (failed.length) showMessage(`Couldn't read ${failed.length}: ${failed.join("; ")}`);
   }
 
+  async function refreshReleases() {
+    if (state.scanning) return;
+    const button = ui.refreshButton;
+    button.disabled = true;
+    try {
+    // The live grid and its data-client-items are fixed at page load. Fetch the music page
+    // again so Bandcamp can return releases published since this tab was opened.
+    const response = await fetch(location.href, { credentials: "include", cache: "no-store" });
+    if (!response.ok) throw new Error(`Bandcamp returned HTTP ${response.status}`);
+    const html = await response.text();
+    const freshDoc = new DOMParser().parseFromString(html, "text/html");
+    const grid = freshDoc.querySelector("ol#music-grid, .music-grid");
+    if (!grid) throw new Error("Couldn't find the artist's release list.");
+    const known = new Set(state.rows.map((r) => r.key));
+    const added = readReleases(grid).filter((r) => r.key && !known.has(r.key));
+    if (!added.length) return showMessage("No new releases found.");
+    const stored = await browser.storage.local.get(added.map((r) => `release:${r.key}`));
+    for (const row of added) row.entry = stored[`release:${row.key}`] ?? null;
+    state.rows.push(...added);
+    buildTable();
+    showMessage(`${added.length} new release${added.length === 1 ? "" : "s"} found.`);
+    await scan(false);
+    } catch (err) {
+      showMessage(`Couldn't refresh releases: ${err.message}`);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   // ---- Wishlist heart ------------------------------------------------------------------------------
 
   async function toggleWishlist(row) {
@@ -505,7 +535,7 @@
     messageTimer = null;
     ui.message.textContent = text;
     ui.message.hidden = !text;
-    if (text === "Every release is already scanned.") {
+    if (text === "Every release is already scanned." || text === "No new releases found.") {
       messageTimer = setTimeout(() => {
         if (ui.message.textContent === text) showMessage("");
       }, 5000);
@@ -575,9 +605,11 @@
     const progressText = el("span", "bct-dt-progress-text");
     progressText.setAttribute("aria-live", "polite");
     const scanButton = button("Scan releases", () => scan(false), "bct-primary bct-idle-only");
+    const refreshButton = button("Refresh table", refreshReleases, "bct-idle-only");
     const rescan = button("Rescan all", () => scan(true), "bct-idle-only");
     scanBar.append(
       scanButton,
+      refreshButton,
       rescan,
       button("Stop", () => { if (state.scanning) state.scanning.stop = true; }, "bct-scanning-only"),
       progress, progressText,
@@ -635,7 +667,7 @@
       theme(bar);
     }
     theme(box);
-    ui = { root: box, toBandcamp, toTable, progress, progressText, scanInfo, count, message, library, tableWrap, tbody: null, thead: null, scanButton, rescan,
+    ui = { root: box, toBandcamp, toTable, progress, progressText, scanInfo, count, message, library, tableWrap, tbody: null, thead: null, scanButton, refreshButton, rescan,
       scanFilters: [typeFilter, cheapFilter, physicalFilter].map((wrap) => wrap.querySelector("select, input")) };
   }
 
