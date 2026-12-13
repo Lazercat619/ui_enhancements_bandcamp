@@ -1073,8 +1073,23 @@
     const app = document.getElementById("DiscoverApp");
     if (!app) return;
     discoverWatched = true;
+    const currentTabLinks = () => {
+      for (const link of app.querySelectorAll('a[href*="/album/"], a[href*="/track/"]')) link.target = "_self";
+      for (const link of app.querySelectorAll("a[href]:has(img)")) {
+        try {
+          const url = new URL(link.href);
+          if (/\/(album|track)\//.test(url.pathname)) continue;
+          url.pathname = "/music";
+          url.search = "";
+          url.hash = "";
+          link.href = url.href;
+          link.target = "_self";
+        } catch {}
+      }
+    };
     let queued = false;
     new MutationObserver((records) => {
+      currentTabLinks();
       if (queued || !enabled) return;
       const ours = (n) => n.nodeType === 1 && n.matches(".bct-pl-icon");
       if (records.every((rec) => rec.type === "childList" && !rec.removedNodes.length && [...rec.addedNodes].every(ours))) return;
@@ -1084,6 +1099,7 @@
         showDiscoverPlaying();
       });
     }).observe(app, { childList: true, subtree: true, attributes: true, attributeFilter: ["trackid"] });
+    currentTabLinks();
     showDiscoverPlaying();
   }
 
