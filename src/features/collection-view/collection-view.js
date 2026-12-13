@@ -155,7 +155,7 @@
       me: null, // your fan ID (logged in), for the wishlist hearts on another fan's collection
       wishlist: null, // your wishlist's keys (a Set) once known; hearts show from then on
       mine: new Set(), // what you own (from the stored library, if any): no heart on those
-      filters: { text: "", sort: "custom", albums: true, tracks: true, hidden: "all", folder: "all", favorites: false, genre: "", nyp: false },
+      filters: { text: "", genreText: "", showGenreTags: true, sort: "custom", albums: true, tracks: true, hidden: "all", folder: "all", favorites: false, genre: "", nyp: false },
       genres: {}, // key → genre tags, from GENRES_KEY
       released: {}, // key → release date (ms, 0: none given), from RELEASED_KEY
       facts: {}, // key → { d, p }: length and price, from FACTS_KEY
@@ -236,7 +236,9 @@
       play.setAttribute("aria-hidden", "true");
       cover.append(play);
       const text = el("div", "bct-cv-text");
-      text.append(el("div", "bct-cv-title", item.t), el("div", "bct-cv-artist", item.a));
+      const genreTags = el("div", "bct-cv-item-genres");
+      genreTags.hidden = true;
+      text.append(genreTags, el("div", "bct-cv-title", item.t), el("div", "bct-cv-artist", item.a));
       if (item.h) text.append(el("span", "bct-cv-mark", "hidden"));
       // Another fan's collection: how many collections it appears in, as on Bandcamp's own grid.
       if (!state.own && item.ac) text.append(el("div", "bct-cv-collected", `appears in ${item.ac.toLocaleString()} collection${item.ac === 1 ? "" : "s"}`));
@@ -374,6 +376,12 @@
 
     // Selection tick, star and folder mark of a drawn item.
     function updateItem(e) {
+      const genreTags = e.li.querySelector(".bct-cv-item-genres");
+      if (genreTags) {
+        const tags = e.item.type === "t" ? [] : (state.genres[e.item.k] ?? []);
+        genreTags.replaceChildren(...tags.map((tag) => el("span", "bct-cv-item-genre", tag)));
+        genreTags.hidden = !state.filters.showGenreTags || tags.length === 0;
+      }
       const listened = e.li.querySelector(".bct-cv-listened");
       if (listened) {
         listened.checked = isListened(e.item.k);
@@ -464,12 +472,14 @@
       const f = state.filters;
       const showHidden = state.own && !WISH; // your hidden items: always included (the Show menu picks them)
       const needle = f.text.toLowerCase();
+      const genreNeedle = f.genreText.toLowerCase();
       // The text search finds titles and artists only; genres are the Genre menu's.
       const hasGenre = (key) => (state.genres[key] ?? []).some((g) => g.toLowerCase() === f.genre);
       matched = sortedEntries(f.sort).filter(({ item, text }) =>
         (item.type === "t" ? f.tracks : f.albums) &&
         (showHidden ? (f.hidden === "all" || (f.hidden === "hidden") === item.h) : !item.h) &&
         (!needle || text.includes(needle)) &&
+        (!genreNeedle || (state.genres[item.k] ?? []).some((g) => g.toLowerCase().includes(genreNeedle))) &&
         (!f.genre || hasGenre(item.k)) &&
         (!f.favorites || (state.own && isFavorite(item.k))) &&
         (!f.nyp || isNyp(state.facts[item.k]?.p ?? item.pr)) &&
@@ -529,12 +539,24 @@
       const options = [["", "All genres"]];
       for (const [id, { name, n }] of list) options.push([id, `${name} (${n.toLocaleString()})`]);
       if (current && !list.some(([id]) => id === current)) options.push([current, current]);
-      ui.genre.replaceChildren(...options.map(([value, text]) => {
-        const o = el("option", null, text);
-        o.value = value;
-        return o;
+      const needle = ui.genreSearch.value.trim().toLowerCase();
+      const selected = options.find(([value]) => value === current);
+      ui.genre.textContent = selected?.[1] ?? "All genres";
+      ui.genreOptions.replaceChildren(...options.filter(([value, text]) => !needle || !value || text.toLowerCase().includes(needle)).map(([value, text]) => {
+        const option = el("button", "bct-cv-genre-option", text);
+        option.type = "button";
+        option.setAttribute("role", "option");
+        option.setAttribute("aria-selected", String(value === current));
+        option.addEventListener("click", () => {
+          state.filters.genre = value;
+          saveFilters();
+          applyView();
+          showGenres();
+          ui.genreMenu.hidden = true;
+          ui.genre.setAttribute("aria-expanded", "false");
+        });
+        return option;
       }));
-      ui.genre.value = current;
       if (!scanning && !state.fetching) showStatus();
     }
 
@@ -759,8 +781,8 @@
 
     function saveFilters() {
       if (!state.own) return; // another fan's collection: your own settings stay as they are
-      const { sort, albums, tracks, hidden, folder, favorites, genre } = state.filters;
-      browser.storage.local.set({ [STATE_KEY]: { sort, albums, tracks, hidden, folder, favorites, genre, format: state.format, genreOrder: state.genreOrder } });
+      const { sort, albums, tracks, hidden, folder, favorites, genre, genreText, showGenreTags } = state.filters;
+      browser.storage.local.set({ [STATE_KEY]: { sort, albums, tracks, hidden, folder, favorites, genre, genreText, showGenreTags, format: state.format, genreOrder: state.genreOrder } });
     }
 
     function buildUi(container) {
@@ -783,9 +805,29 @@
       const search = el("input", "bct-cv-search");
       search.type = "search";
       const whose = whoseText({ this: true });
-      search.placeholder = `Search ${whose} (titles, artists)…`;
+      search.placeholder = `Search ${whose} …`;
       search.setAttribute("aria-label", `Search ${whose}`);
       search.addEventListener("input", () => { state.filters.text = search.value.trim(); applyView(); });
+
+      const genreSearch = el("input", "bct-cv-search bct-cv-genre-search");
+      genreSearch.type = "search";
+      genreSearch.placeholder = "Search genres…";
+      genreSearch.setAttribute("aria-label", "Search genre tags");
+      genreSearch.value = state.filters.genreText;
+      genreSearch.addEventListener("input", () => showGenres());
+      genreSearch.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          genreMenu.hidden = true;
+          genre.setAttribute("aria-expanded", "false");
+          genre.focus();
+        } else if (event.key === "Enter") {
+          event.preventDefault();
+          state.filters.genreText = genreSearch.value.trim();
+          saveFilters();
+          applyView();
+          showGenres();
+        }
+      });
 
       const sortLabel = el("label", null, "Sort ");
       const sort = el("select");
@@ -873,11 +915,24 @@
       download.addEventListener("click", () => setDownloading(!state.downloading));
 
       // Genres: a menu of the tags read so far (by Refresh now), with counts.
-      const genreLabel = el("label", null, "Genre ");
-      const genre = el("select");
-      genre.name = "genre";
-      genre.addEventListener("change", () => { state.filters.genre = genre.value; saveFilters(); applyView(); });
-      genreLabel.append(genre);
+      const genreLabel = el("span", "bct-cv-genrelbl", "Genre ");
+      const genre = el("button", "bct-cv-button bct-cv-genre-trigger", "All genres");
+      genre.type = "button";
+      genre.setAttribute("aria-haspopup", "listbox");
+      genre.setAttribute("aria-expanded", "false");
+      genre.addEventListener("click", () => {
+        const open = ui.genreMenu.hidden;
+        ui.genreMenu.hidden = !open;
+        genre.setAttribute("aria-expanded", String(open));
+        if (open) genreSearch.focus();
+      });
+      const genreMenu = el("div", "bct-cv-genre-menu");
+      genreMenu.hidden = true;
+      genreMenu.append(genreSearch);
+      const genreOptions = el("div", "bct-cv-genre-options");
+      genreOptions.setAttribute("role", "listbox");
+      genreMenu.append(genreOptions);
+      genreLabel.append(genre, genreMenu);
       const genreOrder = el("button", "bct-cv-button bct-cv-genreorder");
       genreOrder.type = "button";
       genreOrder.addEventListener("click", () => {
@@ -886,14 +941,24 @@
         showGenreOrder();
         showGenres();
       });
-      // The menu and its order button joined as one control (CSS), so they read as tied together.
+      // The genre picker, search menu and order button stay grouped as one control.
       const genreGroup = el("span", "bct-cv-genregroup");
       genreGroup.append(genreLabel, genreOrder);
+      const genreTagsToggle = el("label", "bct-cv-genre-tags-toggle");
+      const genreTagsCheckbox = el("input");
+      genreTagsCheckbox.type = "checkbox";
+      genreTagsCheckbox.checked = state.filters.showGenreTags;
+      genreTagsCheckbox.addEventListener("change", () => {
+        state.filters.showGenreTags = genreTagsCheckbox.checked;
+        saveFilters();
+        applyView({ keep: true });
+      });
+      genreTagsToggle.append(genreTagsCheckbox, " Show genre tags");
       // Albums / Tracks right after the search, then Favorites (your own collection only) or Name
       // your price (another fan's collection); Genre right after Sort.
       // The wishlist: Favorites right after Name your price.
-      if (WISH && state.own) controls.append(search, kinds, nypWrap, favWrap, sortLabel, genreGroup, hiddenFilter);
-      else controls.append(search, kinds, ...(state.own ? [favWrap] : [nypWrap]), sortLabel, genreGroup, hiddenFilter);
+      if (WISH && state.own) controls.append(search, kinds, nypWrap, favWrap, sortLabel, genreGroup, genreTagsToggle, hiddenFilter);
+      else controls.append(search, kinds, ...(state.own ? [favWrap] : [nypWrap]), sortLabel, genreGroup, genreTagsToggle, hiddenFilter);
       // Queue mode: pick several items and play them, or add them to the player's queue. Shown only
       // while the player is on (CSS: html[data-bct-player-on]).
       const queueing = el("button", "bct-cv-button bct-cv-queue", "Queue albums");
@@ -1054,7 +1119,7 @@
       box.classList.toggle("bct-cv-readonly", !state.own);
       box.classList.toggle("bct-cv-wish", WISH && state.own); // your wishlist: the ♥ bottom-left
       ui = {
-        root: box, status, progress, refresh, count, message, empty, grid, hiddenFilter, arrange, sort, selection, selectionMoves, folderBar, favCount, genre, genreOrder,
+        root: box, status, progress, refresh, count, message, empty, grid, hiddenFilter, arrange, sort, selection, selectionMoves, folderBar, favCount, genre, genreMenu, genreSearch, genreOptions, genreOrder,
         download, dlStart, dlRun, dlProgress, dlLine, dlResults, format, dlNone: dlPicks.querySelector('[data-pick="none"]'),
         queueing, qPlay, qAdd, qShuffle, qResult, qNone: qPicks.querySelector('[data-pick="none"]'),
       };
