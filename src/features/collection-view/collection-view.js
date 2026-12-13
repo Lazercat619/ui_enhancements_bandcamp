@@ -545,7 +545,9 @@
       if (current && !list.some(([id]) => id === current)) options.push([current, current]);
       const needle = ui.genreSearch.value.trim().toLowerCase();
       const selected = options.find(([value]) => value === current);
-      ui.genre.textContent = state.filters.genreText || selected?.[1] || "All genres";
+      // Keep the trigger focused on the selected genre; search text belongs in the menu,
+      // and the option's item count is useful in the list but not in the selected label.
+      ui.genre.textContent = state.filters.genreText || (current ? list.find(([id]) => id === current)?.[1].name ?? current : "All genres");
       ui.genreOptions.replaceChildren(...options.filter(([value, text]) => !needle || !value || text.toLowerCase().includes(needle)).map(([value, text]) => {
         const option = el("button", "bct-cv-genre-option", text);
         option.type = "button";
@@ -553,6 +555,8 @@
         option.setAttribute("aria-selected", String(value === current));
         option.addEventListener("click", () => {
           state.filters.genre = value;
+          state.filters.genreText = "";
+          ui.genreSearch.value = "";
           saveFilters();
           applyView();
           showGenres();
