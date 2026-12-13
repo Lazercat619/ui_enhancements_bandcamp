@@ -115,6 +115,43 @@ function favoriteTrack(item) {
   return track?.title || `Track ${item.ft}`;
 }
 
+function csvField(value) {
+  return `"${String(value ?? "").replaceAll('"', '""')}"`;
+}
+
+function exportCsv() {
+  if (items.some((item) => !releaseDetails[item.k])) {
+    const proceed = window.confirm("Some release details have not been scanned. Scan item details first to export all fields. Export the cached data now anyway?");
+    if (!proceed) return;
+  }
+  const headers = ["Release", "Artist", "Purchased", "Release date", "Favorite track", "Track count", "Total duration", "Price", "Currency", "Genres", "Preorder", "Collections"];
+  const rows = items.map((item) => {
+    const details = releaseDetails[item.k];
+    const price = details?.price;
+    const priceText = price ? (!price.purchasable || !price.digital
+      ? "N/A"
+      : price.set === false && !price.min && !price.free
+        ? "NYP"
+        : ReleaseFormat.priceLabel(price, { short: true }) || "—") : "—";
+    return [
+      `${item.t || "Untitled release"} (${item.type === "t" ? "Track" : "Album"}${item.h ? ", Hidden" : ""})`,
+      item.a || "—", dateText(item.b), dateText(releaseDates[item.k]), favoriteTrack(item),
+      trackCount(details), totalDuration(details), priceText, price?.currency || "—",
+      (details?.tags ?? []).join(", ") || "—", item.po ? "Yes" : "No",
+      item.ac == null ? "—" : item.ac.toLocaleString(),
+    ].map(csvField).join(",");
+  });
+  const blob = new Blob(["\uFEFF", [headers, ...rows].map((row) => Array.isArray(row) ? row.map(csvField).join(",") : row).join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "collection-cache.csv";
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+document.getElementById("export-csv").addEventListener("click", exportCsv);
+
 async function load() {
   const all = await browser.storage.local.get(null);
   const caches = Object.entries(all)
