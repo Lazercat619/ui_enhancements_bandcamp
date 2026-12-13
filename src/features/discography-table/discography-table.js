@@ -411,6 +411,7 @@
   // turned off until at least one release has been scanned. Rescan all is hidden until then too.
   function updateScanFilters() {
     const none = !state.rows.some((r) => r.entry);
+    ui.scanButton.classList.toggle("bct-hidden", state.rows.every((r) => !needsScan(r)));
     ui.rescan.classList.toggle("bct-hidden", none);
     for (const control of ui.scanFilters) {
       control.disabled = none;
@@ -455,7 +456,7 @@
     for (const [i, row] of todo.entries()) {
       if (run.stop) break;
       ui.progress.value = i;
-      ui.progressText.textContent = `${i + 1} of ${todo.length} · ${row.title}`;
+      ui.progressText.textContent = `${i + 1} of ${todo.length}`;
       let network = false;
       try {
         const answer = await send({ type: "release:get", key: row.key, bandId: row.bandId, url: row.url, physical: true, fans: true, force });
@@ -498,9 +499,17 @@
 
   // ---- Toolbar -----------------------------------------------------------------------------------------
 
+  let messageTimer = null;
   function showMessage(text) {
+    clearTimeout(messageTimer);
+    messageTimer = null;
     ui.message.textContent = text;
     ui.message.hidden = !text;
+    if (text === "Every release is already scanned.") {
+      messageTimer = setTimeout(() => {
+        if (ui.message.textContent === text) showMessage("");
+      }, 5000);
+    }
   }
 
   function select(name, label, options) {
@@ -565,9 +574,10 @@
     progress.value = 0;
     const progressText = el("span", "bct-dt-progress-text");
     progressText.setAttribute("aria-live", "polite");
+    const scanButton = button("Scan releases", () => scan(false), "bct-primary bct-idle-only");
     const rescan = button("Rescan all", () => scan(true), "bct-idle-only");
     scanBar.append(
-      button("Scan releases", () => scan(false), "bct-primary bct-idle-only"),
+      scanButton,
       rescan,
       button("Stop", () => { if (state.scanning) state.scanning.stop = true; }, "bct-scanning-only"),
       progress, progressText,
@@ -625,7 +635,7 @@
       theme(bar);
     }
     theme(box);
-    ui = { root: box, toBandcamp, toTable, progress, progressText, scanInfo, count, message, library, tableWrap, tbody: null, thead: null, rescan,
+    ui = { root: box, toBandcamp, toTable, progress, progressText, scanInfo, count, message, library, tableWrap, tbody: null, thead: null, scanButton, rescan,
       scanFilters: [typeFilter, cheapFilter, physicalFilter].map((wrap) => wrap.querySelector("select, input")) };
   }
 
