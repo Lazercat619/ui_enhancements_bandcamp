@@ -58,6 +58,12 @@ html[data-bct-wview-ready] #wishlist-grid > :not(.bct-cv) { display: none !impor
 .bct-cv-genreorder { min-width: 76px; margin-left: -1px; border-radius: 0 4px 4px 0; background: #f4f6f7; white-space: nowrap; }
 .bct-cv-genreorder:hover { background: #e8ecee; }
 .bct-cv-search { width: 240px; padding: 4px 8px; border: 1px solid #ccc; border-radius: 4px; }
+.bct-cv-controls > .bct-cv-search {
+  padding-left: 28px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%23999' stroke-width='1.4'%3E%3Ccircle cx='6.8' cy='6.8' r='4.8'/%3E%3Cpath d='m10.4 10.4 4 4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: 8px center;
+}
 .bct-cv-kinds { display: inline-flex; gap: 10px; }
 .bct-cv-kinds label { cursor: pointer; }
 .bct-cv-count { margin-left: auto; color: #777; }
