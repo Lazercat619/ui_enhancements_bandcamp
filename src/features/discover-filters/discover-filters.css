@@ -43,6 +43,8 @@ html[data-bct-discover] body[data-theme="dark"] .bct-dc-button { background: #2a
    feed: on a light square; always shown when ticked, otherwise on hover or focus (always on touch
    screens). Above the card's link, which covers the whole card. */
 html[data-bct-discover] li.results-grid-item .image-container { position: relative; }
+html[data-bct-discover] li.results-grid-item .bct-dc-price { margin-top: 2px; color: #666; }
+html[data-bct-discover] body[data-theme="dark"] li.results-grid-item .bct-dc-price { color: #aaa; }
 html[data-bct-discover] .bct-dc-listened {
   position: absolute;
   left: 8px;

@@ -97,9 +97,29 @@
       const hide = Boolean(DiscoverRules.hiddenBy(item, settings, ctx));
       li.toggleAttribute("data-bct-dc-hidden", hide);
       addBox(li, item);
+      addPrice(li, item);
       if (hide) hidden++;
     }
     if (ui) showCount(total, hidden, unknown);
+  }
+
+  // Price comes from Discover's own result data (amount is in cents).
+  function addPrice(li, item) {
+    let label = li.querySelector(".bct-dc-price");
+    if (!item || item.type !== "a" || item.amount == null) {
+      label?.remove();
+      return;
+    }
+    const artist = [...li.querySelectorAll("a, span, div, p")]
+      .filter((node) => /^by\s+/i.test(node.textContent.trim()))
+      .sort((a, b) => a.textContent.trim().length - b.textContent.trim().length)[0];
+    const title = li.querySelector(".title");
+    if (!artist && !title) return;
+    if (!label) {
+      label = el("div", "bct-dc-price");
+    }
+    (artist || title).after(label);
+    label.textContent = ReleaseFormat.priceLabel({ min: item.amount / 100, set: item.set, currency: item.currency, free: false, purchasable: true, digital: true }, { short: true });
   }
   let pending = false;
   function applySoon() {

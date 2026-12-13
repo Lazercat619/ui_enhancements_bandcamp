@@ -180,8 +180,8 @@ await test("discover: a result's fields, as the API gives them", () => {
   // From /api/discover/1/discover_web, 2026-12-09 (trimmed).
   const r = { itemId: 1985761330, itemType: "a", bandId: 43958527, albumArtist: "King Gizzard & The Lizard Wizard", bandName: "bootleg gizzard",
     isSetPrice: false, price: { amount: 0, currency: "USD", is_money: true }, trackCount: 50, isFreeDownload: false };
-  eq(DiscoverRules.pick(r), { id: "1985761330", type: "a", band: "43958527", tracks: 50, set: false, amount: 0 });
-  eq(DiscoverRules.pick({ itemId: 5, itemType: "t" }), { id: "5", type: "t", band: "", tracks: null, set: false, amount: null });
+  eq(DiscoverRules.pick(r), { id: "1985761330", type: "a", band: "43958527", tracks: 50, set: false, amount: 0, currency: "USD" });
+  eq(DiscoverRules.pick({ itemId: 5, itemType: "t" }), { id: "5", type: "t", band: "", tracks: null, set: false, amount: null, currency: "" });
 });
 await test("discover: each filter hides only its own results", () => {
   const off = { hideListened: false, hideDisliked: false, hideTracks: false, nyp: false };

@@ -32,7 +32,7 @@
     },
     discoverFilters: {
       sites: [BANDCAMP],
-      lib: ["shared/marks.js", "shared/disliked.js"],
+      lib: ["shared/marks.js", "shared/disliked.js", "shared/release-format.js"],
       js: ["features/discover-filters/discover-rules.js", "features/discover-filters/discover-filters.js"],
       css: ["features/discover-filters/discover-filters.css"],
       mainStart: ["features/discover-filters/discover-filters-main.js"],

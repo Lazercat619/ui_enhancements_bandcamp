@@ -10,6 +10,7 @@
   const pick = (r) => ({
     id: String(r.itemId), type: r.itemType, band: r.bandId == null ? "" : String(r.bandId),
     tracks: r.trackCount ?? null, set: Boolean(r.isSetPrice), amount: r.price?.amount ?? null,
+    currency: r.price?.currency ?? "",
   });
   const original = window.fetch;
   window.fetch = function (input, init) {
