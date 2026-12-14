@@ -751,7 +751,13 @@
       const delay = (await Toolkit.load()).scanSettings?.delay ?? 1000;
       const todo = state.cache?.items.filter((i) => !state.genres[i.k]) ?? [];
       if (scanning || !todo.length || state.fetching) return;
-      const run = scanning = { stopped: false };
+      const run = scanning = { stopped: false, interrupted: false };
+      // Left for another page with the page kept in the back-forward cache: a request in flight is
+      // never answered (the reader waited forever, "Reading item info… X of Y" stuck after Back).
+      // gone ends that wait; pageshow starts the scan again.
+      run.gone = new Promise((resolve, reject) => { run.leave = () => reject(new Error("page left")); });
+      run.gone.catch(() => {});
+      run.ended = new Promise((resolve) => { run.end = resolve; });
       ui.refresh.hidden = true;
       ui.details.textContent = "Stop";
       ui.details.title = "Stop items scan";
@@ -787,7 +793,7 @@
           const job = queue.shift();
           let network = false;
           try {
-            const answer = await readGenres(job.item);
+            const answer = await Promise.race([readGenres(job.item), run.gone]);
             network = answer.network;
             found[job.item.k] = answer.entry.tags ?? [];
             state.genres[job.item.k] = found[job.item.k];
@@ -799,6 +805,7 @@
             }
             wait = BACKOFF.first;
           } catch (err) {
+            if (run.interrupted) break; // read again when the scan starts again
             if (throttled(err) && ++job.tries < BACKOFF.tries) {
               network = true;
               queue.push(job);
@@ -831,8 +838,24 @@
       ui.details.disabled = false;
       ui.progress.hidden = true;
       showGenres();
+      run.end();
+      if (run.interrupted) return;
       showMessage(failed ? `Couldn't read the details of ${failed.toLocaleString()} item${failed === 1 ? "" : "s"}; Read missing items details tries them again.` : "");
     }
+
+    // The scan stops as the page goes into the back-forward cache and starts again on coming
+    // back to it (Back), from the items not read yet.
+    window.addEventListener("pagehide", (event) => {
+      if (!event.persisted || !scanning) return;
+      scanning.interrupted = scanning.stopped = true;
+      scanning.leave();
+    });
+    window.addEventListener("pageshow", async (event) => {
+      const run = scanning;
+      if (!event.persisted || !run?.interrupted) return;
+      await run.ended;
+      if (!scanning) scanGenres().catch((err) => console.warn("Collection view: couldn't resume reading item info:", err));
+    });
 
     function ago(ms) {
       const minutes = Math.round((Date.now() - ms) / 60000);
