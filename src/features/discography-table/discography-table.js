@@ -414,6 +414,10 @@
     ui.scanButton.classList.toggle("bct-hidden", !none);
     ui.refreshButton.classList.toggle("bct-hidden", none);
     ui.rescan.classList.toggle("bct-hidden", none);
+    // Scan missing while some releases aren't scanned; Rescan all once every one is.
+    const missing = state.rows.some(needsScan);
+    ui.rescan.textContent = missing ? "Scan missing" : "Rescan all";
+    ui.rescan.title = missing ? "Reads details for releases not scanned yet" : "Reads details for all releases";
     for (const control of ui.scanFilters) {
       control.disabled = none;
       control.parentElement.classList.toggle("bct-disabled", none);
@@ -607,7 +611,8 @@
     progressText.setAttribute("aria-live", "polite");
     const scanButton = button("Scan releases", () => scan(false), "bct-primary bct-idle-only");
     const refreshButton = button("Refresh table", refreshReleases, "bct-idle-only");
-    const rescan = button("Rescan all", () => scan(true), "bct-idle-only");
+    refreshButton.title = "Updates table to show new releases";
+    const rescan = button("Scan missing", () => scan(!state.rows.some(needsScan)), "bct-idle-only");
     scanBar.append(
       scanButton,
       refreshButton,

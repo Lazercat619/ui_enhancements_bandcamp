@@ -44,6 +44,8 @@ html[data-bct-wview-ready] #wishlist-grid > :not(.bct-cv) { display: none !impor
   padding: 2px 10px;
   cursor: pointer;
 }
+/* Stop: the discography table's primary button (its --fg on --bg, discography-table.css). */
+.bct-cv-button.bct-cv-stop { background: var(--bct-fg, #333); border-color: var(--bct-fg, #333); color: var(--bct-bg, #fff); }
 /* The Genre menu and its order button (A–Z or Count) joined as one control: shared border,
    rounded outer corners only, the same height. The button keeps one width either way, so the
    row doesn't shift. */

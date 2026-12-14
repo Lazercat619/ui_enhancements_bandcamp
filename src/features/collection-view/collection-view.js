@@ -879,6 +879,7 @@
     function refreshLabel() {
       const first = !state.own && !state.cache;
       ui.refresh.textContent = first ? `Read ${NOUN}` : "Refresh";
+      ui.refresh.classList.remove("bct-cv-stop");
       ui.refresh.title = first
         ? `Reads the items in this ${NOUN} then reads the genre tags from each item.`
         : `Reads the ${NOUN} items again to find new items.`;
@@ -954,6 +955,7 @@
       run.ended = new Promise((resolve) => { run.end = resolve; });
       ui.refresh.hidden = true;
       ui.details.textContent = "Stop";
+      ui.details.classList.add("bct-cv-stop");
       ui.details.title = "Stop items scan";
       ui.details.disabled = false;
       ui.progress.hidden = false;
@@ -1028,6 +1030,7 @@
       scanning = null;
       ui.refresh.hidden = false;
       ui.details.textContent = "Read missing items details";
+      ui.details.classList.remove("bct-cv-stop");
       ui.details.title = "Resumes reading details for items that have not been read yet.";
       ui.details.disabled = false;
       ui.progress.hidden = true;
@@ -2302,6 +2305,7 @@
       const run = refreshing = { stopped: false, controller: new AbortController() };
       ui.refresh.disabled = true;
       ui.refresh.textContent = "Stop";
+      ui.refresh.classList.add("bct-cv-stop");
       ui.refresh.disabled = false;
       ui.details.hidden = true;
       ui.progress.hidden = false;

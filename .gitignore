@@ -19,3 +19,6 @@ docs/plan-*.md
 CLAUDE.local.md
 .claude/
 .github/skills/release
+
+# Local utility scripts
+.sh
