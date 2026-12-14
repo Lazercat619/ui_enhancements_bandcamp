@@ -53,7 +53,7 @@ html[data-bct-wview-ready] #wishlist-grid > :not(.bct-cv) { display: none !impor
 .bct-cv-genrelbl { position: relative; display: inline-flex; align-items: center; gap: 4px; }
 .bct-cv-genregroup .bct-cv-genreorder { height: 26px; box-sizing: border-box; }
 .bct-cv-genre-trigger { height: 26px; box-sizing: border-box; min-width: 105px; text-align: left; white-space: nowrap; }
-.bct-cv-genre-menu { position: absolute; z-index: 20; top: calc(100% + 3px); left: 0; width: max-content; min-width: 240px; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 6px; border: 1px solid #bbb; border-radius: 4px; background: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, .18); }
+.bct-cv-genre-menu { position: absolute; z-index: 20; top: calc(100% + 3px); left: 0; width: 300px; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 6px; border: 1px solid #bbb; border-radius: 4px; background: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, .18); }
 .bct-cv-genre-menu[hidden] { display: none; }
 .bct-cv-genre-menu .bct-cv-search { box-sizing: border-box; width: 100%; margin-bottom: 5px; }
 .bct-cv-genre-options { max-height: 240px; overflow-y: auto; }

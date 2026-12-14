@@ -767,9 +767,11 @@
       }
       // Alphabetical, accents ignored (sortKey), like the Artist and Title sorts; or most items
       // first (the genre order button), ties alphabetical.
-      const byName = (a, b) => cmp(sortKey(a[0]), sortKey(b[0])) || cmp(a[0], b[0]);
-      const byCount = (a, b) => b[1].n - a[1].n || byName(a, b);
-      return [...counts.entries()].sort(state.genreOrder === "count" ? byCount : byName);
+      // The sort keys are worked out once per genre, not in each comparison (thousands of genres).
+      const rows = [...counts.entries()].map((entry) => ({ entry, key: sortKey(entry[0]) }));
+      const byName = (a, b) => cmp(a.key, b.key) || cmp(a.entry[0], b.entry[0]);
+      const byCount = (a, b) => b.entry[1].n - a.entry[1].n || byName(a, b);
+      return rows.sort(state.genreOrder === "count" ? byCount : byName).map((row) => row.entry);
     }
 
     // The genre trigger's label and the details button; the menu's options only while it's open
@@ -795,34 +797,65 @@
       return id;
     }
 
+    // The menu's options, worked out on opening it (and when the genres or their order change);
+    // typing in its search only filters them. Only the first GENRE_PAGE matches are made into
+    // buttons, more as the list is scrolled near its end: a collection of 4,600 items has thousands
+    // of genres, and a button for each took about 3 s to show, and 1 s for each key typed
+    // (2026-12-14).
+    const GENRE_PAGE = 150;
+    let genreRows = [];    // [value, text, lower-case text], "All genres" first
+    let genreMatches = []; // the rows the search text matches
+    let genreShown = 0;    // how many of them are buttons
+
     function fillGenreOptions() {
       const list = genreCounts();
       const current = state.filters.genre;
       const options = [["", "All genres"]];
       for (const [id, { name, n }] of list) options.push([id, `${name} (${n.toLocaleString()})`]);
       if (current && !list.some(([id]) => id === current)) options.push([current, current]);
-      const needle = ui.genreSearch.value.trim().toLowerCase();
-      const selected = options.find(([value]) => value === current);
+      genreRows = options.map(([value, text]) => [value, text, text.toLowerCase()]);
       // Keep the trigger focused on the selected genre; search text belongs in the menu,
       // and the option's item count is useful in the list but not in the selected label.
       ui.genre.textContent = state.filters.genreText || (current ? list.find(([id]) => id === current)?.[1].name ?? current : "All genres");
-      ui.genreOptions.replaceChildren(...options.filter(([value, text]) => !needle || !value || text.toLowerCase().includes(needle)).map(([value, text]) => {
+      filterGenreOptions(true);
+    }
+
+    // keep: the genres changed under an open menu (a scan going on); it keeps as many options
+    // shown, and where it's scrolled to.
+    function filterGenreOptions(keep = false) {
+      const needle = ui.genreSearch.value.trim().toLowerCase();
+      genreMatches = needle ? genreRows.filter(([value, , lower]) => !value || lower.includes(needle)) : genreRows;
+      const scroll = keep ? ui.genreOptions.scrollTop : 0;
+      const count = keep ? Math.max(genreShown, GENRE_PAGE) : GENRE_PAGE;
+      genreShown = 0;
+      ui.genreOptions.replaceChildren();
+      moreGenreOptions(count);
+      ui.genreOptions.scrollTop = scroll;
+    }
+
+    function moreGenreOptions(count = GENRE_PAGE) {
+      const current = state.filters.genre;
+      const next = genreMatches.slice(genreShown, genreShown + count);
+      genreShown += next.length;
+      ui.genreOptions.append(...next.map(([value, text]) => {
         const option = el("button", "bct-cv-genre-option", text);
         option.type = "button";
+        option.dataset.value = value;
         option.setAttribute("role", "option");
         option.setAttribute("aria-selected", String(value === current));
-        option.addEventListener("click", () => {
-          state.filters.genre = value;
-          state.filters.genreText = "";
-          ui.genreSearch.value = "";
-          saveFilters();
-          applyView();
-          ui.genreMenu.hidden = true;
-          ui.genre.setAttribute("aria-expanded", "false");
-          showGenres();
-        });
         return option;
       }));
+    }
+
+    function pickGenre(value) {
+      state.filters.genre = value;
+      state.filters.genreText = "";
+      ui.genreSearch.value = "";
+      saveFilters();
+      applyView();
+      ui.genreMenu.hidden = true;
+      ui.genre.setAttribute("aria-expanded", "false");
+      showGenres();
     }
 
     const genresLeft = () => state.cache?.items.filter((i) => !state.genres[i.k]).length ?? 0;
@@ -1145,7 +1178,7 @@
       genreSearch.placeholder = "Search genres…";
       genreSearch.setAttribute("aria-label", "Search genre tags");
       genreSearch.value = state.filters.genreText;
-      genreSearch.addEventListener("input", () => showGenres());
+      genreSearch.addEventListener("input", () => { if (!genreMenu.hidden) filterGenreOptions(); });
       genreSearch.addEventListener("keydown", (event) => {
         if (event.key === "Escape") {
           genreMenu.hidden = true;
@@ -1263,6 +1296,14 @@
       genreMenu.append(genreSearch);
       const genreOptions = el("div", "bct-cv-genre-options");
       genreOptions.setAttribute("role", "listbox");
+      genreOptions.addEventListener("click", (event) => {
+        const option = event.target.closest(".bct-cv-genre-option");
+        if (option) pickGenre(option.dataset.value);
+      });
+      // More options as the list nears its end (scrolled, or tabbed through).
+      genreOptions.addEventListener("scroll", () => {
+        if (genreShown < genreMatches.length && genreOptions.scrollTop + genreOptions.clientHeight > genreOptions.scrollHeight - 300) moreGenreOptions();
+      }, { passive: true });
       genreMenu.append(genreOptions);
       genreLabel.append(genre, genreMenu);
       const genreOrder = el("button", "bct-cv-button bct-cv-genreorder");
