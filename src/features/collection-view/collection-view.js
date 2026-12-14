@@ -123,16 +123,20 @@
       };
     }
 
-    async function fetchAll(kind, fanId, onBatch, firstCount = 500, run = null) {
+    // known (a Set of keys, for Refresh now): newest first, one small request of 20; only when all 20
+    // are new, the rest of the new ones are read, 500 at a time, up to the first batch that has an
+    // item already known.
+    async function fetchAll(kind, fanId, onBatch, firstCount = 500, run = null, known = null) {
       let token = `${Math.floor(Date.now() / 1000)}::a::`;
       const items = [];
+      let count = known ? 20 : firstCount;
       for (;;) {
         if (run?.stopped) throw new Error("Collection scan stopped");
         const response = await Platform.pageFetch(`https://bandcamp.com/api/fancollection/1/${kind}`, {
           method: "POST",
           credentials: "include",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ fan_id: fanId, older_than_token: token, count: firstCount }),
+          body: JSON.stringify({ fan_id: fanId, older_than_token: token, count }),
         });
         const data = await response.json();
         if (run?.stopped) throw new Error("Collection scan stopped");
@@ -141,9 +145,12 @@
         items.push(...batch.map((raw) => toItem(raw, data.redownload_urls)));
         onBatch(batch.length);
         const next = batch.at(-1)?.token;
-        if (firstCount !== 500) return items;
+        if (known) {
+          if (batch.some((raw) => known.has(`${raw.tralbum_type}${raw.tralbum_id}`))) return items;
+        } else if (firstCount !== 500) return items;
         if (!data.more_available || !batch.length || !next) return items;
         token = next;
+        count = 500;
         await sleep(1000);
       }
     }
@@ -2052,7 +2059,15 @@
       const whose = whoseText({ this: true });
       ui.progress.max = expected || 1;
       let loaded = 0;
+      // Only the newest items are read (below): how many there are isn't known, so no count and no
+      // filled bar.
+      const quick = recentFirst && state.cache && !WISH && state.cache.v === cacheVersion();
+      if (quick) {
+        ui.progress.removeAttribute("value");
+        showStatus(`Scanning ${whose}…`);
+      }
       const onBatch = (n) => {
+        if (quick) return showStatus(`Scanning ${whose}…`);
         loaded += n;
         ui.progress.value = Math.min(loaded, ui.progress.max);
         showStatus(`Scanning ${whose}… ${loaded.toLocaleString()} of about ${expected.toLocaleString()}`);
@@ -2061,17 +2076,12 @@
         let visible;
         // Only the newest items are read (and merged) when the cache is of this version: an older one
         // lacks what was added since (e.g. the comments, w), so it's read in full once.
-        if (recentFirst && state.cache && !WISH && state.cache.v === cacheVersion()) {
-          const recent = await fetchAll("collection_items", state.fanId, onBatch, 20, run);
+        if (quick) {
           const existing = new Set(state.cache.items.map((item) => item.k));
-          const changed = recent.filter((item) => !existing.has(item.k)).length;
-          if (changed < 20) {
-            const merged = new Map(state.cache.items.map((item) => [item.k, item]));
-            for (const item of recent) if (!merged.has(item.k)) merged.set(item.k, item);
-            visible = [...merged.values()].filter((item) => !item.h);
-          } else {
-            visible = await fetchAll("collection_items", state.fanId, onBatch, 500, run);
-          }
+          const recent = await fetchAll("collection_items", state.fanId, onBatch, 20, run, existing);
+          const merged = new Map(state.cache.items.map((item) => [item.k, item]));
+          for (const item of recent) if (!merged.has(item.k)) merged.set(item.k, item);
+          visible = [...merged.values()].filter((item) => !item.h);
         } else {
           visible = await fetchAll(WISH ? "wishlist_items" : "collection_items", state.fanId, onBatch, 500, run);
         }
