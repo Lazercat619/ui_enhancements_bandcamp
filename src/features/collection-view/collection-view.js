@@ -176,7 +176,7 @@
       me: null, // your fan ID (logged in), for the wishlist hearts on another fan's collection
       wishlist: null, // your wishlist's keys (a Set) once known; hearts show from then on
       mine: new Set(), // what you own (from the stored library, if any): no heart on those
-      filters: { text: "", genreText: "", showGenreTags: false, showReviews: false, sort: "custom", albums: true, tracks: true, hidden: "all", folder: "all", favorites: false, genre: "", nyp: false },
+      filters: { text: "", genreText: "", showGenreTags: false, showReviews: false, sort: "custom", albums: true, tracks: true, hidden: "visible", folder: "all", favorites: false, genre: "", nyp: false },
       genres: {}, // key → genre tags, from GENRES_KEY
       released: {}, // key → release date (ms, 0: none given), from RELEASED_KEY
       facts: {}, // key → { d, p }: length and price, from FACTS_KEY
@@ -555,8 +555,6 @@
       const favorites = entries.filter((e) => isFavorite(e.item.k) && (showHidden || !e.item.h)).length;
       ui.favCount.textContent = favorites.toLocaleString();
       showSelection();
-      const total = showHidden ? entries.length : entries.filter((e) => !e.item.h).length;
-      ui.count.textContent = `${matched.length.toLocaleString()} of ${total.toLocaleString()}`;
       ui.empty.hidden = matched.length > 0;
       ui.hiddenFilter.hidden = !showHidden;
     }
@@ -995,7 +993,7 @@
         kinds.append(wrap);
       }
 
-      const hiddenFilter = el("label", null, "Show ");
+      const hiddenFilter = el("label", "bct-cv-hiddenfilter", "Show ");
       const hidden = el("select");
       hidden.name = "hidden";
       for (const [value, text] of [["all", "Visible & hidden"], ["visible", "Visible only"], ["hidden", "Hidden only"]]) {
@@ -1032,8 +1030,6 @@
       arrange.setAttribute("aria-pressed", "false");
       arrange.addEventListener("click", () => setArranging(!state.arranging));
 
-      const count = el("span", "bct-cv-count");
-      count.setAttribute("aria-live", "polite");
       const download = el("button", "bct-cv-button bct-cv-download", "Bulk download");
       download.type = "button";
       download.setAttribute("aria-pressed", "false");
@@ -1070,7 +1066,7 @@
       // The genre picker, search menu and order button stay grouped as one control.
       const genreGroup = el("span", "bct-cv-genregroup");
       genreGroup.append(genreLabel, genreOrder);
-      const genreTagsToggle = el("label", "bct-cv-genre-tags-toggle");
+      const genreTagsToggle = el("label", "bct-cv-genre-tags-toggle bct-cv-rightgroup");
       const genreTagsCheckbox = el("input");
       genreTagsCheckbox.type = "checkbox";
       genreTagsCheckbox.checked = state.filters.showGenreTags;
@@ -1102,14 +1098,10 @@
       queueing.type = "button";
       queueing.setAttribute("aria-pressed", "false");
       queueing.addEventListener("click", () => setQueueing(!state.queueing));
-      // The three modes side by side, wrapping to the next line together.
-      if (state.own) {
-        const modes = el("span", "bct-cv-modes");
-        // The wishlist: arranging only (no downloads; nothing to queue whole).
-        modes.append(...(WISH ? [arrange] : [arrange, queueing, download]));
-        controls.append(modes);
-      }
-      controls.append(count);
+      // The three modes side by side; they sit at the right end of the folder bar (showFolders).
+      const modes = el("span", "bct-cv-modes");
+      // The wishlist: arranging only (no downloads; nothing to queue whole).
+      if (state.own) modes.append(...(WISH ? [arrange] : [arrange, queueing, download]));
 
       // Shown in Download mode: format, quick selections, start, progress and results.
       const dlBar = el("div", "bct-cv-dlbar");
@@ -1257,7 +1249,7 @@
       box.classList.toggle("bct-cv-readonly", !state.own);
       box.classList.toggle("bct-cv-wish", WISH && state.own); // your wishlist: the ♥ bottom-left
       ui = {
-        root: box, status, progress, refresh, details, count, message, empty, grid, hiddenFilter, arrange, sort, selection, selectionMoves, folderBar, favCount, genre, genreMenu, genreSearch, genreOptions, genreOrder,
+        root: box, status, progress, refresh, details, message, empty, grid, hiddenFilter, arrange, sort, selection, selectionMoves, folderBar, modes, favCount, genre, genreMenu, genreSearch, genreOptions, genreOrder,
         download, dlStart, dlRun, dlProgress, dlLine, dlResults, format, dlNone: dlPicks.querySelector('[data-pick="none"]'),
         queueing, qPlay, qAdd, qShuffle, qResult, qNone: qPicks.querySelector('[data-pick="none"]'),
       };
@@ -1920,7 +1912,7 @@
           parts.push(button);
         }
       }
-      bar.replaceChildren(...parts);
+      bar.replaceChildren(...parts, ui.modes);
     }
 
     function askFolderName(question, initial) {

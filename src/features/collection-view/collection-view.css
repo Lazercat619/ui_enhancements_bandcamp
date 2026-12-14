@@ -33,7 +33,7 @@ html[data-bct-wview-ready] #wishlist-grid > :not(.bct-cv) { display: none !impor
   margin: 0 0 10px;
 }
 /* Arrange items, Queue albums, Bulk download: kept together on one line. */
-.bct-cv-modes { display: inline-flex; gap: 8px; flex-wrap: nowrap; }
+.bct-cv-modes { display: inline-flex; gap: 8px; flex-wrap: nowrap; margin-left: auto; }
 .bct-cv-bar { padding: 8px 10px; background: #f4f6f7; border-radius: 4px; }
 .bct-cv-muted, .bct-cv-status { color: #777; }
 .bct-cv-progress { width: 160px; }
@@ -69,9 +69,10 @@ html[data-bct-wview-ready] #wishlist-grid > :not(.bct-cv) { display: none !impor
   background-repeat: no-repeat;
   background-position: 8px center;
 }
+/* Show genre tags, Show favorite track and the Show menu: together at the right end of the filter row. */
+.bct-cv-rightgroup { margin-left: auto; }
 .bct-cv-kinds { display: inline-flex; gap: 10px; }
 .bct-cv-kinds label { cursor: pointer; }
-.bct-cv-count { margin-left: auto; color: #777; }
 .bct-cv-message { padding: 6px 10px; background: #fff4e5; border-radius: 4px; }
 .bct-cv-message.bct-cv-fading { opacity: 0; transition: opacity 0.5s; }
 
@@ -119,7 +120,8 @@ html[data-bct-wview-ready] #wishlist-grid > :not(.bct-cv) { display: none !impor
 
 @media (max-width: 600px) {
   .bct-cv-search { width: 100%; }
-  .bct-cv-count { margin-left: 0; }
+  .bct-cv-rightgroup { margin-left: 0; }
+  .bct-cv-modes { margin-left: 0; flex-wrap: wrap; }
 }
 
 /* Arrange mode (custom order). */

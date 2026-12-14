@@ -366,7 +366,7 @@
     const list = shown();
     if (!list.length) return;
     const which = list.length === Object.keys(state.store.items).length ? "all" : "the";
-    if (!confirm(`Dismiss ${which} ${list.length.toLocaleString()} release${list.length === 1 ? "" : "s"} shown? They're removed from this list and from your feed's New Releases. This can't be undone.`)) return;
+    if (!confirm(`Dismiss ${which} ${list.length.toLocaleString()} release${list.length === 1 ? "" : "s"} shown? This can't be undone.`)) return;
     dismissingAll = { stop: false };
     const button = ui.dismissAll;
     let done = 0;
@@ -853,9 +853,9 @@
     refreshButton.addEventListener("click", () => refresh(0));
     const dismissAllButton = el("button", "bct-nr-button bct-nr-dismissall", "Dismiss all");
     dismissAllButton.type = "button";
-    dismissAllButton.title = "Dismisses every release shown (with the filters below), here and in your feed's New Releases. Asks first; can't be undone.";
+    dismissAllButton.title = "Dismisses every release item currently shown.";
     dismissAllButton.addEventListener("click", () => dismissAll());
-    bar.append(el("strong", null, "New releases from artists you follow"), status, refreshButton, dismissAllButton);
+    bar.append(status, refreshButton, dismissAllButton);
 
     const controls = el("div", "bct-nr-controls");
     {
