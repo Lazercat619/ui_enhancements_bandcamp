@@ -16,6 +16,10 @@
       // "Use the full window width": the profile page widened to the window. The collection
       // layout's until 2026-12-09 (and full width when that layout was off); now this one's only.
       fullWidth: true,
+      // Under each item: its genre tags, and (collection only) its favorite track and your comment.
+      // They were checkboxes in the toolkit view's filter row until 2026-12-14.
+      showGenreTags: false,
+      showFavoriteTrack: false,
     },
     newReleasesTab: {
       enabled: false, // a "new releases" tab on your profile page: always as collectionView

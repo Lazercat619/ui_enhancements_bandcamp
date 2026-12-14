@@ -69,7 +69,7 @@ html[data-bct-wview-ready] #wishlist-grid > :not(.bct-cv) { display: none !impor
   background-repeat: no-repeat;
   background-position: 8px center;
 }
-/* Show genre tags, Show favorite track and the Show menu: together at the right end of the filter row. */
+/* The Show menu: at the right end of the filter row. */
 .bct-cv-rightgroup { margin-left: auto; }
 .bct-cv-kinds { display: inline-flex; gap: 10px; }
 .bct-cv-kinds label { cursor: pointer; }

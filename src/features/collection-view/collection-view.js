@@ -179,7 +179,7 @@
       me: null, // your fan ID (logged in), for the wishlist hearts on another fan's collection
       wishlist: null, // your wishlist's keys (a Set) once known; hearts show from then on
       mine: new Set(), // what you own (from the stored library, if any): no heart on those
-      filters: { text: "", genreText: "", showGenreTags: false, showReviews: false, sort: "custom", albums: true, tracks: true, hidden: "visible", folder: "all", favorites: false, genre: "", nyp: false },
+      filters: { text: "", genreText: "", sort: "custom", albums: true, tracks: true, hidden: "visible", folder: "all", favorites: false, genre: "", nyp: false },
       genres: {}, // key → genre tags, from GENRES_KEY
       released: {}, // key → release date (ms, 0: none given), from RELEASED_KEY
       facts: {}, // key → { d, p }: length and price, from FACTS_KEY
@@ -414,7 +414,7 @@
       if (genreTags) {
         const tags = state.genres[e.item.k] ?? [];
         genreTags.replaceChildren(...tags.map((tag) => el("span", "bct-cv-item-genre", tag)));
-        genreTags.hidden = !state.filters.showGenreTags || tags.length === 0;
+        genreTags.hidden = !state.settings.showGenreTags || tags.length === 0;
       }
       const review = e.li.querySelector(".bct-cv-review");
       if (review) paintReview(review, e.item);
@@ -494,7 +494,7 @@
     // opens one editor: the album's tracks, the comment box, Save / Cancel. Saved to Bandcamp as its
     // grid saves it (edit_collection_item, through a hidden bandcamp.com frame: BandcampFrame).
     // Another fan's collection: the same, without editing, and only where there is something.
-    // Shown with "Show favorite track" on; never on the wishlist.
+    // Shown with the settings page's "Show favorite track and comment" on; never on the wishlist.
     const MAX_WHY = 500; // Bandcamp's limit (max_why_length)
     const WHY_HINT = "Your comment will be visible to anyone who visits this artist’s Bandcamp page.";
     const whyQuestion = (item) => `Why do you love this ${item.type === "t" ? "track" : "album"}?`;
@@ -511,7 +511,7 @@
       const editable = state.own && !WISH;
       const title = item.ft ? item.ftt || favTitles.get(item.k) : null;
       const favLine = item.type === "a" && (editable || title);
-      review.hidden = !state.filters.showReviews || !(favLine || item.w || editable);
+      review.hidden = !state.settings.showFavoriteTrack || !(favLine || item.w || editable);
       if (review.hidden || review.classList.contains("bct-cv-editing")) return;
       // Drawn again only when what it shows changed (updateItem runs often).
       const sig = JSON.stringify([editable, title, item.ftn, item.w, review.dataset.status]);
@@ -746,7 +746,7 @@
         drawMore();
       }
       for (const e of matched.slice(0, drawn)) updateItem(e);
-      if (state.filters.showReviews) loadFavTracks(matched.slice(0, drawn));
+      if (state.settings.showFavoriteTrack) loadFavTracks(matched.slice(0, drawn));
       showFolders();
       const favorites = entries.filter((e) => isFavorite(e.item.k) && (showHidden || !e.item.h)).length;
       ui.favCount.textContent = favorites.toLocaleString();
@@ -1094,8 +1094,8 @@
 
     function saveFilters() {
       if (!state.own) return; // another fan's collection: your own settings stay as they are
-      const { sort, albums, tracks, hidden, folder, favorites, showGenreTags, showReviews } = state.filters;
-      browser.storage.local.set({ [STATE_KEY]: { sort, albums, tracks, hidden, folder, favorites, showGenreTags, showReviews, format: state.format, genreOrder: state.genreOrder } });
+      const { sort, albums, tracks, hidden, folder, favorites } = state.filters;
+      browser.storage.local.set({ [STATE_KEY]: { sort, albums, tracks, hidden, folder, favorites, format: state.format, genreOrder: state.genreOrder } });
     }
 
     function buildUi(container) {
@@ -1189,7 +1189,7 @@
         kinds.append(wrap);
       }
 
-      const hiddenFilter = el("label", "bct-cv-hiddenfilter", "Show ");
+      const hiddenFilter = el("label", "bct-cv-hiddenfilter bct-cv-rightgroup", "Show ");
       const hidden = el("select");
       hidden.name = "hidden";
       for (const [value, text] of [["all", "Visible & hidden"], ["visible", "Visible only"], ["hidden", "Hidden only"]]) {
@@ -1262,32 +1262,11 @@
       // The genre picker, search menu and order button stay grouped as one control.
       const genreGroup = el("span", "bct-cv-genregroup");
       genreGroup.append(genreLabel, genreOrder);
-      const genreTagsToggle = el("label", "bct-cv-genre-tags-toggle bct-cv-rightgroup");
-      const genreTagsCheckbox = el("input");
-      genreTagsCheckbox.type = "checkbox";
-      genreTagsCheckbox.checked = state.filters.showGenreTags;
-      genreTagsCheckbox.addEventListener("change", () => {
-        state.filters.showGenreTags = genreTagsCheckbox.checked;
-        saveFilters();
-        applyView({ keep: true });
-      });
-      genreTagsToggle.append(genreTagsCheckbox, " Show genre tags");
-      // Your comment on each album (Bandcamp's "why"), under it; only on collections that have comments.
-      const reviewsToggle = el("label", "bct-cv-genre-tags-toggle");
-      const reviewsCheckbox = el("input");
-      reviewsCheckbox.type = "checkbox";
-      reviewsCheckbox.checked = state.filters.showReviews;
-      reviewsCheckbox.addEventListener("change", () => {
-        state.filters.showReviews = reviewsCheckbox.checked;
-        saveFilters();
-        applyView({ keep: true });
-      });
-      reviewsToggle.append(reviewsCheckbox, " Show favorite track");
       // Albums / Tracks right after the search, then Favorites (your own collection only) or Name
       // your price (another fan's collection); Genre right after Sort.
       // The wishlist: Favorites right after Name your price.
-      if (WISH && state.own) controls.append(search, kinds, nypWrap, favWrap, sortLabel, genreGroup, genreTagsToggle, ...(WISH ? [] : [reviewsToggle]), hiddenFilter);
-      else controls.append(search, kinds, ...(state.own ? [favWrap] : [nypWrap]), sortLabel, genreGroup, genreTagsToggle, ...(WISH ? [] : [reviewsToggle]), hiddenFilter);
+      if (WISH && state.own) controls.append(search, kinds, nypWrap, favWrap, sortLabel, genreGroup, hiddenFilter);
+      else controls.append(search, kinds, ...(state.own ? [favWrap] : [nypWrap]), sortLabel, genreGroup, hiddenFilter);
       // Queue mode: pick several items and play them, or add them to the player's queue. Shown only
       // while the player is on (CSS: html[data-bct-player-on]).
       const queueing = el("button", "bct-cv-button bct-cv-queue", "Queue albums");
