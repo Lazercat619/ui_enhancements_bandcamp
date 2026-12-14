@@ -146,8 +146,13 @@ function exportCsv() {
   const link = document.createElement("a");
   link.href = url;
   link.download = "collection-cache.csv";
+  // In the page while clicked, and the file's address kept a while: revoked at once, Firefox can
+  // cancel the download before it has read the file.
+  link.hidden = true;
+  document.body.append(link);
   link.click();
-  URL.revokeObjectURL(url);
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60 * 1000);
 }
 
 document.getElementById("export-csv").addEventListener("click", exportCsv);
@@ -172,8 +177,37 @@ for (const button of document.querySelectorAll(".pagination [data-page], #previo
     draw();
   });
 }
+// A details scan writes a release:<key> per item and "released" every few: those are taken from
+// the change itself, and the table drawn again at most twice a second. Only a new collection
+// cache (or which one is yours) reads the whole storage again.
+let drawTimer = 0;
+function drawSoon() {
+  if (!drawTimer) drawTimer = setTimeout(() => { drawTimer = 0; draw(); }, 500);
+}
+let loadTimer = 0;
+function loadSoon() {
+  clearTimeout(loadTimer);
+  loadTimer = setTimeout(load, 500);
+}
 browser.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && Object.keys(changes).some((key) => key === "library" || key === "released" || key.startsWith("collection:") || key.startsWith("release:"))) load();
+  if (area !== "local") return;
+  const keys = Object.keys(changes);
+  if (keys.some((key) => key === "library" || key.startsWith("collection:"))) return loadSoon();
+  let changed = false;
+  if (changes.released) {
+    releaseDates = changes.released.newValue ?? {};
+    changed = true;
+  }
+  const shown = new Set(items.map((item) => item.k));
+  for (const key of keys) {
+    if (!key.startsWith("release:")) continue;
+    const k = key.slice("release:".length);
+    if (!shown.has(k)) continue;
+    const value = changes[key].newValue;
+    if (value) releaseDetails[k] = value; else delete releaseDetails[k];
+    changed = true;
+  }
+  if (changed) drawSoon();
 });
 Platform.onMessage((message) => {
   if (message?.type === "collection-cache:where") {
