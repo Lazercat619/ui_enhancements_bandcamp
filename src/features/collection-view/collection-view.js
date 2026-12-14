@@ -877,9 +877,10 @@
 
     // Label the cache refresh according to whether this collection has been read before.
     function refreshLabel() {
-      const first = !state.own && !state.cache;
+      const first = !state.cache;
       ui.refresh.textContent = first ? `Read ${NOUN}` : "Refresh";
       ui.refresh.classList.remove("bct-cv-stop");
+      if (first) ui.details.hidden = true; // nothing read yet: showGenres shows it once there are items
       ui.refresh.title = first
         ? `Reads the items in this ${NOUN} then reads the genre tags from each item.`
         : `Reads the ${NOUN} items again to find new items.`;
@@ -2318,15 +2319,16 @@
       // Only the newest items are read (below): how many there are isn't known, so no count and no
       // filled bar.
       const quick = recentFirst && state.cache && !WISH && state.cache.v === cacheVersion();
+      const doing = WISH ? "Reading wishlist..." : `Scanning ${whose}…`;
       if (quick) {
         ui.progress.removeAttribute("value");
-        showStatus(`Scanning ${whose}…`);
+        showStatus(doing);
       }
       const onBatch = (n) => {
-        if (quick) return showStatus(`Scanning ${whose}…`);
+        if (quick) return showStatus(doing);
         loaded += n;
         ui.progress.value = Math.min(loaded, ui.progress.max);
-        showStatus(`Scanning ${whose}… ${loaded.toLocaleString()} of about ${expected.toLocaleString()}`);
+        showStatus(`${doing} ${loaded.toLocaleString()} of about ${expected.toLocaleString()}`);
       };
       try {
         let visible;
@@ -2505,7 +2507,7 @@
       fillReleaseDates().catch((err) => console.warn("Collection view: couldn't fill in release dates:", err));
       refreshLabel();
       if (state.cache) showStatus();
-      else showStatus(state.own ? "Not cached yet." : `Scan this ${NOUN} to support searching and sorting`);
+      else showStatus(`${WISH ? "Wishlist" : "Collection"} not read yet.`);
       // Another fan's collection or wishlist is only cached when asked the first time (Scan …);
       // once cached, it's kept up to date like yours.
       // The wishlist is read again on every visit (shown from the cache meanwhile): coming back
