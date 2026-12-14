@@ -71,7 +71,7 @@ html[data-bct-dtable="table"] .leftMiddleColumns:has(ol#music-grid) { width: cal
   padding: 3px 10px;
   cursor: pointer;
 }
-.bct-dt-scan button.bct-primary { background: #1da0c3; border-color: #1da0c3; color: #fff; }
+.bct-dt-scan button.bct-primary { background: var(--fg); border-color: var(--fg); color: var(--bg); }
 .bct-dt-scan progress { width: 140px; }
 .bct-dt:not(.bct-scanning) .bct-scanning-only,
 .bct-dt.bct-scanning .bct-idle-only,

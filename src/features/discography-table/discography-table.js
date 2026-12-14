@@ -411,7 +411,7 @@
   // turned off until at least one release has been scanned. Rescan all is hidden until then too.
   function updateScanFilters() {
     const none = !state.rows.some((r) => r.entry);
-    ui.scanButton.classList.toggle("bct-hidden", state.rows.every((r) => !needsScan(r)));
+    ui.scanButton.classList.toggle("bct-hidden", !none);
     ui.refreshButton.classList.toggle("bct-hidden", none);
     ui.rescan.classList.toggle("bct-hidden", none);
     for (const control of ui.scanFilters) {
@@ -471,10 +471,11 @@
       if (network && i < todo.length - 1 && !run.stop) await sleep((await Toolkit.load()).scanSettings?.delay ?? 1000);
     }
     lock.release();
-    ui.progress.value = ui.progress.max;
+    // Without a value the bar is hidden by the stylesheet when not scanning.
+    ui.progress.removeAttribute("value");
     state.scanning = null;
     ui.root.classList.remove("bct-scanning");
-    ui.progressText.textContent = run.stop ? "Stopped." : "Done.";
+    ui.progressText.textContent = run.stop ? "Stopped." : "";
     applyView();
     if (failed.length) showMessage(`Couldn't read ${failed.length}: ${failed.join("; ")}`);
   }
