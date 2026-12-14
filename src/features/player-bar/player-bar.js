@@ -1140,27 +1140,22 @@
   }
   let discoverWatched = false;
   function watchDiscover() {
-    if (discoverWatched || !discoverPage()) return;
+    if (!discoverPage()) return;
     const app = document.getElementById("DiscoverApp");
     if (!app) return;
+    fixDiscoverLinks(app); // also when the bar is turned on again (watched already)
+    if (discoverWatched) return;
     discoverWatched = true;
-    const currentTabLinks = () => {
-      for (const link of app.querySelectorAll('a[href*="/album/"], a[href*="/track/"]')) link.target = "_self";
-      for (const link of app.querySelectorAll("a[href]:has(img)")) {
-        try {
-          const url = new URL(link.href);
-          if (/\/(album|track)\//.test(url.pathname)) continue;
-          url.pathname = "/music";
-          url.search = "";
-          url.hash = "";
-          link.href = url.href;
-          link.target = "_self";
-        } catch {}
+    // Its own observer: only links added or changed are looked at (fixDiscoverLinks).
+    new MutationObserver((records) => {
+      if (!enabled) return;
+      for (const rec of records) {
+        if (rec.type === "attributes") fixDiscoverLink(rec.target);
+        else for (const n of rec.addedNodes) if (n.nodeType === 1) fixDiscoverLinks(n);
       }
-    };
+    }).observe(app, { childList: true, subtree: true, attributes: true, attributeFilter: ["href"] });
     let queued = false;
     new MutationObserver((records) => {
-      currentTabLinks();
       // More results (scrolled to, or "View more results"): to the end of the queue.
       const result = (n) => n.nodeType === 1 && (n.matches("li.results-grid-item") || n.querySelector("li.results-grid-item"));
       if (enabled && grow && records.some((rec) => [...rec.addedNodes].some(result))) growSoon();
@@ -1173,8 +1168,70 @@
         showDiscoverPlaying();
       });
     }).observe(app, { childList: true, subtree: true, attributes: true, attributeFilter: ["trackid"] });
-    currentTabLinks();
     showDiscoverPlaying();
+  }
+
+  // Discover's links open in this tab while the bar is on, so what plays keeps playing and
+  // Back returns to the results: a release's link, and an artist's picture, which goes to the
+  // artist's discography (<artist>/music) instead of their home page. Only an artist's home page
+  // is changed (a subdomain of bandcamp.com, or the artist's own domain, at "/"): a fan's profile
+  // (bandcamp.com/<name>), Bandcamp Daily and any other link stay as they are. What was there
+  // first is kept on the link (data-bct-href, data-bct-target), and put back when the bar is
+  // turned off (restoreDiscoverLinks).
+  const DISCOVER_RELEASE_LINK = /\/(album|track)\//;
+  function discoverArtistMusic(link) {
+    if (!link.querySelector("img")) return null;
+    let url;
+    try {
+      url = new URL(link.href);
+    } catch {
+      return null;
+    }
+    if (!/^https?:$/.test(url.protocol) || url.pathname !== "/") return null;
+    const host = url.hostname.toLowerCase();
+    if (host === "bandcamp.com" || host === "www.bandcamp.com" || host === "daily.bandcamp.com") return null;
+    url.pathname = "/music";
+    url.search = "";
+    url.hash = "";
+    return url.href;
+  }
+  function fixDiscoverLink(link) {
+    if (!link.matches?.("a[href]")) return;
+    const changedByPage = link.hasAttribute("data-bct-href") && link.href !== link.dataset.bctSet;
+    // Ours, as we left it: nothing to do (our own changes come back here through the observer).
+    if (link.hasAttribute("data-bct-href") && !changedByPage) return;
+    const release = DISCOVER_RELEASE_LINK.test(link.pathname ?? "");
+    const music = release ? null : discoverArtistMusic(link);
+    if (!release && !music) {
+      // The page reused a link of ours for something else: its own target again.
+      if (changedByPage) {
+        if (link.dataset.bctTarget) link.target = link.dataset.bctTarget;
+        else link.removeAttribute("target");
+        delete link.dataset.bctHref;
+        delete link.dataset.bctTarget;
+        delete link.dataset.bctSet;
+      }
+      return;
+    }
+    if (!link.hasAttribute("data-bct-href")) link.dataset.bctTarget = link.getAttribute("target") ?? "";
+    link.dataset.bctHref = link.getAttribute("href"); // the page's own (again, if it changed it)
+    if (music && link.href !== music) link.href = music;
+    if (link.target !== "_self") link.target = "_self";
+    link.dataset.bctSet = link.href;
+  }
+  function fixDiscoverLinks(node) {
+    if (node.matches?.("a[href]")) fixDiscoverLink(node);
+    for (const link of node.querySelectorAll?.("a[href]") ?? []) fixDiscoverLink(link);
+  }
+  function restoreDiscoverLinks() {
+    for (const link of document.querySelectorAll("#DiscoverApp a[data-bct-href]")) {
+      link.setAttribute("href", link.dataset.bctHref);
+      if (link.dataset.bctTarget) link.target = link.dataset.bctTarget;
+      else link.removeAttribute("target");
+      delete link.dataset.bctHref;
+      delete link.dataset.bctTarget;
+      delete link.dataset.bctSet;
+    }
   }
 
   // ---- A profile's Playlists tab: a play button on each playlist's picture ----
@@ -1318,6 +1375,7 @@
       else {
         for (const b of document.querySelectorAll(".bct-pb")) b.remove();
         removePlaylistCardButtons();
+        restoreDiscoverLinks();
         showPagePlaying();
       }
       showPlaylistPlaying();
