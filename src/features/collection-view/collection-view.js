@@ -1640,6 +1640,8 @@
           const from = Math.max(0, here - 250);
           const list = shown.slice(from, here + 251).map(({ item }) => ({
             url: item.u, key: item.k, title: item.t, artist: item.a, art: item.art ? artUrl(item.art, false) : null, pick: item.ft ?? "featured",
+            // Another fan's collection: not your releases, so no Save as playlist (player-bar.js).
+            ...(state.own ? {} : { from: "unowned" }),
           }));
           const at = here < 0 ? -1 : here - from;
           if (at >= 0) document.dispatchEvent(new CustomEvent("bct-player-list", { detail: { list, at } }));
