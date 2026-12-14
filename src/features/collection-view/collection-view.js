@@ -1220,7 +1220,8 @@
         importInput.value = "";
         if (file) importOrder(file);
       });
-      const reset = el("button", "bct-cv-button", WISH ? "Reset to date added" : "Reset to date bought");
+      const reset = el("button", "bct-cv-button", "Reset to default order");
+      reset.title = `Put every item back in the order your profile's ${WISH ? "wishlist" : "collection"} tab shows on Bandcamp`;
       reset.type = "button";
       reset.addEventListener("click", resetOrder);
       files.append(exportButton, importButton, importInput, reset);
@@ -2080,13 +2081,32 @@
       await saveOrder(keys, `${notes.join(", ")}.`);
     }
 
+    // Back to the order Bandcamp's profile tab shows (the fan can arrange it there), read fresh from
+    // Bandcamp: the cache is kept by date, so it doesn't have it. Hidden items aren't on the profile:
+    // they go after, newest first.
+    let resetting = false;
     async function resetOrder() {
-      if (!confirm(`Forget your custom order and go back to date ${WISH ? "added" : "bought"}, newest first?`)) return;
-      state.savedOrder = null;
-      await browser.storage.local.remove(orderKey());
-      state.order = CollectionOrder.merge(null, state.cache.items.map((i) => i.k));
-      applyView();
-      showMessage(`Custom order reset to date ${WISH ? "added" : "bought"}.`);
+      if (resetting || state.fetching || scanning) return;
+      const tab = WISH ? "wishlist" : "collection";
+      if (!confirm(`Forget your custom order and go back to the order of your profile's ${tab} tab on Bandcamp?`)) return;
+      resetting = true;
+      showMessage(`Reading your ${tab}'s order from Bandcamp…`);
+      try {
+        let read = 0;
+        const profile = await fetchAll(WISH ? "wishlist_items" : "collection_items", state.fanId, (n) => {
+          read += n;
+          showMessage(`Reading your ${tab}'s order from Bandcamp… ${read.toLocaleString()}`);
+        });
+        const cached = state.cache.items.map((i) => i.k);
+        const known = new Set(cached);
+        const first = [...new Set(profile.map((i) => i.k))].filter((key) => known.has(key));
+        const placed = new Set(first);
+        await saveOrder([...first, ...cached.filter((key) => !placed.has(key))], `Custom order reset to your profile's ${tab} order on Bandcamp.`);
+      } catch (err) {
+        showMessage(`Couldn't read your ${tab}'s order from Bandcamp: ${err.message}. Your order wasn't changed.`);
+      } finally {
+        resetting = false;
+      }
     }
 
     // ---- Cache ------------------------------------------------------------------------------------
