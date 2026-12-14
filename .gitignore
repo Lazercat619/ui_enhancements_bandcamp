@@ -21,4 +21,4 @@ CLAUDE.local.md
 .github/skills/release
 
 # Local utility scripts
-.sh
+*.sh
