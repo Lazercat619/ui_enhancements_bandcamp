@@ -9,6 +9,7 @@ el("version").textContent = `Version ${browser.runtime.getManifest().version}`;
 
 el("open-sifter").addEventListener("click", () => browser.runtime.sendMessage({ type: "open:sifter" }));
 el("open-collection-cache").addEventListener("click", () => browser.runtime.sendMessage({ type: "open:collection-cache" }));
+el("open-cached-lists").addEventListener("click", () => browser.runtime.sendMessage({ type: "open:cached-lists" }));
 
 // ---- Feature settings ----------------------------------------------------------------------
 

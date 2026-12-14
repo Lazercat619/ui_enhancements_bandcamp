@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Saved lists</title>
+  <link rel="icon" href="../icons/icon.svg">
+  <link rel="stylesheet" href="../app/app.css">
+  <link rel="stylesheet" href="cached_lists.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Saved lists</h1>
+    <p>The lists this extension saves in your browser.</p>
+  </header>
+  <div class="tabs" role="tablist" aria-label="Lists" id="tabs"></div>
+  <p id="description" class="muted"></p>
+  <div class="bar">
+    <label class="visually-hidden" for="search">Search this list</label>
+    <input id="search" type="search" autocomplete="off" placeholder="Search this list">
+    <button id="remove-all" type="button">Remove all shown</button>
+  </div>
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+  <ul id="list" class="items"></ul>
+  <nav id="pagination" class="pagination" aria-label="List pages" hidden>
+    <button id="previous-page" type="button">Previous</button>
+    <span id="page-status" aria-live="polite"></span>
+    <button id="next-page" type="button">Next</button>
+  </nav>
+</main>
+<script src="../shared/platform.js"></script>
+<script src="../shared/marks.js"></script>
+<script src="../shared/disliked.js"></script>
+<script src="cached_lists.js"></script>
+</body>
+</html>
