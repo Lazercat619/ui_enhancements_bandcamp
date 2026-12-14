@@ -1,6 +1,8 @@
 # UI Enhancements for Bandcamp
 
-A Firefox extension (Manifest V3, plain JavaScript, no build step: `src/` is the extension).
+A Firefox and Chrome extension (Manifest V3, plain JavaScript, no bundler or transpiler: `src/` is the
+extension). `scripts/build.mjs` only copies it into `dist/firefox/` and `dist/chrome/`, changing the
+manifest for each browser and writing Chrome's service worker loader.
 
 ## Read first
 
@@ -11,7 +13,8 @@ A Firefox extension (Manifest V3, plain JavaScript, no build step: `src/` is the
 
 - `docs/features.md`: every built feature, its files, how it was tested, what wasn't. Update it
   when a feature is built or tested.
-- `docs/build-and-sign.md`: building the `.xpi`, signing and publishing.
+- `docs/build-and-sign.md`: building the Firefox `.xpi` and Chrome `.crx`, signing, releases and
+  publishing.
 - `docs/notes.md`: the original research on Bandcamp's redeem page (Yum Code Tester).
 - `README.md`: the user-facing overview.
 
@@ -22,5 +25,6 @@ if it exists.
 
 - `python test/run.py`: unit tests.
 - `python test/smoke.py`: smoke test.
-- `npm run lint`: 3 known warnings, all in the bundled tesseract files.
+- `npm run lint`: lints `dist/firefox/` (built first); 3 known warnings, all in the bundled
+  tesseract files.
 - `npm test` runs both Python tests.

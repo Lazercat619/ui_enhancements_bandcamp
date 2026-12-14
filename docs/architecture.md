@@ -35,15 +35,18 @@ src/background/           the event page: services the pages ask for (see below)
 src/features/<feature>/   content scripts and stylesheets, one folder per feature
 src/features/settings.js  every feature's defaults and saved settings (globalThis.Toolkit)
 src/shared/               code used by several contexts (globals, see below)
-src/hub/                  the settings page (the toolbar button opens it)
-src/player/               the Player tab, where the persistent player's audio plays
+src/hub/                  the settings page (the toolbar button opens it), and its tools pages:
+                          the collection cache browser and the saved lists
+src/player/               the Player tab (Firefox) or offscreen document (Chrome) that plays the audio
 src/app/                  Yum Code Tester's page
 src/content/              Yum Code Tester's scripts on Bandcamp's redeem page
 src/lib/                  Yum Code Tester: finding codes in text, the checking loop, OCR
 src/vendor/tesseract/     tesseract.js 7, its WebAssembly core and English data (bundled)
 test/                     unit tests (run.py, tests.js) and a headless smoke test (smoke.py)
-scripts/                  building the .xpi, fetching the vendored files
-docs/                     this file, status, the feature table, and one plan per feature
+scripts/                  build.mjs (dist/firefox/, dist/chrome/), the .xpi and .crx builds,
+                          fetching the vendored files
+docs/                     this file, status, the feature table, build and signing, Yum research
+                          (each feature's design plan is kept locally, outside the repository)
 ```
 
 ## How the code is organized
@@ -68,7 +71,8 @@ docs/                     this file, status, the feature table, and one plan per
   setting gets its default, and it holds the migrations (a renamed or merged setting is converted
   there, e.g. `showAbout` → `hideAbout`). Some ids predate their hub names: `collectionView` is
   "Custom user profile layout", `supporterCards` is "Custom album page layout", `feedFilters` is
-  "Custom music feed layout".
+  "Custom music feed layout". Every feature is on by default since 2026-12-11 (a hub switch turns
+  it off); settings that aren't a feature, such as `cachedData` and `scanSettings`, have no switch.
 - **The hub** (`src/hub/`) binds its form controls to settings by `name`, generically: adding a
   checkbox named after a setting is all the UI a boolean setting needs.
 - **Scripts load only while their feature is on.** `src/background/content-scripts.js` registers
@@ -97,16 +101,16 @@ in memory; everything lasting is in `storage.local`.
 
 | File | Messages | What it does |
 |---|---|---|
-| `releases.js` | `release:get`, `release:seen`, `release:bandId`, `library:*`, `collection:item`, `frame:post` | Release details from the `api/mobile/24/tralbum_details` request Bandcamp's app uses (~10 KB; the release page, ~310 KB, for physical editions and, for the discography table, the "supported by" count). Your library (owned and wishlisted keys) from the `api/fancollection/1/` batches of 500. |
+| `releases.js` | `release:get`, `release:seen`, `release:bandId`, `library:*`, `collection:item`, `collection:favCandidates`, `frame:post` | Release details from the `api/mobile/24/tralbum_details` request Bandcamp's app uses (~10 KB; the release page, ~310 KB, for physical editions and, for the discography table, the "supported by" count). Your library (owned and wishlisted keys) from the `api/fancollection/1/` batches of 500. An album's favorite track choices (`fan_fav_track_candidates`, bonus tracks included) for the toolkit view's favorite track editor. |
 | `fans.js` | `fan:get`, `fan:wake` | A fan's numbers from their profile page (supporter cards). |
 | `artists.js` | `artist:get` | An artist's or label's name, location, genre and releases (artist cards). |
-| `player-host.js` | `player:command`, `player:ready`, `player:tracklist` | Passes the player bars' commands to the Player tab, opening it when needed; an album's whole track list from Bandcamp's player data, for the custom album page's bonus tracks. |
+| `player-host.js` | `player:command`, `player:ready`, `player:tracklist`, `platform:storage` (Chrome) | Passes the player bars' commands to the audio host (Firefox: the Player tab; Chrome: an offscreen document), opening it when needed and closing it with the last Bandcamp tab; an album's whole track list from Bandcamp's player data, for the custom album page's bonus tracks. In Chrome it also answers the offscreen document's storage reads and writes, for the player's keys only (`Platform.storageKeysAllowed`). |
 | `playlists.js` | `playlist:*` | Edit playlists through Bandcamp's Subsonic server: reads (or, from the hub's switch, makes) your Subsonic login, lists, reads, saves (one whole-list replace, sent as `songId[]`, read back), adds, deletes and restores playlists, and checks ownership (Subsonic answers only for your collection). Keeps a backup before each change. Uses `shared/md5.js` for Subsonic's token. |
 | `downloads.js` | `download:*` | Saves bulk downloads with the `downloads` API, under `Bandcamp/Artist - Title.ext`. |
 | `content-scripts.js` | (storage changes) | Registers the enabled features' scripts. |
-| `scan-lock.js` | `scan:begin`, `scan:alive`, `scan:end` | One scan at a time across tabs (collection view's Refresh now / Scan collection, the discography table's Scan releases / Rescan all): the holder (tab, what, title) in `storage.session`, renewed every 10 s by its tab (`shared/scan-lock.js`), free once 30 s old or when its tab closes; a scan asked for meanwhile doesn't start and says which tab is scanning. |
+| `scan-lock.js` | `scan:begin`, `scan:alive`, `scan:end` | One scan at a time across tabs (the collection view's Read / Refresh and Read missing items details, the discography table's Scan releases / Scan missing / Rescan all): the holder (tab, what, title) in `storage.session`, renewed every 10 s by its tab (`shared/scan-lock.js`), free once 30 s old or when its tab closes; a scan asked for meanwhile doesn't start and says which tab is scanning. |
 | `cache-expiry.js` | `cache:used` (startup, install, a daily alarm, the two cache settings changing) | The cache cleanup. Notes each cached entry's last use (`cacheUsed`; releases.js, fans.js and artists.js note theirs), removes other data (`shared/cache-kinds.js`) unused for `cachedData.unusedMonths`, and removes releases older than `newReleasesTab.keepMonths` from your new releases list. |
-| `background.js` | `open:sifter` | The toolbar button: opens or focuses the hub. |
+| `background.js` | `open:hub`, `open:sifter`, `open:collection-cache`, `open:cached-lists` | The toolbar button opens or focuses the hub; the hub's tools open or focus Yum Code Tester, the collection cache browser and the saved lists page. |
 
 ## Talking to Bandcamp
 
@@ -120,10 +124,14 @@ in memory; everything lasting is in `storage.local`.
   request there (`frame:post`).
 - **Wishlist** changes use the page's crumbs (security tokens), from the current page or the
   release's page (`shared/wishlist.js`), as Bandcamp's own heart button does.
-- **Scans** (genres in the collection view, release details in the discography table, track
-  counts in the feed) read one release at a time, pause 0.5 s after each network request, and
-  back off with doubling waits when throttled. Two readers at once got throttled (2026-12-08),
-  so only one scan runs at a time across every tab (`background/scan-lock.js`, 2026-12-09).
+- **Scans** (item details and genres in the collection view, release details in the discography
+  table, track counts in the feed) read one release at a time, pause after each network request,
+  and back off with doubling waits when throttled (the collection view: 10 s first, at most 2 min).
+  The pause for the collection and discography scans and for bulk downloads is the hub's
+  "Delay between items while scanning" (`scanSettings.delay`, 0.25 to 3 s, 1 s by default; it
+  was the discography table's until 2026-12-13); the feed's track counts and the wishlist's prices
+  pause 0.5 s. Two readers at once got throttled (2026-12-08), so only one scan runs at a time
+  across every tab (`background/scan-lock.js`, 2026-12-09).
 
 ## Storage
 
@@ -144,7 +152,7 @@ counts as other data.
 | `release:<key>` | cache (either kind) | release details (tracks, durations, price, date, physical editions, supporters `fans: { n, more }`) |
 | `cacheUsed` | index | the day each cached entry was last used (`cache-expiry.js`, the only writer; pages report what they read from storage with `release:seen` or `cache:used`). Replaced `releaseSeen` and `visits` on 2026-12-10 |
 | `library` | cache (yours) | your owned and wishlisted keys, refreshed after 6 hours |
-| `collection:<fan>`, `wishlistview:<fan>`, `othercollection:<fan>` | cache (yours; another fan's: other) | the toolkit view's items (1.7 MB for 4,600 items) |
+| `collection:<fan>`, `wishlistview:<fan>`, `othercollection:<fan>`, `otherwishlist:<fan>` | cache (yours; another fan's: other) | the toolkit view's items (1.7 MB for 4,600 items), with your favorite track and comment on each (`ft`, `ftt`, `ftn`, `w`) |
 | `cvmeta:<cache key>` | cache | "a cache exists" and its size, read before the cache so the toolbar draws at once |
 | `fan:<user>`, `otherfollowing:…`, `otherfollowedgenres:…` | cache (other) | other fans' numbers and follows |
 | `artist:<id>` | cache (either kind) | artists' details for the artist cards |
@@ -158,6 +166,7 @@ counts as other data.
 | `player:state` | state | the player's queue and position |
 | `playlistBackup:<playlist id>` | user data | each playlist as it was before the extension's latest change to it (one per playlist), restored from the hub |
 | `subsonicLogin` (storage.session) | secret | your Subsonic login, in memory only (gone when Firefox closes; content scripts can't read storage.session) |
+| `scanLock` (storage.session) | state | the tab holding the scan lock (`background/scan-lock.js`) |
 | `…State` (e.g. `collectionViewState`) | state | remembered sorts and filters |
 
 ## The persistent player
@@ -174,6 +183,15 @@ counts as other data.
 - **The queue** holds releases. Entries not played yet are stubs (`PlayerData.pickedStub`): just
   an address, read only when their turn comes, so queueing 500 albums costs nothing up front.
   `pick` makes an entry one track of a release (the feed's and wishlist's featured tracks).
+  `from` says where an entry was queued; a queue made only of entries that aren't yours (feed,
+  discography, Discover, another fan's collection, an album page you don't own) offers no Save
+  as playlist.
+- **Albums you own** can have bonus tracks that no page lists, even to you: when a page says you
+  own the album, the player reads Bandcamp's player data too and uses its longer track list
+  (`PlayerData.withOwnedTracks`, kept 30 minutes per album).
+- **Lists that grow**: items the music feed and Discover add later (scrolling, "View more
+  results") go to the end of the queue a click there started, while the queue still ends with the
+  last item queued from that page.
 - **Play buttons** go through one decision, `PlayerData.playDecision`: the release playing
   toggles; one already queued is jumped to; otherwise it replaces a queue of one release, or asks
   (Clear queue and play / Add to end) when more are queued. Covered by unit tests.
@@ -186,8 +204,16 @@ counts as other data.
 (`createView("collection")` and `createView("wishlist")`), each with its own storage keys.
 
 - **Cache, then draw**: the whole collection (and hidden items) is read once from the
-  fancollection API and stored. A page visit draws from the cache and refreshes only when
-  Bandcamp's item counts change. The first read of 4,600 items takes about a minute and a half.
+  fancollection API (pages of 500) and stored, when you ask (Read collection). A page visit draws
+  from the cache and reads nothing; **Refresh** asks for the newest 20 items and goes on only
+  while all are new (`CollectionOrder.readPages`), adding them to the cache (same for your
+  collection and another fan's, decided 2026-12-14). Your wishlist is read again on every visit;
+  another fan's when its counts changed. The first read of 4,600 items takes about a minute and a
+  half.
+- **Item details** (genres, release date, length, price) are a separate scan, **Read missing
+  items details**, one release at a time; it stops when the page goes into the back-forward cache
+  and starts again on Back. They feed the Genre menu (searchable), the genre tags under each item
+  and the hub's collection cache browser (with a CSV export).
 - **Fast start**: the view starts when its grid is parsed (not at DOMContentLoaded) and draws the
   toolbar from the small `cvmeta:` marker before reading the multi-megabyte cache. Storage answers
   in order, so small reads are asked for before the cache.
@@ -230,12 +256,14 @@ npm start               # Firefox with dist/firefox/ loaded (profile kept in .fi
 npm run start:fresh     # the same in a throwaway profile
 npm run start:android   # on a phone over USB (adb)
 npm run build:chrome    # builds dist/chrome/ and dist/<name>-<version>-chrome.zip
-npm run lint
+npm run lint            # builds dist/firefox/, then lints it
 npm run build:xpi       # checks, lints and builds dist/<name>-<version>.xpi (--test, --sign)
+npm run build:crx       # builds dist/<name>-<version>.crx, signed with your Chrome key (needs Chrome)
 ```
 
 Without Node: `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on** →
-`src/manifest.json`. Signing and publishing: `docs/build-and-sign.md`.
+`src/manifest.json`. In Chrome, `chrome://extensions` → Developer mode → **Load unpacked** →
+`dist/chrome/` (built by `npm run build:chrome`). Signing and publishing: `docs/build-and-sign.md`.
 
 **Versions**: each commit that ships features bumps the version in `src/manifest.json`,
 `package.json` and `package-lock.json` together.
@@ -247,6 +275,8 @@ Without Node: `about:debugging#/runtime/this-firefox` → **Load Temporary Add-o
   than break the page.
 - Artists' custom domains (not `*.bandcamp.com`) aren't covered.
 - The player is desktop only; Android is untested beyond Yum Code Tester's design.
+- Chrome has been checked headless (service worker, offscreen player, OCR), not yet on live
+  Bandcamp pages (`docs/features.md`, Chrome port).
 - Not in private windows (`incognito: not_allowed`): the extension's storage would outlive the
   private session.
 
@@ -255,4 +285,5 @@ Without Node: `about:debugging#/runtime/this-firefox` → **Load Temporary Add-o
 - `docs/features.md`: every built feature, its files, how it was tested, what wasn't.
 - `docs/status.md`: where work stands, what's next.
 - `docs/notes.md`: Yum Code Tester's original research.
+- Each feature's design plan (`docs/plan-*.md`) is kept locally, outside the repository.
 - `docs/build-and-sign.md`: building, signing and publishing.

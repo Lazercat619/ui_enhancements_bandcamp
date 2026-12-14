@@ -1,7 +1,10 @@
 # Building and signing the extension
 
 `scripts/build-xpi.sh` turns `src/` into the `.xpi` package Firefox installs, and can have
-Mozilla sign it. Run it from the repository folder (Git Bash on Windows):
+Mozilla sign it; `scripts/build-crx.sh` makes Chrome's `.crx` (see [Chrome](#chrome-crx)). Both
+first stage the files with `scripts/build.mjs`, which copies `src/` into `dist/firefox/` or
+`dist/chrome/` and changes the manifest for that browser. Run them from the repository folder
+(Git Bash on Windows):
 
 ```sh
 sh scripts/build-xpi.sh            # checks, lint, build
@@ -29,16 +32,42 @@ sh scripts/build-xpi.sh --help     # the options, from the top of the script
 4. **Checks the vendored files:** `src/vendor/tesseract/VERSIONS` must be there; its contents
    are printed.
 5. **Runs the tests** (only with `--test`): `python test/run.py`, then `python test/smoke.py`.
-6. **Lints** with `web-ext lint --source-dir src`. It fails on errors. Three warnings from
-   the bundled tesseract.js are known and expected.
-7. **Builds** `dist/ui-enhancements-for-bandcamp-<version>.xpi` (unsigned).
-8. **Checks the package's contents:** `manifest.json` at the top, and no files that shouldn't
+6. **Stages** `dist/firefox/` (`node scripts/build.mjs --target firefox`): `src/` without Chrome's
+   PNG icons.
+7. **Lints** with `web-ext lint --source-dir dist/firefox`. It fails on errors. Three warnings
+   from the bundled tesseract.js are known and expected.
+8. **Builds** `dist/ui-enhancements-for-bandcamp-<version>.xpi` (unsigned) from `dist/firefox/`.
+9. **Checks the package's contents:** `manifest.json` at the top, and no files that shouldn't
    ship (`.env`, `.firefox-profile`, `node_modules`, `test`, `temp`, `.git`, `.idea`,
    `__pycache__`, hidden files, `.map`, `.log`, `.py`).
-9. **Signs** (only with `--sign`): see below.
-10. **Prints** the package's path, size and SHA-256 (and the signed file's path).
+10. **Signs** (only with `--sign`): see below.
+11. **Prints** the package's path, size and SHA-256 (and the signed file's path).
 
 It stops at the first problem with an `ERROR:` line saying what to fix.
+
+## Chrome (`.crx`)
+
+```sh
+sh scripts/build-crx.sh                  # stage dist/chrome/ and pack the .crx
+sh scripts/build-crx.sh --test           # the same, with the unit and smoke tests first
+sh scripts/build-crx.sh --key PATH       # sign with an existing .pem key
+sh scripts/build-crx.sh --chrome PATH    # Chrome, Chromium or Edge to pack with (found if left out)
+```
+
+`npm run build:crx` runs the same script; `npm run build:chrome` only stages `dist/chrome/` and
+writes `dist/ui-enhancements-for-bandcamp-<version>-chrome.zip`. The script checks Node.js, a
+Chrome to pack with, the versions and the vendored files, stages `dist/chrome/` with its zip
+(`node scripts/build.mjs --target chrome --zip`), checks the zip's contents as the `.xpi`'s are
+checked, and has Chrome pack `dist/chrome/` into `dist/ui-enhancements-for-bandcamp-<version>.crx`.
+
+Chrome's manifest differs from Firefox's (`scripts/build.mjs`): a service worker
+(`background/worker.js`, written by the build, `importScripts` the background scripts in the
+manifest's order) in place of the event page, no `browser_specific_settings`, the PNG icons, and
+the `offscreen` and `unlimitedStorage` permissions.
+
+Without `--key` and without `dist/ui-enhancements-for-bandcamp.pem`, Chrome makes a new key and
+the script keeps it there. The key decides the extension's ID: keep it private and reuse it (see
+[Chrome release key](#chrome-release-key)).
 
 ## Before each release
 
@@ -53,8 +82,8 @@ It stops at the first problem with an `ERROR:` line saying what to fix.
 version tag is pushed. After the version bump is committed and pushed to `main`:
 
 ```sh
-git tag v0.4.6                            # the commit on main with version 0.4.6
-git push --atomic origin main v0.4.6      # main and the tag together
+git tag v0.4.9                            # the commit on main with version 0.4.9
+git push --atomic origin main v0.4.9      # main and the tag together
 ```
 
 The workflow:
@@ -62,8 +91,8 @@ The workflow:
 1. Checks that the tag is `v` + the version in `src/manifest.json`, and that the tagged commit
    is on `main` (push `main` before or with the tag, never after).
 2. Runs `sh scripts/build-xpi.sh` and `sh scripts/build-crx.sh --key <key>` to build the Firefox
-   `.xpi` and Chrome `.crx`. The tests aren't run: they need Firefox. Run `--test` locally before
-   tagging.
+   `.xpi` and Chrome `.crx`. The run fails if the `CHROME_EXTENSION_PRIVATE_KEY` secret isn't
+   set. The tests aren't run: they need Firefox. Run `--test` locally before tagging.
 3. Creates the release named after the tag, with the tagged commit's message as its notes and
    `ui-enhancements-for-bandcamp-<version>.xpi` and `ui-enhancements-for-bandcamp-<version>.crx`
    attached.
@@ -82,8 +111,8 @@ it changes the ID and prevents existing installs from receiving updates. The wor
 secret to a temporary file, uses it to build the `.crx`, and removes the file when the build step
 finishes.
 
-If a run fails, fix the problem, then move the tag (`git tag -f v0.4.6 <commit>`,
-`git push -f origin v0.4.6`); if the release was already created, delete it on GitHub first.
+If a run fails, fix the problem, then move the tag (`git tag -f v0.4.9 <commit>`,
+`git push -f origin v0.4.9`); if the release was already created, delete it on GitHub first.
 
 ## Signing for yourself (`--sign`)
 
@@ -120,7 +149,7 @@ yourself.
 sh scripts/build-xpi.sh --test --sign
 ```
 
-After the usual steps, it runs `web-ext sign --channel unlisted`: it uploads `src/` to AMO,
+After the usual steps, it runs `web-ext sign --channel unlisted`: it uploads `dist/firefox/` to AMO,
 waits for the signing and downloads the result. The signed file is saved as:
 
 ```
@@ -146,10 +175,14 @@ on Firefox for Android; see `docs/notes.md`, "Installing on Android"):
    add-on in the Developer Hub.
 3. Fill in the listing (name, summary, description, categories, screenshots, support links,
    privacy notes) and mark it compatible with Firefox for Android if wanted.
-4. Mozilla reviews listed add-ons. Reviewers may ask about the bundled tesseract.js files:
+4. Mozilla reviews listed add-ons. The add-on was accepted on 2026-12-14. Reviewers may ask
+   about the bundled tesseract.js files:
    they're unmodified npm releases, listed with their versions in
    `src/vendor/tesseract/VERSIONS` and fetched by `scripts/fetch-vendor.sh`. The rest of the
-   code isn't minified or generated, so no separate source archive is needed.
+   code isn't minified or generated, so no separate source archive is needed. The validator's
+   three `DANGEROUS_EVAL` warnings come from those files; they were explained in the notes to
+   reviewers rather than patched (patching would make them modified minified code, which needs a
+   source archive).
 
 An add-on can have unlisted and listed versions, but each version number is used once
 across both.
@@ -216,6 +249,8 @@ For the listing and the reviewers' notes:
 | `src/vendor/tesseract is missing` | Run `npm run vendor`. |
 | Lint errors | Fix what `web-ext lint` lists. The three tesseract.js warnings alone don't stop the build. |
 | `Files that should not ship` | Move the listed files out of `src/`. |
+| `Chrome/Chromium executable not found` | Pass `--chrome PATH` to `build-crx.sh`. |
+| `Chrome did not produce dist/chrome.crx` | Chrome refused to pack (its own error is printed above, if any): check that `--key` points at a valid `.pem` and that `dist/chrome/manifest.json` exists. |
 | `Signing failed` saying the version exists | That version was already signed or uploaded: bump the version. |
 | `Signing failed` with an authentication error | Wrong or revoked key or secret: check them on AMO's API keys page. |
 | Signing waits a long time | Mozilla's checks are taking a while. `web-ext` keeps waiting; if it gives up, the signed file can also be downloaded from the add-on's page in the Developer Hub. |
