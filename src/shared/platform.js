@@ -1,7 +1,7 @@
 // Browser differences, kept in this one file so the rest of the code can use Firefox's
 // `browser.*` API as it is. Loaded first in every extension context: the background script,
 // extension pages and content scripts (not page-context scripts like yum-main.js).
-// In Firefox it changes nothing. For Chrome (planned, see docs/plan-chrome.md) it points
+// In Firefox it changes nothing. For Chrome it points
 // `browser` at `chrome`, whose Manifest V3 APIs also return promises, and covers what differs.
 // Defines globalThis.Platform.
 (() => {

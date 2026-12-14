@@ -123,13 +123,20 @@
       };
     }
 
+    // Items per request: a page of 500 took 2 to 6 s and 1.3 MB (measured 2026-12-13), so the progress
+    // bar sat still and Stop seemed dead; 200 moves it more often. The wishlist is small: 500.
+    const PAGE = WISH ? 500 : 200;
+    // TEMP timing (Refresh freeze, 2026-12-13): remove once measured.
+    let lapStart = 0;
+    const lap = (what) => console.log(`[bct refresh] ${what}: ${Math.round(performance.now() - lapStart)} ms`);
+    const timed = (what, job) => { const t = performance.now(); const r = job(); console.log(`[bct refresh]   ${what} took ${Math.round(performance.now() - t)} ms`); return r; };
     // known (a Set of keys, for Refresh now): newest first, one small request of 20; only when all 20
-    // are new, the rest of the new ones are read, 500 at a time, up to the first batch that has an
-    // item already known.
-    async function fetchAll(kind, fanId, onBatch, firstCount = 500, run = null, known = null) {
+    // are new, the rest of the new ones are read, up to the first batch that has an item already known.
+    // run.controller aborts the request in flight when Stop is clicked.
+    async function fetchAll(kind, fanId, onBatch, run = null, known = null) {
       let token = `${Math.floor(Date.now() / 1000)}::a::`;
       const items = [];
-      let count = known ? 20 : firstCount;
+      let count = known ? 20 : PAGE;
       for (;;) {
         if (run?.stopped) throw new Error("Collection scan stopped");
         const response = await Platform.pageFetch(`https://bandcamp.com/api/fancollection/1/${kind}`, {
@@ -137,20 +144,21 @@
           credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ fan_id: fanId, older_than_token: token, count }),
+          signal: run?.controller?.signal,
         });
+        lap(`response (${count} asked)`);
         const data = await response.json();
+        lap(`json read (${data.items?.length ?? 0} items)`);
         if (run?.stopped) throw new Error("Collection scan stopped");
         if (data.error) throw new Error(data.error_message || `${kind} refused`);
         const batch = data.items ?? [];
         items.push(...batch.map((raw) => toItem(raw, data.redownload_urls)));
         onBatch(batch.length);
         const next = batch.at(-1)?.token;
-        if (known) {
-          if (batch.some((raw) => known.has(`${raw.tralbum_type}${raw.tralbum_id}`))) return items;
-        } else if (firstCount !== 500) return items;
+        if (known && batch.some((raw) => known.has(`${raw.tralbum_type}${raw.tralbum_id}`))) return items;
         if (!data.more_available || !batch.length || !next) return items;
         token = next;
-        count = 500;
+        count = PAGE;
         await sleep(1000);
       }
     }
@@ -580,9 +588,30 @@
       return [...counts.entries()].sort(state.genreOrder === "count" ? byCount : byName);
     }
 
+    // The genre trigger's label and the details button; the menu's options only while it's open
+    // (fillGenreOptions, again on opening it). Rebuilding the options, a button per genre (thousands),
+    // on each call froze the page for about 3 s after a Refresh that found nothing new (measured
+    // 2026-12-13: 70 ms of script, then 2.8 s before the next frame).
     function showGenres() {
       if (!ui || !state.cache) return;
       ui.details.hidden = genresLeft() === 0;
+      if (!ui.genreMenu.hidden) fillGenreOptions();
+      else {
+        const current = state.filters.genre;
+        ui.genre.textContent = state.filters.genreText || (current ? genreName(current) : "All genres");
+      }
+      if (!scanning && !state.fetching) showStatus();
+    }
+
+    // A genre's name as tagged (its first spelling found), from its lower-case id.
+    function genreName(id) {
+      for (const tags of Object.values(state.genres)) {
+        for (const name of tags ?? []) if (name.toLowerCase() === id) return name;
+      }
+      return id;
+    }
+
+    function fillGenreOptions() {
       const list = genreCounts();
       const current = state.filters.genre;
       const options = [["", "All genres"]];
@@ -604,13 +633,12 @@
           ui.genreSearch.value = "";
           saveFilters();
           applyView();
-          showGenres();
           ui.genreMenu.hidden = true;
           ui.genre.setAttribute("aria-expanded", "false");
+          showGenres();
         });
         return option;
       }));
-      if (!scanning && !state.fetching) showStatus();
     }
 
     const genresLeft = () => state.cache?.items.filter((i) => !state.genres[i.k]).length ?? 0;
@@ -619,6 +647,7 @@
     async function refreshNow() {
       if (refreshing) {
         refreshing.stopped = true;
+        refreshing.controller?.abort(); // the request in flight ends now, not when Bandcamp answers
         ui.refresh.disabled = true;
         return;
       }
@@ -627,7 +656,10 @@
       // collection or a discography, and this one doesn't start (Bandcamp throttles two at once).
       const whose = whoseText();
       ui.refresh.disabled = true;
+      lapStart = performance.now();
+      lap("click");
       const lock = await ScanLock.acquire({ what: "collection", title: whose });
+      lap("lock");
       ui.refresh.disabled = false;
       if (lock.busy) return showMessage(ScanLock.busyText(lock.busy));
       try {
@@ -893,9 +925,9 @@
           state.filters.genreText = genreSearch.value.trim();
           saveFilters();
           applyView();
-          showGenres();
           genreMenu.hidden = true;
           genre.setAttribute("aria-expanded", "false");
+          showGenres();
         }
       });
 
@@ -992,6 +1024,7 @@
       genre.setAttribute("aria-expanded", "false");
       genre.addEventListener("click", () => {
         const open = ui.genreMenu.hidden;
+        if (open && state.cache) fillGenreOptions(); // built only while open (showGenres)
         ui.genreMenu.hidden = !open;
         genre.setAttribute("aria-expanded", String(open));
         if (open) genreSearch.focus();
@@ -2049,7 +2082,7 @@
       const same = state.cache?.v === cacheVersion() && JSON.stringify(state.cache.pageCounts) === JSON.stringify(state.pageCounts);
       if (!force && same) return;
       state.fetching = true;
-      const run = refreshing = { stopped: false };
+      const run = refreshing = { stopped: false, controller: new AbortController() };
       ui.refresh.disabled = true;
       ui.refresh.textContent = "Stop";
       ui.refresh.disabled = false;
@@ -2078,33 +2111,49 @@
         // lacks what was added since (e.g. the comments, w), so it's read in full once.
         if (quick) {
           const existing = new Set(state.cache.items.map((item) => item.k));
-          const recent = await fetchAll("collection_items", state.fanId, onBatch, 20, run, existing);
+          lap("quick path: before fetch");
+          const recent = await fetchAll("collection_items", state.fanId, onBatch, run, existing);
+          lap(`fetched ${recent.length}, new ${recent.filter((item) => !existing.has(item.k)).length}`);
+          // Nothing new: the cache and what's drawn stay as they are (saving and drawing all of it
+          // again blocked the page for seconds).
+          if (!recent.some((item) => !existing.has(item.k))) {
+            showMessage("");
+            return;
+          }
           const merged = new Map(state.cache.items.map((item) => [item.k, item]));
           for (const item of recent) if (!merged.has(item.k)) merged.set(item.k, item);
           visible = [...merged.values()].filter((item) => !item.h);
         } else {
-          visible = await fetchAll(WISH ? "wishlist_items" : "collection_items", state.fanId, onBatch, 500, run);
+          lap(`FULL path (quick=${quick}, cache v ${state.cache?.v} vs ${cacheVersion()})`);
+          visible = await fetchAll(WISH ? "wishlist_items" : "collection_items", state.fanId, onBatch, run);
         }
         if (run.stopped) return;
         const hidden = state.own && !WISH
           ? recentFirst && state.cache
             ? state.cache.items.filter((item) => item.h)
-            : await fetchAll("hidden_items", state.fanId, onBatch, 500, run).catch((err) => { if (run.stopped) throw err; return []; })
+            : await fetchAll("hidden_items", state.fanId, onBatch, run).catch((err) => { if (run.stopped) throw err; return []; })
           : [];
         const seen = new Set();
         const items = [...visible, ...hidden.map((i) => ({ ...i, h: true }))]
           .filter((i) => !seen.has(i.k) && seen.add(i.k))
           .sort((a, b) => (b.b ?? 0) - (a.b ?? 0));
+        // Let the page paint (the bar, "Stop") before the heavy part: saving and drawing everything.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        if (run.stopped) return;
         state.cache = { v: cacheVersion(), fanId: state.fanId, fetched: Date.now(), pageCounts: state.pageCounts, items };
         // Another fan's: their address (the cache went by your last visit to their page until
         // 2026-12-10; now by its last use, background/cache-expiry.js).
         if (!state.own) state.cache.username = location.pathname.split("/")[1] ?? "";
-        await browser.storage.local.set({ [cacheKey()]: state.cache });
+        lap("before save");
+        const saved = timed("storage.local.set call", () => browser.storage.local.set({ [cacheKey()]: state.cache }));
+        await saved;
+        lap("saved");
         saveMeta();
         if (WISH && state.own) state.wishlist = new Set(items.map((i) => i.k));
         showMessage("");
-        render();
+        timed("render", () => render());
       } catch (err) {
+        lap(`error: ${err.message}`);
         if (!run.stopped) showMessage(`Couldn't cache ${whose}: ${err.message}. ${state.cache ? "Showing the last cached copy." : "Bandcamp's grid is shown instead."}`);
       } finally {
         refreshing = null;
@@ -2112,8 +2161,11 @@
         ui.refresh.disabled = false;
         refreshLabel();
         ui.progress.hidden = true;
-        showStatus();
-        showGenres();
+        timed("showStatus", () => showStatus());
+        timed("showGenres", () => showGenres());
+        lap("done");
+        // A long task after this shows as a late "next frame".
+        requestAnimationFrame(() => setTimeout(() => lap("next frame"), 0));
       }
     }
 
