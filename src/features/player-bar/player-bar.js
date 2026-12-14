@@ -1179,22 +1179,7 @@
   // first is kept on the link (data-bct-href, data-bct-target), and put back when the bar is
   // turned off (restoreDiscoverLinks).
   const DISCOVER_RELEASE_LINK = /\/(album|track)\//;
-  function discoverArtistMusic(link) {
-    if (!link.querySelector("img")) return null;
-    let url;
-    try {
-      url = new URL(link.href);
-    } catch {
-      return null;
-    }
-    if (!/^https?:$/.test(url.protocol) || url.pathname !== "/") return null;
-    const host = url.hostname.toLowerCase();
-    if (host === "bandcamp.com" || host === "www.bandcamp.com" || host === "daily.bandcamp.com") return null;
-    url.pathname = "/music";
-    url.search = "";
-    url.hash = "";
-    return url.href;
-  }
+  const discoverArtistMusic = (link) => (link.querySelector("img") ? PlayerData.artistMusicUrl(link.href) : null);
   function fixDiscoverLink(link) {
     if (!link.matches?.("a[href]")) return;
     const changedByPage = link.hasAttribute("data-bct-href") && link.href !== link.dataset.bctSet;

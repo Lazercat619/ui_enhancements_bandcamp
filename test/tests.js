@@ -67,6 +67,26 @@ await test("settings: update changes one feature and keeps the rest", async () =
   await Toolkit.update("scanSettings", { delay: 2500 });
   eq([data.features.collectionView.enabled, data.features.discographyTable.enabled, data.features.scanSettings.delay], [true, true, 2500]);
 });
+await test("settings: features are on until turned off; the item extras are off", async () => {
+  fakeStorage({});
+  const all = await Toolkit.load();
+  const ids = ["collectionView", "newReleasesTab", "feedFilters", "discoverFilters", "playlists", "player", "darkMode", "supporterCards", "discographyTable"];
+  eq(ids.map((id) => all[id].enabled), ids.map(() => true));
+  eq([all.collectionView.showGenreTags, all.collectionView.showFavoriteTrack], [false, false]);
+  // One turned off in the hub stays off; the new releases tab follows the profile layout.
+  fakeStorage({ features: { darkMode: { enabled: false }, collectionView: { enabled: false } } });
+  const off = await Toolkit.load();
+  eq([off.darkMode.enabled, off.collectionView.enabled, off.newReleasesTab.enabled, off.player.enabled], [false, false, false, true]);
+});
+await test("settings: the scan delay is shared, carried over from the discography table's, 0.25 to 3 s", async () => {
+  const delay = async (features) => { fakeStorage({ features }); return (await Toolkit.load()).scanSettings.delay; };
+  eq(await delay({}), 1000);
+  eq(await delay({ discographyTable: { delay: 2000 } }), 2000);
+  eq(await delay({ discographyTable: { delay: 2000 }, scanSettings: { delay: 750 } }), 750);
+  eq(await delay({ discographyTable: { delay: 10000 } }), 3000);
+  eq(await delay({ scanSettings: { delay: 100 } }), 250);
+  eq(await delay({ scanSettings: { delay: "nonsense" } }), 1000);
+});
 await test("settings: a saved Also bought (np) or Follows (nf) choice is dropped: both are Fan activity now", async () => {
   fakeStorage({ features: { feedFilters: { enabled: true, kindsOff: ["np", "df", "nf"] } } });
   eq((await Toolkit.load()).feedFilters.kindsOff, ["df"]);
@@ -295,6 +315,57 @@ await test("favorites: travel in the export file; none in older files", () => {
   eq(O.parseFile(O.exportFile({ fanId: 7, keys: ["a1"] })).favorites, null);
 });
 
+// A fake collection API for CollectionOrder.readPages: `keys` newest first, `pageSize` a page at most.
+function fakeCollection(keys) {
+  const asked = [];
+  const fetchPage = async (count, token) => {
+    asked.push(count);
+    const from = token == null ? 0 : Number(token);
+    const items = keys.slice(from, from + count).map((k) => ({ k }));
+    const end = from + items.length;
+    return { items, keys: items.map((i) => i.k), next: items.length ? String(end) : undefined, more: end < keys.length };
+  };
+  return { asked, fetchPage };
+}
+await test("collection: a full read pages through everything", async () => {
+  const keys = Array.from({ length: 12 }, (_, i) => `a${i}`);
+  const api = fakeCollection(keys);
+  let waits = 0;
+  const items = await CollectionOrder.readPages(api.fetchPage, { page: 5, wait: async () => { waits += 1; } });
+  eq(items.map((i) => i.k), keys);
+  eq([api.asked, waits], [[5, 5, 5], 2]);
+});
+await test("collection: Refresh asks for 20, and goes on only while all are new", async () => {
+  const keys = Array.from({ length: 100 }, (_, i) => `a${i}`);
+  // 3 new: one request of 20, which reaches known items.
+  let api = fakeCollection(keys);
+  let items = await CollectionOrder.readPages(api.fetchPage, { known: new Set(keys.slice(3)), page: 50 });
+  eq([api.asked, items.length], [[20], 20]);
+  // Nothing new: still one request.
+  api = fakeCollection(keys);
+  await CollectionOrder.readPages(api.fetchPage, { known: new Set(keys), page: 50 });
+  eq(api.asked, [20]);
+  // 20 new exactly: the first page is all new, so the next is read (and has known ones).
+  api = fakeCollection(keys);
+  await CollectionOrder.readPages(api.fetchPage, { known: new Set(keys.slice(20)), page: 50 });
+  eq(api.asked, [20, 50]);
+  // 85 new: pages of 50 until one has a known item.
+  api = fakeCollection(keys);
+  items = await CollectionOrder.readPages(api.fetchPage, { known: new Set(keys.slice(85)), page: 50 });
+  eq([api.asked, items.length], [[20, 50, 50], 100]);
+  // All new, and Bandcamp has no more: stops at the end.
+  api = fakeCollection(keys.slice(0, 30));
+  items = await CollectionOrder.readPages(api.fetchPage, { known: new Set(["zzz"]), page: 50 });
+  eq([api.asked, items.length], [[20, 50], 30]);
+});
+await test("collection: Refresh adds only the items not cached yet", () => {
+  const cached = [{ k: "a2", t: "kept" }, { k: "a3" }];
+  const merged = CollectionOrder.addNewItems(cached, [{ k: "a1" }, { k: "a2", t: "read again" }]);
+  eq(merged, [{ k: "a2", t: "kept" }, { k: "a3" }, { k: "a1" }]);
+  eq(CollectionOrder.addNewItems(cached, [{ k: "a2" }, { k: "a3" }]), null);
+  eq(CollectionOrder.addNewItems(cached, []), null);
+});
+
 await test("bulk download: Bandcamp's preparing answer, script-wrapped or plain", () => {
   const P = BulkDownload.parseAnswer;
   eq([
@@ -339,6 +410,33 @@ await test("releases: supporters from the release page, more past what it lists"
   eq(Releases.fansFrom(page({ thumbs: [], reviews: [fan(1)], more_reviews_available: true })), { n: 1, more: true });
   eq(Releases.fansFrom(page({ thumbs: [], reviews: [] })), { n: 0, more: false });
   eq(Releases.fansFrom("<html>no supporters data</html>"), null);
+});
+
+await test("releases: an album's favorite track choices, as Bandcamp's collection grid reads them", async () => {
+  const realFetch = globalThis.fetch;
+  const asked = [];
+  let answer = null;
+  globalThis.fetch = async (url) => { asked.push(url); return answer; };
+  try {
+    // From /fan_fav_track_candidates, 2026-12-14 (trimmed): a track without an id is left out.
+    answer = { ok: true, json: async () => ({ ok: true, tracks: [
+      { track_id: 11, title: "One", track_num: 1 }, { track_id: 12, track_num: 2 }, { title: "No id", track_num: 3 },
+    ] }) };
+    eq(await Releases.favCandidates({ albumId: 77 }), { tracks: [{ id: 11, title: "One", num: 1 }, { id: 12, title: "", num: 2 }] });
+    eq(asked, ["https://bandcamp.com/fan_fav_track_candidates?album_id=77"]);
+    const fails = async (args) => { try { await Releases.favCandidates(args); return null; } catch (err) { return err.message; } };
+    // Not a number: never asked.
+    eq(await fails({ albumId: "77&x=1" }), "bad album id");
+    eq(asked.length, 1);
+    answer = { ok: false, status: 403 };
+    eq(await fails({ albumId: 77 }), "HTTP 403");
+    answer = { ok: true, json: async () => ({ ok: false, error_message: "not yours" }) };
+    eq(await fails({ albumId: 77 }), "not yours");
+    answer = { ok: true, json: async () => ({ ok: true }) };
+    eq(await fails({ albumId: 77 }), "no tracks");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });
 
 await test("content scripts: only the features that are on are registered", async () => {
@@ -1222,6 +1320,27 @@ await test("Platform.pageFetch: calls fetch without binding globalThis and ignor
     globalThis.fetch = realFetch;
     if (hadContent) globalThis.content = oldContent;
     else delete globalThis.content;
+  }
+});
+
+await test("Platform.storageKeysAllowed: only the keys allowed, never the whole storage", () => {
+  const allowed = new Set(["player:state", "plays", "features"]);
+  const ok = (keys) => Platform.storageKeysAllowed(keys, allowed);
+  eq([ok("plays"), ok(["plays", "features"]), ok({ "player:state": {} })], [true, true, true]);
+  eq([ok("marks"), ok(["plays", "marks"]), ok({ plays: {}, library: {} })], [false, false, false]);
+  // get(null) and get() would read everything.
+  eq([ok(null), ok(undefined), ok(5)], [false, false, false]);
+});
+
+await test("PlayerData.artistMusicUrl: an artist's home page goes to their discography, nothing else changes", () => {
+  const music = PlayerData.artistMusicUrl;
+  eq(music("https://someband.bandcamp.com/"), "https://someband.bandcamp.com/music");
+  eq(music("https://someband.bandcamp.com/?from=discover_page#x"), "https://someband.bandcamp.com/music");
+  eq(music("https://music.example.com/"), "https://music.example.com/music"); // the artist's own domain
+  // A fan's profile, Bandcamp itself, Bandcamp Daily, a release, another page, not a web address.
+  for (const href of ["https://bandcamp.com/somefan", "https://bandcamp.com/", "https://www.bandcamp.com/", "https://daily.bandcamp.com/",
+    "https://someband.bandcamp.com/album/x", "https://someband.bandcamp.com/merch", "mailto:a@b.c", "javascript:void(0)", "not a url"]) {
+    eq([href, music(href)], [href, null]);
   }
 });
 

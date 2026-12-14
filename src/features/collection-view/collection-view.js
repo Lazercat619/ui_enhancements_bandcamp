@@ -130,14 +130,10 @@
     // page of 500 took 2 to 6 s and 1.3 MB (measured 2026-12-13), so the progress bar can sit still
     // between pages and Stop wait for the request in flight; 200 moved it more often.
     const PAGE = 500;
-    // known (a Set of keys, for Refresh now): newest first, one small request of 20; only when all 20
-    // are new, the rest of the new ones are read, up to the first batch that has an item already known.
-    // run.controller aborts the request in flight when Stop is clicked.
+    // known (a Set of keys, for Refresh): only the new items (CollectionOrder.readPages, which
+    // pages and decides when to stop). run.controller aborts the request in flight when Stop is clicked.
     async function fetchAll(kind, fanId, onBatch, run = null, known = null) {
-      let token = `${Math.floor(Date.now() / 1000)}::a::`;
-      const items = [];
-      let count = known ? 20 : PAGE;
-      for (;;) {
+      return CollectionOrder.readPages(async (count, token) => {
         if (run?.stopped) throw new Error("Collection scan stopped");
         const response = await Platform.pageFetch(`https://bandcamp.com/api/fancollection/1/${kind}`, {
           method: "POST",
@@ -150,15 +146,14 @@
         if (run?.stopped) throw new Error("Collection scan stopped");
         if (data.error) throw new Error(data.error_message || `${kind} refused`);
         const batch = data.items ?? [];
-        items.push(...batch.map((raw) => toItem(raw, data.redownload_urls)));
         onBatch(batch.length);
-        const next = batch.at(-1)?.token;
-        if (known && batch.some((raw) => known.has(`${raw.tralbum_type}${raw.tralbum_id}`))) return items;
-        if (!data.more_available || !batch.length || !next) return items;
-        token = next;
-        count = PAGE;
-        await sleep(1000);
-      }
+        return {
+          items: batch.map((raw) => toItem(raw, data.redownload_urls)),
+          keys: batch.map((raw) => `${raw.tralbum_type}${raw.tralbum_id}`),
+          next: batch.at(-1)?.token,
+          more: Boolean(data.more_available),
+        };
+      }, { known, page: PAGE, firstToken: `${Math.floor(Date.now() / 1000)}::a::`, wait: () => sleep(1000) });
     }
 
     // ---- State ------------------------------------------------------------------------------------
@@ -2354,13 +2349,12 @@
           const recent = await fetchAll("collection_items", state.fanId, onBatch, run, existing);
           // Nothing new: the cache and what's drawn stay as they are (saving and drawing all of it
           // again blocked the page for seconds).
-          if (!recent.some((item) => !existing.has(item.k))) {
+          const merged = CollectionOrder.addNewItems(state.cache.items, recent);
+          if (!merged) {
             showMessage("");
             return;
           }
-          const merged = new Map(state.cache.items.map((item) => [item.k, item]));
-          for (const item of recent) if (!merged.has(item.k)) merged.set(item.k, item);
-          visible = [...merged.values()].filter((item) => !item.h);
+          visible = merged.filter((item) => !item.h);
         } else {
           visible = await fetchAll(WISH ? "wishlist_items" : "collection_items", state.fanId, onBatch, run);
         }

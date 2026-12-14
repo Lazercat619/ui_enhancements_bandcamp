@@ -163,12 +163,7 @@
   // storage reads/writes and forwards settings changes while the document is open.
   if (Platform.offscreen) {
     const STORAGE_KEYS = new Set([KEY, PlayerData.PLAYS_KEY, "features"]);
-    const allowedKeys = (keys) => {
-      if (typeof keys === "string") return STORAGE_KEYS.has(keys);
-      if (Array.isArray(keys)) return keys.every((k) => STORAGE_KEYS.has(k));
-      if (keys && typeof keys === "object") return Object.keys(keys).every((k) => STORAGE_KEYS.has(k));
-      return false;
-    };
+    const allowedKeys = (keys) => Platform.storageKeysAllowed(keys, STORAGE_KEYS);
     Platform.onMessage((message, sender) => {
       if (message?.type !== "platform:storage" || sender?.id !== browser.runtime.id || sender?.tab) return undefined;
       if (message.op === "get" && allowedKeys(message.keys)) return browser.storage.local.get(message.keys).then((result) => ({ result }));

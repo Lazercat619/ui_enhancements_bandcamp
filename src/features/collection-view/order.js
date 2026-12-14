@@ -119,8 +119,44 @@
     return { keys, fanId: data.fanId ?? null, folders: data.folders ? cleanFolders(data.folders) : null, favorites };
   }
 
+  // ---- Reading the collection (collection-view.js fetchAll, refreshCache) ----
+
+  // Pages through Bandcamp's collection API, newest first. fetchPage(count, token) reads one page:
+  // { items (as cached), keys ("a123", one per item), next (the token for the page after), more }.
+  // With `known` (a Set of keys, for Refresh): one small request of 20 first; only when all 20 are
+  // new, the rest of the new ones are read, up to the first page that has an item already known.
+  // Without it, every page, `page` items each. wait() runs between requests.
+  async function readPages(fetchPage, { known = null, page = 500, firstToken = null, wait = () => Promise.resolve() } = {}) {
+    const items = [];
+    let token = firstToken;
+    let count = known ? 20 : page;
+    for (;;) {
+      const got = await fetchPage(count, token);
+      items.push(...got.items);
+      if (known && got.keys.some((key) => known.has(key))) return items;
+      if (!got.more || !got.items.length || !got.next) return items;
+      token = got.next;
+      count = page;
+      await wait();
+    }
+  }
+
+  // Refresh's merge: the cached items with those read now that aren't cached yet ({ k } each,
+  // the cached copy kept for the others). null when none is new: the cache stays as it is.
+  function addNewItems(cached, recent) {
+    const merged = new Map(cached.map((item) => [item.k, item]));
+    let added = 0;
+    for (const item of recent) {
+      if (merged.has(item.k)) continue;
+      merged.set(item.k, item);
+      added += 1;
+    }
+    return added ? [...merged.values()] : null;
+  }
+
   globalThis.CollectionOrder = {
     FORMAT, merge, moveTo, moveBefore, moveAfter, exportFile, parseFile,
     emptyFolders, addFolder, renameFolder, deleteFolder, assign, cleanFolders,
+    readPages, addNewItems,
   };
 })();

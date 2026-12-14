@@ -34,6 +34,16 @@
     };
   }
 
+  // The background side of that proxy answers only for some keys (player-host.js): are all the
+  // keys asked (a key, a list of them, or an object of key → value to set) in the `allowed` Set?
+  // Anything else, null (the whole storage) included, is refused.
+  function storageKeysAllowed(keys, allowed) {
+    if (typeof keys === "string") return allowed.has(keys);
+    if (Array.isArray(keys)) return keys.every((k) => allowed.has(k));
+    if (keys && typeof keys === "object") return Object.keys(keys).every((k) => allowed.has(k));
+    return false;
+  }
+
   if (globalThis.browser && !globalThis.browser.storage && globalThis.browser.runtime?.sendMessage) {
     globalThis.browser = Object.create(globalThis.browser, {
       storage: { value: createStorageProxy(globalThis.browser.runtime), enumerable: true },
@@ -75,6 +85,7 @@
     isChrome,
     onMessage,
     createStorageProxy,
+    storageKeysAllowed,
     offscreen,
     // In a content script, a fetch made as the page itself (its origin, cookies and referrer),
     // which some Bandcamp requests require. Firefox gives content scripts `content.fetch` for

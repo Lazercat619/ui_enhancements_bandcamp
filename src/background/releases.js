@@ -306,5 +306,5 @@
     }
   });
 
-  globalThis.Releases = { physicalKind, fromApi, attribute, fansFrom }; // for tests
+  globalThis.Releases = { physicalKind, fromApi, attribute, fansFrom, favCandidates }; // for tests
 })();

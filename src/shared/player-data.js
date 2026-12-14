@@ -120,6 +120,26 @@
     return full && full.tracks.length > release.tracks.length ? { ...release, tracks: full.tracks.map((t) => ({ ...t })) } : release;
   }
 
+  // An artist's home page (a subdomain of bandcamp.com, or the artist's own domain, at "/") as
+  // their discography (<artist>/music), for the Discover page's artist pictures (player-bar.js);
+  // null for anything else: a fan's profile (bandcamp.com/<name>), Bandcamp Daily, a release, any
+  // other page or address.
+  function artistMusicUrl(href) {
+    let url;
+    try {
+      url = new URL(href);
+    } catch {
+      return null;
+    }
+    if (!/^https?:$/.test(url.protocol) || url.pathname !== "/") return null;
+    const host = url.hostname.toLowerCase();
+    if (host === "bandcamp.com" || host === "www.bandcamp.com" || host === "daily.bandcamp.com") return null;
+    url.pathname = "/music";
+    url.search = "";
+    url.hash = "";
+    return url.href;
+  }
+
   const playable = (release, t) => Boolean(release?.tracks?.[t]?.file);
 
   // The next track to play after `at`, skipping tracks that can't be streamed; across releases
@@ -341,7 +361,7 @@
   }
 
   globalThis.PlayerData = {
-    releaseFromHtml, releaseFromTralbum, releaseFromPlayerData, readTracklist, withOwnedTracks, next, previous, firstPlayable, positionNow, time, pickedStub, onlyPicked, PLAYS_KEY, playedEnough, addPlay,
+    releaseFromHtml, releaseFromTralbum, releaseFromPlayerData, readTracklist, withOwnedTracks, artistMusicUrl, next, previous, firstPlayable, positionNow, time, pickedStub, onlyPicked, PLAYS_KEY, playedEnough, addPlay,
     samePage, isRead, entryFor, appendNew, shuffleTracks, readAll, playDecision, withFrom,
   };
 })();
