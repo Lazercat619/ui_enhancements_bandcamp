@@ -553,10 +553,10 @@ await test("supporter cards: read a fan's profile", () => {
     fan_data: { name: "wolfnotdog", followers_count: 1, following_bands_count: 95, following_fans_count: 0, fav_genre: "Electronic", is_own_page: false },
     current_fan: { is_following: false, collection_count: 208 },
     collection_data: { item_count: 208 }, wishlist_data: { item_count: 16 },
-  }) + '<div class="genre-wrapper">Electronic, 1,018 items in common</div>';
+  }) + '<div class="genre-wrapper">Electronic, 1,018 items in common</div><collection-playlists-tab\n  num-playlists="1"\n></collection-playlists-tab>';
   const fan = Fans.parseProfile(page);
-  eq([fan.name, fan.items, fan.inCommon, fan.artists, fan.followers, fan.following, fan.wishlist, fan.own],
-    ["wolfnotdog", 208, 1018, 95, 1, false, 16, false]);
+  eq([fan.name, fan.items, fan.inCommon, fan.artists, fan.followers, fan.following, fan.wishlist, fan.own, fan.playlists],
+    ["wolfnotdog", 208, 1018, 95, 1, false, 16, false, 1]);
   // Logged out: no "in common", no follow state.
   const out = Fans.parseProfile(blob({ fan_data: { name: "x", followers_count: 3 }, collection_data: { item_count: 5 } }));
   eq([out.items, out.inCommon, out.following, out.followers, out.artists], [5, null, null, 3, null]);

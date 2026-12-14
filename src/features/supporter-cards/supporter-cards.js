@@ -86,6 +86,7 @@
     const out = [];
     if (fan.items != null) out.push(`${count(fan.items, "item")} in collection`);
     if (fan.inCommon != null) out.push(`${count(fan.inCommon, "item")} in common`);
+    if (fan.playlists != null) out.push(count(fan.playlists, "public playlist"));
     if (fan.artists != null) out.push(`${count(fan.artists, "artist")} followed`); // Bandcamp counts labels too
     if (fan.fans != null) out.push(`${count(fan.fans, "user")} followed`);
     if (fan.followers != null) out.push(count(fan.followers, "follower"));

@@ -2,7 +2,7 @@
 // (bandcamp.com/<username>), read with your Bandcamp login, one profile at a time, kept per fan
 // until cleared in the hub (Cached data → Other data) or unused for the hub's setting
 // (cache-expiry.js; each fan:get is a use). Album pages are on the artist's address and can't read bandcamp.com themselves.
-// Message "fan:get" { username } -> { name, items, wishlist, inCommon, following, followers,
+// Message "fan:get" { username } -> { name, items, wishlist, playlists, inCommon, following, followers,
 // artists, fans, genre } (null where the page doesn't say), or { error }.
 (() => {
   const key = (username) => `fan:${username.toLowerCase()}`;
@@ -20,11 +20,14 @@
     const fan = data.fan_data ?? {};
     const you = data.current_fan ?? {};
     const common = html.match(/([\d,]+)\s+items?\s+in\s+common/i);
+    // Public playlists: the Playlists tab's count (checked 2026-12-13, logged out, on a fan with one).
+    const playlists = html.match(/<collection-playlists-tab[^>]*\snum-playlists="(\d+)"/);
     const number = (value) => (typeof value === "number" ? value : null);
     return {
       name: fan.name ?? fan.username ?? null,
       items: number(data.collection_data?.item_count) ?? number(you.collection_count),
       wishlist: number(data.wishlist_data?.item_count),
+      playlists: playlists ? Number(playlists[1]) : null,
       inCommon: common ? Number(common[1].replace(/,/g, "")) : null,
       following: typeof you.is_following === "boolean" ? you.is_following : null, // you follow them
       followers: number(fan.followers_count),

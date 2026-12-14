@@ -24,9 +24,14 @@
 
   // Results by item id, from the page's requests.
   const items = new Map();
+  let latestBatch = [];
+  let loadingFilteredBatch = false;
   document.addEventListener("bct-discover-results", (event) => {
     try {
-      for (const item of JSON.parse(event.detail)) items.set(item.id, item);
+      const batch = JSON.parse(event.detail);
+      latestBatch = batch.map((item) => String(item.id));
+      loadingFilteredBatch = false;
+      for (const item of batch) items.set(item.id, item);
     } catch {
       return;
     }
@@ -262,7 +267,18 @@
   let pinFrame = 0;
   const pinSoon = () => { if (!pinFrame) pinFrame = requestAnimationFrame(() => { pinFrame = 0; placeUnderPinned(); }); };
   // The menu bar slides (a transition): measured again as it moves.
-  const onScroll = () => { pinSoon(); setTimeout(pinSoon, 250); };
+  const loadPastHiddenBatch = () => {
+    if (!settings?.nyp || loadingFilteredBatch || !latestBatch.length) return;
+    const allHidden = latestBatch.every((id) => document.querySelector(`${ITEM}[data-test="results-grid-item-${id}"]`)?.hasAttribute("data-bct-dc-hidden"));
+    if (!allHidden) return;
+    const more = document.querySelector("button.load-more-button:not(:disabled)");
+    if (!more) return;
+    loadingFilteredBatch = true;
+    latestBatch = [];
+    more.click();
+  };
+  const onScroll = () => { pinSoon(); setTimeout(pinSoon, 250); loadPastHiddenBatch(); };
+  const onWheel = (event) => { if (event.deltaY > 0) loadPastHiddenBatch(); };
 
   // ---- Start, and turning it on and off ----
 
@@ -275,6 +291,7 @@
     observer = new MutationObserver(applySoon);
     observer.observe(document.body, { childList: true, subtree: true });
     window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("wheel", onWheel, { passive: true });
     window.addEventListener("resize", pinSoon);
     apply();
     pinSoon();
@@ -284,6 +301,7 @@
     observer?.disconnect();
     observer = null;
     window.removeEventListener("scroll", onScroll);
+    window.removeEventListener("wheel", onWheel);
     window.removeEventListener("resize", pinSoon);
     root.style.removeProperty("--bct-dc-top");
     lastTop = null;
