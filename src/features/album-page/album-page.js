@@ -7,7 +7,13 @@
 //   Edit playlists' "+ Add Album to Playlist" row, which player-bar.js and playlists.js put
 //   after .inline_player), above the buy and share section.
 // - The tags at the top, right under the title and artist.
-// - The album's total length under the track list.
+// - On an album you own, its bonus tracks under the track list ("Bonus tracks"): the tracks the
+//   page doesn't list, which only Bandcamp's player data has for your login (asked through the
+//   background, "player:tracklist"; e.g. an album with 1 public track and 20 bonus tracks). Drawn
+//   as Bandcamp's track rows (its classes, so its look and the artist's colours), without links
+//   (their pages answer 404); while the player is on, each plays in the bar (player-bar.js,
+//   "bct-player-play" with its trackId) and the one playing is marked.
+// - The album's total length under the track list (and the bonus tracks, counted in).
 // - On a release you own, a "Download album" (or track) button under the total length (a track
 //   page, with no total: in the digital item, under "Download available in …"), to Bandcamp's
 //   download page (where the format is chosen). The page's address comes from your collection's cache (collection-view.js: "collection:<fanId>"
@@ -63,7 +69,8 @@
     try {
       const data = JSON.parse(document.querySelector("script[data-tralbum]")?.dataset.tralbum || "null");
       const tracks = data?.trackinfo || [];
-      if (tracks.length) return { seconds: tracks.reduce((sum, t) => sum + (Number(t.duration) || 0), 0), count: tracks.length };
+      const extra = (bonus ?? []).reduce((sum, t) => sum + (Number(t.d) || 0), 0);
+      if (tracks.length) return { seconds: tracks.reduce((sum, t) => sum + (Number(t.duration) || 0), extra), count: tracks.length + (bonus?.length ?? 0) };
     } catch {}
     const times = [...document.querySelectorAll("#track_table .title .time")].map((t) => t.textContent.trim()).filter(Boolean);
     const seconds = times.reduce((sum, time) => sum + time.split(":").reduce((acc, part) => acc * 60 + Number(part), 0), 0);
@@ -81,16 +88,126 @@
   function showTotal() {
     const table = document.getElementById("track_table");
     if (!table) return;
+    const after = document.querySelector(".bct-album-bonus") ?? table;
     let total = document.querySelector(".bct-album-total");
+    const { seconds } = totalSeconds();
     if (!total) {
-      const { seconds } = totalSeconds();
       if (!seconds) return;
       total = document.createElement("div");
       total.className = "bct-album-total"; // the page's normal text colour, not Bandcamp's grey secondaryText
-      total.textContent = `Total Duration: ${formatLength(seconds)}`;
     }
-    if (table.nextElementSibling !== total) table.after(total);
+    // Only a real change: the page is watched, and each change arranges it again.
+    const text = `Total Duration: ${formatLength(seconds)}`;
+    if (total.textContent !== text) total.textContent = text;
+    if (after.nextElementSibling !== total) after.after(total);
   }
+
+  // ---- Bonus tracks of albums you own ----
+
+  // The tracks Bandcamp's player data has and the page doesn't: [{ id, title, d }], [] when none;
+  // undefined: not read yet; null: not an album you own, or it couldn't be read.
+  let bonus;
+  let bonusReading = false;
+  async function readBonus() {
+    if (bonus !== undefined || bonusReading) return;
+    const data = tralbum();
+    if (!data?.id || data.item_type !== "album" || data.is_purchased !== true) { bonus = null; return; }
+    bonusReading = true;
+    try {
+      const answer = await browser.runtime.sendMessage({ type: "player:tracklist", key: `a${data.id}` });
+      const onPage = new Set((data.trackinfo ?? []).map((t) => String(t.track_id ?? t.id)));
+      bonus = answer?.tracks ? answer.tracks.filter((t) => t.id != null && !onPage.has(String(t.id))) : null;
+    } catch {
+      bonus = null;
+    } finally {
+      bonusReading = false;
+    }
+    // The favorite track shown before they were read may be one of them.
+    const fav = document.querySelector(".bct-album-favtrack");
+    if (bonus?.length && fav && favState && !fav.querySelector(".bct-fav-select")) fillFavTrack(fav);
+    if (enabled) arrange();
+  }
+
+  function showBonus() {
+    if (bonus === undefined) { readBonus(); return; }
+    const table = document.getElementById("track_table");
+    let box = document.querySelector(".bct-album-bonus");
+    if (!bonus?.length || !table) { box?.remove(); return; }
+    if (!box) box = bonusBox();
+    if (table.nextElementSibling !== box) table.after(box);
+    markBonusPlaying();
+  }
+
+  function bonusBox() {
+    const box = el("div", "bct-album-bonus");
+    box.append(el("h4", "bct-album-bonus-label", "Bonus tracks"));
+    const list = el("table", "track_list track_table bct-album-bonus-table");
+    bonus.forEach((t, i) => {
+      const row = el("tr", "track_row_view");
+      row.dataset.trackId = String(t.id);
+      const play = el("td", "play-col");
+      const button = el("a");
+      button.setAttribute("role", "button");
+      button.setAttribute("aria-label", `Play ${t.title}`);
+      button.append(el("div", "play_status"));
+      play.append(button);
+      const num = el("td", "track-number-col");
+      num.append(el("div", "track_number secondaryText", `${i + 1}.`));
+      const title = el("td", "title-col");
+      const inner = el("div", "title");
+      inner.append(el("span", "track-title", t.title), " ", el("span", "time secondaryText", t.d ? formatTime(t.d) : ""));
+      title.append(inner);
+      row.append(play, num, title);
+      list.append(row);
+    });
+    box.append(list);
+    return box;
+  }
+
+  // As Bandcamp's own track times: 03:17.
+  const formatTime = (seconds) => {
+    const s = Math.round(seconds);
+    return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  };
+
+  // A bonus track's play button: plays it in the bar (from that track on, through the whole
+  // album), or pauses / resumes it when it's the one playing. Caught before Bandcamp's handlers.
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest?.(".bct-album-bonus .play-col a");
+    if (!button || !enabled || event.button !== 0) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (!document.documentElement.hasAttribute("data-bct-player-on")) return;
+    const data = tralbum();
+    const trackId = button.closest("tr")?.dataset.trackId;
+    if (!data?.id || !trackId) return;
+    document.dispatchEvent(new CustomEvent("bct-player-play", { detail: {
+      url: data.url || location.href, key: `a${data.id}`, trackId,
+      title: data.current?.title ?? "", artist: data.artist ?? "",
+    } }));
+  }, true);
+
+  // The bonus track playing in the bar, marked as Bandcamp marks its own rows (current_track,
+  // and play_status "playing" while it sounds).
+  let playerState = null;
+  function markBonusPlaying() {
+    const key = tralbum()?.id ? `a${tralbum().id}` : null;
+    const r = playerState?.queue?.[playerState.at?.r];
+    const current = r && r.key === key ? r.tracks?.[playerState.at.t] : null;
+    for (const row of document.querySelectorAll(".bct-album-bonus tr[data-track-id]")) {
+      const mine = current?.id != null && String(current.id) === row.dataset.trackId;
+      if (row.classList.contains("current_track") !== mine) row.classList.toggle("current_track", mine);
+      const status = row.querySelector(".play_status");
+      const playing = mine && Boolean(playerState.playing);
+      if (status && status.classList.contains("playing") !== playing) status.classList.toggle("playing", playing);
+    }
+  }
+  browser.storage.local.get("player:state").then(({ "player:state": s }) => { playerState = s ?? null; markBonusPlaying(); }, () => {});
+  browser.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local" || !changes["player:state"]) return;
+    playerState = changes["player:state"].newValue ?? null;
+    markBonusPlaying();
+  });
 
   // ---- Favorite track on albums you own ----
 
@@ -134,9 +251,11 @@
     }
   }
 
+  // The page's tracks, then the bonus tracks once read (your favorite can be one of them).
   function albumTracks() {
     return (tralbum()?.trackinfo ?? [])
       .map((t) => ({ id: t.track_id ?? t.id, title: t.title ?? "", num: t.track_num }))
+      .concat((bonus ?? []).map((t, i) => ({ id: t.id, title: t.title ?? "", num: `Bonus ${i + 1}` })))
       .filter((t) => t.id != null);
   }
 
@@ -411,6 +530,7 @@
   function arrange() {
     markOwned();
     trackListUp();
+    showBonus();
     showTotal();
     showFavTrack();
     showDownload();
@@ -426,6 +546,7 @@
       document.documentElement.toggleAttribute("data-bct-album-tags-up", false);
       document.documentElement.toggleAttribute("data-bct-album-owned", false);
       document.querySelector(".bct-album-total")?.remove();
+      document.querySelector(".bct-album-bonus")?.remove();
       document.querySelector(".bct-album-download")?.remove();
       document.querySelector(".bct-album-star")?.remove();
       document.querySelector(".bct-album-favtrack")?.remove();

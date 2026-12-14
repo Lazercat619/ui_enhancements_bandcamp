@@ -99,3 +99,16 @@ html[data-bct-album] #tralbumArt:has(> .bct-album-star) { position: relative; }
 /* A release you own: no "buy track" link on each track row (album-page.js, data-bct-album-owned).
    Edit playlists' "add to playlist" link goes in the same cell, outside .dl_link. */
 html[data-bct-album][data-bct-album-owned] #track_table td.download-col .dl_link { display: none; }
+
+/* An owned album's bonus tracks, under the track list (album-page.js): Bandcamp's track row
+   classes give them its look; a label above. Their play buttons work through the player bar
+   only, so without it they're hidden. */
+.bct-album-bonus { margin: 14px 0 0; }
+.bct-album-bonus-label { margin: 0 0 4px; font-size: 14px; font-weight: bold; }
+.bct-album-bonus-table { width: 100%; }
+.bct-album-bonus .play-col a { cursor: pointer; }
+/* Bandcamp's titles are 220px wide, beside the link and download columns; the bonus rows have
+   neither, so their titles take the row (else a long one runs out of its box and is cut off). */
+.bct-album-bonus .track-number-col { width: 1%; white-space: nowrap; }
+.bct-album-bonus .title-col .title { width: auto; }
+html:not([data-bct-player-on]) .bct-album-bonus .play-col a { visibility: hidden; }

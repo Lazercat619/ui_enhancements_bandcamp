@@ -45,12 +45,13 @@
   // From its page; when that can't be read (a release made private or removed, still in your
   // collection, or one whose bandcamp.com address redirects to the artist's custom domain, which
   // the extension may have no permission to read), from Bandcamp's player data for its key
-  // (PlayerData.readTracklist).
+  // (PlayerData.readTracklist). An album you own is read from both: its bonus tracks are only in
+  // the player data (PlayerData.withOwnedTracks).
   async function readRelease(url, key = null) {
     const response = await fetch(url, { credentials: "include" }).catch((err) => err);
     const failed = response instanceof Error;
     const found = !failed && response.ok ? PlayerData.releaseFromHtml(await response.text(), url) : null;
-    if (found) return found;
+    if (found) return PlayerData.withOwnedTracks(found); // an album you own: with its bonus tracks
     const fallback = await PlayerData.readTracklist(key, url).catch(() => null);
     if (fallback) return fallback;
     if (failed) throw response;
@@ -162,9 +163,10 @@
 
   // Commands from the bars, through the background.
   const commands = {
-    // track: an index in the release's tracks; or trackId: a track's id (from the feed).
+    // track: an index in the release's tracks; or trackId: a track's id (from the feed, or a track
+    // row of an album you own: its page's tracks aren't all of them, PlayerData.withOwnedTracks).
     async play({ url, key = null, track = 0, trackId = null, release: given, from = null }) {
-      const r = PlayerData.withFrom(given ?? (await readRelease(url, key)), from);
+      const r = PlayerData.withFrom(given ? await PlayerData.withOwnedTracks(given) : await readRelease(url, key), from);
       if (given) fileTimes.set(r.key, Date.now());
       if (trackId != null) {
         const index = r.tracks.findIndex((t) => String(t.id) === String(trackId));
@@ -197,7 +199,7 @@
       for (const [i, item] of list.entries()) {
         if (PlayerData.isRead(item)) {
           fileTimes.set(item.key, Date.now());
-          entries.push(item);
+          entries.push(await PlayerData.withOwnedTracks(item)); // an album page's: with its bonus tracks
         } else if (i === 0 && first) {
           fileTimes.set(first.key, Date.now());
           entries.push(PlayerData.onlyPicked(first, item.pick ?? null, item.from));

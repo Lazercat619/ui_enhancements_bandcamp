@@ -480,24 +480,29 @@
     return place < release.tracks.length ? place : -1;
   }
 
-  // Is this page's release, and which of its tracks, playing in the bar?
+  // Is this page's release playing in the bar? Its track playing (the queue's: an album you own
+  // has bonus tracks the page doesn't list, PlayerData.withOwnedTracks), or null.
   function pagePlaying(release) {
     const r = state?.queue?.[state.at?.r];
-    return r && release && r.key === release.key ? state.at.t : -1;
+    return r && release && r.key === release.key ? r.tracks[state.at.t] ?? null : null;
   }
+
+  // A track row's track id, matched with the playing track (by id, not by place: see above).
+  const rowTrackId = (row, release) => release.tracks[trackIndexOfRow(row, release)]?.id ?? null;
+  const isTrack = (row, release, track) => track?.id != null && String(rowTrackId(row, release)) === String(track.id);
 
   // Show the bar's play state on Bandcamp's buttons (their "playing" look is a class).
   function showPagePlaying() {
     const release = enabled ? pageRelease() : null;
-    const t = release ? pagePlaying(release) : -1;
-    const playing = Boolean(state?.playing) && t >= 0;
+    const current = release ? pagePlaying(release) : null;
+    const playing = Boolean(state?.playing) && Boolean(current);
     document.querySelector(".inline_player .playbutton")?.classList.toggle("playing", playing);
     for (const row of document.querySelectorAll("#track_table tr.track_row_view")) {
-      const mine = playing && trackIndexOfRow(row, release) === t;
-      row.querySelector(".play_status")?.classList.toggle("playing", mine);
-      row.classList.toggle("current_track", t >= 0 && trackIndexOfRow(row, release) === t);
+      const mine = isTrack(row, release, current);
+      row.querySelector(".play_status")?.classList.toggle("playing", playing && mine);
+      row.classList.toggle("current_track", mine);
     }
-    showPageTime(release, t);
+    showPageTime(release, current);
     // "+ Add … to Queue" only when there is a queue and this release isn't in it yet.
     const row = document.querySelector(".bct-pb-row");
     if (row) row.hidden = !release || !state?.queue?.length || state.queue.some((r) => r.key === release.key);
@@ -505,10 +510,9 @@
 
   // Bandcamp's player beside the big button (title, time, progress bar) follows the bar while
   // this page's release is the one in it.
-  function showPageTime(release = enabled ? pageRelease() : null, t = release ? pagePlaying(release) : -1) {
+  function showPageTime(release = enabled ? pageRelease() : null, track = release ? pagePlaying(release) : null) {
     const box = document.querySelector(".inline_player");
-    if (!box || !release || t < 0) return;
-    const track = release.tracks[t];
+    if (!box || !release || !track) return;
     const d = track?.d || 0;
     const pos = Math.min(PlayerData.positionNow(state), d || Infinity);
     const mmss = (x) => { const v = Math.max(0, Math.floor(x)); return `${String(Math.floor(v / 60)).padStart(2, "0")}:${String(v % 60).padStart(2, "0")}`; };
@@ -537,7 +541,11 @@
     event.stopImmediatePropagation();
     const index = big ? null : trackIndexOfRow(row, release);
     if (!big && (index < 0 || !release.tracks[index].file)) return;
-    startPlaying({ key: release.key, url: release.url, track: index }, () => send("play", { release, track: index ?? 0 }), release);
+    // A row by its track's id: the Player tab adds an owned album's bonus tracks, so the page's
+    // places aren't the queue's (PlayerData.withOwnedTracks).
+    const trackId = index != null ? release.tracks[index].id ?? null : null;
+    const clicked = trackId != null ? { key: release.key, url: release.url, trackId } : { key: release.key, url: release.url, track: index };
+    startPlaying(clicked, () => send("play", { release, track: index ?? 0, trackId }), release);
   }, true);
 
   // Bandcamp's previous/next buttons and progress bar beside the big button drive the bar too,
@@ -549,7 +557,7 @@
     const bar = event.target.closest?.(".inline_player .progbar_empty");
     if (!prev && !next && !bar) return;
     const release = pageRelease();
-    if (!release || pagePlaying(release) < 0) return;
+    if (!release || !pagePlaying(release)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     if (event.type !== "click") return; // swallow Bandcamp's mousedown, act on the click
@@ -557,7 +565,7 @@
     else if (next) send("next");
     else {
       const box = bar.getBoundingClientRect();
-      const d = release.tracks[pagePlaying(release)]?.d || 0;
+      const d = pagePlaying(release)?.d || 0;
       if (d && box.width) send("seek", { pos: Math.max(0, Math.min(1, (event.clientX - box.left) / box.width)) * d });
     }
   }

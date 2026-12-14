@@ -1059,6 +1059,30 @@ await test("PlayerData.readTracklist: pages joined by next_cursor; no key, no re
   eq(await PlayerData.readTracklist(null, "", () => { throw new Error("called"); }), null);
 });
 
+await test("PlayerData.withOwnedTracks: an album you own gets its bonus tracks from the player data", async () => {
+  const page = { key: "a5", url: "https://x.bandcamp.com/album/y", owned: true, featured: 3, tracks: [{ n: 1, id: 3, title: "Preview", file: "p" }] };
+  let asked = 0;
+  const full = async () => {
+    asked += 1;
+    return { ok: true, json: async () => ({ tracklist: { tracks: [{ id: 1, title: "Bonus", streamUrl: "s1" }, { id: 3, title: "Preview", streamUrl: "s3" }] } }) };
+  };
+  const r = await PlayerData.withOwnedTracks(page, full);
+  eq(r.tracks.map((t) => [t.id, t.file]), [[1, "s1"], [3, "s3"]]);
+  eq([r.key, r.url, r.featured, r.owned], [page.key, page.url, 3, true]);
+  // Not owned, or a track: no request.
+  eq(await PlayerData.withOwnedTracks({ ...page, owned: undefined }, full), { ...page, owned: undefined });
+  eq(await PlayerData.withOwnedTracks({ ...page, key: "t5" }, full), { ...page, key: "t5" });
+  eq(asked, 1);
+  // No more tracks there, or it fails: the page's.
+  eq(await PlayerData.withOwnedTracks({ ...page, tracks: [...page.tracks, ...page.tracks] }, full), { ...page, tracks: [...page.tracks, ...page.tracks] });
+  eq(await PlayerData.withOwnedTracks(page, async () => ({ ok: false })), page);
+  eq(await PlayerData.withOwnedTracks(page, async () => { throw new Error("offline"); }), page);
+  // The page says so: is_purchased.
+  const html = (o) => `<script data-tralbum="${JSON.stringify({ id: 5, item_type: "album", trackinfo: [], ...o }).replace(/"/g, "&quot;")}"></script>`;
+  eq(PlayerData.releaseFromHtml(html({ is_purchased: true }), "https://x.bandcamp.com/album/y").owned, true);
+  eq("owned" in PlayerData.releaseFromHtml(html({ is_purchased: false }), "https://x.bandcamp.com/album/y"), false);
+});
+
 await test("PlayerData.shuffleTracks: every track on its own, the playing one first, unread albums last", () => {
   const rel = (key, ids) => ({ key, url: `https://x.bandcamp.com/album/${key}`, title: key, artist: "A", art: null, pick: null,
     tracks: ids.map((id, i) => ({ n: i + 1, title: `t${id}`, d: 60, id, file: `f${id}`, link: null })) });

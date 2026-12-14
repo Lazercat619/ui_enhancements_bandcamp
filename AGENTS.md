@@ -1,0 +1,1 @@
+C:/Users/PC/Documents/Github/browser_extension/CLAUDE.md

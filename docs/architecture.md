@@ -100,7 +100,7 @@ in memory; everything lasting is in `storage.local`.
 | `releases.js` | `release:get`, `release:seen`, `release:bandId`, `library:*`, `collection:item`, `frame:post` | Release details from the `api/mobile/24/tralbum_details` request Bandcamp's app uses (~10 KB; the release page, ~310 KB, for physical editions and, for the discography table, the "supported by" count). Your library (owned and wishlisted keys) from the `api/fancollection/1/` batches of 500. |
 | `fans.js` | `fan:get`, `fan:wake` | A fan's numbers from their profile page (supporter cards). |
 | `artists.js` | `artist:get` | An artist's or label's name, location, genre and releases (artist cards). |
-| `player-host.js` | `player:command`, `player:ready` | Passes the player bars' commands to the Player tab, opening it when needed. |
+| `player-host.js` | `player:command`, `player:ready`, `player:tracklist` | Passes the player bars' commands to the Player tab, opening it when needed; an album's whole track list from Bandcamp's player data, for the custom album page's bonus tracks. |
 | `playlists.js` | `playlist:*` | Edit playlists through Bandcamp's Subsonic server: reads (or, from the hub's switch, makes) your Subsonic login, lists, reads, saves (one whole-list replace, sent as `songId[]`, read back), adds, deletes and restores playlists, and checks ownership (Subsonic answers only for your collection). Keeps a backup before each change. Uses `shared/md5.js` for Subsonic's token. |
 | `downloads.js` | `download:*` | Saves bulk downloads with the `downloads` API, under `Bandcamp/Artist - Title.ext`. |
 | `content-scripts.js` | (storage changes) | Registers the enabled features' scripts. |

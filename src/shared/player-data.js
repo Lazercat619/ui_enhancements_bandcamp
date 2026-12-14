@@ -41,6 +41,7 @@
       artist: data.artist ?? "",
       art: data.art_id ? `https://f4.bcbits.com/img/a${String(data.art_id).padStart(10, "0")}_2.jpg` : null,
       tracks,
+      ...(data.is_purchased === true ? { owned: true } : {}), // yours, for the login that read the page
     };
   }
 
@@ -92,6 +93,16 @@
       if (got.nextCursor == null) break;
     }
     return releaseFromPlayerData(tracklist, key, pageUrl);
+  }
+
+  // An album you own, with its bonus tracks: they're on no page, not even for you, only in
+  // Bandcamp's player data for your login (readTracklist; an album with 1 public track and 20
+  // bonus tracks: 1 on its page, 21 there, checked 2026-12-14). Any other release, or player data
+  // with no more tracks than the page, as it is.
+  async function withOwnedTracks(release, fetchImpl = fetch) {
+    if (!release?.owned || !release.key?.startsWith("a")) return release;
+    const full = await readTracklist(release.key, release.url, fetchImpl).catch(() => null);
+    return full && full.tracks.length > release.tracks.length ? { ...release, tracks: full.tracks } : release;
   }
 
   const playable = (release, t) => Boolean(release?.tracks?.[t]?.file);
@@ -315,7 +326,7 @@
   }
 
   globalThis.PlayerData = {
-    releaseFromHtml, releaseFromTralbum, releaseFromPlayerData, readTracklist, next, previous, firstPlayable, positionNow, time, pickedStub, onlyPicked, PLAYS_KEY, playedEnough, addPlay,
+    releaseFromHtml, releaseFromTralbum, releaseFromPlayerData, readTracklist, withOwnedTracks, next, previous, firstPlayable, positionNow, time, pickedStub, onlyPicked, PLAYS_KEY, playedEnough, addPlay,
     samePage, isRead, entryFor, appendNew, shuffleTracks, readAll, playDecision, withFrom,
   };
 })();

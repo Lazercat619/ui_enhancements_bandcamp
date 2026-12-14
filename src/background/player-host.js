@@ -55,7 +55,8 @@
   async function readRelease(url, key = null) {
     const response = await fetch(url, { credentials: "include" }).catch(() => null);
     const found = response?.ok ? PlayerData.releaseFromHtml(await response.text(), url) : null;
-    return found ?? PlayerData.readTracklist(key, url).catch(() => null);
+    if (found) return PlayerData.withOwnedTracks(found); // an album you own: with its bonus tracks
+    return PlayerData.readTracklist(key, url).catch(() => null);
   }
 
   // Adding to a queue kept from a closed Player tab: nothing needs to sound, so the stored queue
@@ -64,7 +65,8 @@
   async function enqueueStored(state, list) {
     const entries = [];
     for (const item of list ?? []) {
-      if (PlayerData.isRead(item) || item.title) entries.push(PlayerData.entryFor(item));
+      if (PlayerData.isRead(item)) entries.push(await PlayerData.withOwnedTracks(item)); // an album page's: with its bonus tracks
+      else if (item.title) entries.push(PlayerData.entryFor(item));
       else {
         const read = await readRelease(item.url, item.key).catch(() => null);
         if (read) entries.push(PlayerData.onlyPicked(read, item.pick ?? null, item.from));
@@ -129,6 +131,14 @@
       return undefined;
     }
     if (message?.type === "player:command") return command(message, sender);
+    // An album's whole track list from Bandcamp's player data, for the custom album page's bonus
+    // tracks (album-page.js; its page is on another site, so it can't ask itself): { tracks:
+    // [{ id, title, d }] }, or { tracks: null }.
+    if (message?.type === "player:tracklist") {
+      if (!/^a\d+$/.test(message.key ?? "")) return Promise.resolve({ tracks: null });
+      return PlayerData.readTracklist(message.key, "")
+        .then((r) => ({ tracks: r?.tracks.map(({ id, title, d }) => ({ id, title, d })) ?? null }), () => ({ tracks: null }));
+    }
     return undefined;
   });
 
