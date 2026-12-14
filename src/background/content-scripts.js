@@ -16,7 +16,7 @@
   const FEATURES = {
     collectionView: {
       sites: [BANDCAMP],
-      lib: ["shared/marks.js", "shared/scan-lock.js", "shared/release-format.js", "shared/wishlist.js", "features/collection-view/order.js", "features/collection-view/bulk-download.js"],
+      lib: ["shared/marks.js", "shared/scan-lock.js", "shared/release-format.js", "shared/wishlist.js", "shared/bandcamp-frame.js", "features/collection-view/order.js", "features/collection-view/bulk-download.js"],
       // supporter-cards: the hover card on fans' pictures in the followers and following tabs.
       js: ["features/collection-search/collection-search.js", "features/collection-view/collection-view.js", "features/collection-view/wishlist-prices.js", "features/collection-view/wishlist-listened.js", "features/supporter-cards/supporter-cards.js"],
       css: ["features/collection-view/collection-view.css", "features/supporter-cards/supporter-cards.css"],

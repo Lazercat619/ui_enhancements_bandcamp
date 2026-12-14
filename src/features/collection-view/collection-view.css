@@ -97,11 +97,37 @@ html[data-bct-wview-ready] #wishlist-grid > :not(.bct-cv) { display: none !impor
 /* Pointer on the title or the artist: both underlined (they open the release). */
 .bct-cv-title:hover, .bct-cv-title:hover + .bct-cv-artist, .bct-cv-text:has(.bct-cv-artist:hover) .bct-cv-title, .bct-cv-artist:hover { text-decoration: underline; }
 .bct-cv-artist { color: #555; }
-.bct-cv-review { margin-top: 4px; color: #667; font-size: 11px; font-style: italic; white-space: pre-line; overflow-wrap: anywhere; }
+/* What follows the favorite track and comment: in a second link to the release, no gap above. */
+.bct-cv-moretext { padding-top: 0; }
+/* The favorite track and your comment, as Bandcamp's own collection grid draws them (its sizes and
+   colours, read 2026-12-14): "favorite track – set/edit", the track's link, the comment in
+   Georgia italics, and the editor (collection-view.js, paintReview / openReviewEditor). */
+.bct-cv-review { margin-top: 8px; color: #333; font-size: 12px; line-height: 1.25; overflow-wrap: anywhere; }
 .bct-cv-review[hidden], .bct-cv-review [hidden] { display: none; }
-.bct-cv-favtrack { margin-bottom: 3px; font-style: normal; }
-.bct-cv-favlabel { color: #99a; font-size: 9px; text-transform: uppercase; letter-spacing: 0.04em; }
-.bct-cv-favname { font-weight: bold; }
+.bct-cv-favtrack { margin-bottom: 10px; }
+.bct-cv-favlabel { display: block; color: #999; }
+.bct-cv-editlink { color: #999; white-space: nowrap; }
+/* Scoped under .bct-cv-review to win over .bct-cv button (font and colour inherited). */
+.bct-cv-review .bct-cv-edit { padding: 0; border: 0; background: none; color: #00a1c6; font: inherit; text-align: left; cursor: pointer; }
+.bct-cv-review .bct-cv-edit:hover { text-decoration: underline; }
+.bct-cv-item .bct-cv-review a.bct-cv-favname { display: inline; color: #505958; }
+.bct-cv-item .bct-cv-review a.bct-cv-favname:hover { text-decoration: underline; }
+.bct-cv-why { margin-bottom: 10px; color: #595959; }
+.bct-cv-whytext { font-family: georgia, serif; font-size: 13px; font-style: italic; line-height: 18px; white-space: pre-line; }
+.bct-cv-whyask { display: block; margin-bottom: 10px; }
+/* The editor. */
+.bct-cv-review .bct-cv-favselect { display: block; max-width: 100%; margin-top: 2px; font-size: 12px; }
+.bct-cv-whylabel { display: block; margin-bottom: 3px; color: #595959; }
+.bct-cv-whybox { display: block; box-sizing: border-box; width: 100%; height: 80px; padding: 4px; border: 1px solid #ccc; color: #595959; font: 12px "Helvetica Neue", Arial, sans-serif; resize: vertical; }
+.bct-cv-whyalert { margin: 4px 0 0; color: #c00; font-size: 11px; }
+.bct-cv-whybuttons { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
+.bct-cv-review :is(.bct-cv-whysave, .bct-cv-whycancel) { border: 0; font: bold 11px "Helvetica Neue", Helvetica, Arial, sans-serif; text-transform: uppercase; cursor: pointer; }
+.bct-cv-review .bct-cv-whysave { padding: 6px 15px; border-radius: 5px; background: #00a1c6; color: #fff; text-decoration: none; }
+.bct-cv-review .bct-cv-whycancel { padding: 0; background: none; color: #00a1c6; }
+.bct-cv-review .bct-cv-whysave:disabled { opacity: 0.4; cursor: default; }
+.bct-cv-review .bct-cv-whycancel:disabled { opacity: 0.6; cursor: default; }
+.bct-cv-reviewstatus { margin-top: 6px; color: #595959; font-size: 11px; }
+.bct-cv-reviewstatus:empty { display: none; }
 /* Another fan's collection: "appears in N collections". */
 .bct-cv-collected { color: #888; font-size: 11px; margin-top: 2px; }
 /* Another fan's collection: total length and price. */

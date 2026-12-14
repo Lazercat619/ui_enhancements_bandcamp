@@ -114,6 +114,9 @@
         ...(!WISH && typeof raw.why === "string" && raw.why.trim() ? { w: raw.why.trim() } : {}),
         // That favorite track's title (ftt), so the comments option needs no release details.
         ...(!WISH && raw.featured_track_is_custom && raw.featured_track_title ? { ftt: String(raw.featured_track_title) } : {}),
+        // And its number on the release (ftn), for its link (<release>?t=<n>, as Bandcamp's grid);
+        // copies cached before 2026-12-14 lack it until refreshed, and link to the release.
+        ...(!WISH && raw.featured_track_is_custom && Number.isInteger(raw.featured_track_number) ? { ftn: raw.featured_track_number } : {}),
         // How many fans' collections it appears in (Bandcamp's "appears in N collections").
         ac: typeof raw.also_collected_count === "number" ? raw.also_collected_count : null,
         ...(WISH ? { pr: apiPrice(raw) } : {}),
@@ -259,25 +262,30 @@
       const text = el("div", "bct-cv-text");
       const genreTags = el("div", "bct-cv-item-genres");
       genreTags.hidden = true;
+      // The favorite track and your comment, as Bandcamp's grid shows them (paintReview), right
+      // under the artist. Outside the release's link, as it holds links and the editor; what
+      // follows it (marks, counts) is in a second link to the same release.
       const review = el("div", "bct-cv-review");
-      const favTrack = el("div", "bct-cv-favtrack");
-      favTrack.append(el("div", "bct-cv-favlabel", "favorite track"), el("div", "bct-cv-favname"));
-      review.append(favTrack, el("div", "bct-cv-why", item.w ?? ""));
       review.hidden = true;
-      text.append(genreTags, el("div", "bct-cv-title", item.t), el("div", "bct-cv-artist", item.a), review);
-      if (item.h) text.append(el("span", "bct-cv-mark", "hidden"));
+      text.append(genreTags, el("div", "bct-cv-title", item.t), el("div", "bct-cv-artist", item.a));
+      const moreLink = el("a", "bct-cv-morelink");
+      moreLink.href = item.u;
+      moreLink.tabIndex = -1; // the first link already leads there
+      const more = el("div", "bct-cv-text bct-cv-moretext");
+      moreLink.append(more);
+      if (item.h) more.append(el("span", "bct-cv-mark", "hidden"));
       // Another fan's collection: how many collections it appears in, as on Bandcamp's own grid.
-      if (!state.own && item.ac) text.append(el("div", "bct-cv-collected", `appears in ${item.ac.toLocaleString()} collection${item.ac === 1 ? "" : "s"}`));
+      if (!state.own && item.ac) more.append(el("div", "bct-cv-collected", `appears in ${item.ac.toLocaleString()} collection${item.ac === 1 ? "" : "s"}`));
       // Another fan's collection: tracks and total length, and the price under them, once read
       // with the genres.
       // And on your wishlist.
-      if (!state.own || WISH) text.append(el("div", "bct-cv-facts bct-cv-length"), el("div", "bct-cv-facts bct-cv-price"));
-      text.append(el("span", "bct-cv-mark bct-cv-foldermark"));
-      text.append(el("span", "bct-cv-mark bct-cv-dlmark", "downloaded"));
-      text.append(el("span", "bct-cv-mark bct-cv-playsmark"));
-      text.append(el("span", "bct-cv-mark bct-cv-releasedmark"));
+      if (!state.own || WISH) more.append(el("div", "bct-cv-facts bct-cv-length"), el("div", "bct-cv-facts bct-cv-price"));
+      more.append(el("span", "bct-cv-mark bct-cv-foldermark"));
+      more.append(el("span", "bct-cv-mark bct-cv-dlmark", "downloaded"));
+      more.append(el("span", "bct-cv-mark bct-cv-playsmark"));
+      more.append(el("span", "bct-cv-mark bct-cv-releasedmark"));
       link.append(cover, text);
-      li.append(link);
+      li.append(link, review, moreLink);
       li.dataset.key = item.k;
       // Arrange mode: a checkbox to select, and move buttons. Hidden by CSS otherwise.
       const tools = el("div", "bct-cv-tools");
@@ -409,14 +417,7 @@
         genreTags.hidden = !state.filters.showGenreTags || tags.length === 0;
       }
       const review = e.li.querySelector(".bct-cv-review");
-      if (review) {
-        const title = e.item.ftt || favTitles.get(e.item.k);
-        const favLine = review.querySelector(".bct-cv-favtrack");
-        favLine.querySelector(".bct-cv-favname").textContent = title ?? "";
-        favLine.hidden = !title;
-        review.querySelector(".bct-cv-why").hidden = !e.item.w;
-        review.hidden = !state.filters.showReviews || (!title && !e.item.w);
-      }
+      if (review) paintReview(review, e.item);
       const listened = e.li.querySelector(".bct-cv-listened");
       if (listened) {
         listened.checked = isListened(e.item.k);
@@ -485,6 +486,201 @@
         }
       }
       if (found) applyView({ keep: true });
+    }
+
+    // ---- Favorite track and comment (Bandcamp's "why"), as Bandcamp's own grid ----
+    // Your collection: "favorite track – set" (or "– edit" under a favorite, the track linked as
+    // <release>?t=<n>), then your comment with "– edit" or "Why do you love this album?". Either
+    // opens one editor: the album's tracks, the comment box, Save / Cancel. Saved to Bandcamp as its
+    // grid saves it (edit_collection_item, through a hidden bandcamp.com frame: BandcampFrame).
+    // Another fan's collection: the same, without editing, and only where there is something.
+    // Shown with "Show favorite track" on; never on the wishlist.
+    const MAX_WHY = 500; // Bandcamp's limit (max_why_length)
+    const WHY_HINT = "Your comment will be visible to anyone who visits this artist’s Bandcamp page.";
+    const whyQuestion = (item) => `Why do you love this ${item.type === "t" ? "track" : "album"}?`;
+
+    function editLink(text) {
+      const wrap = el("span", "bct-cv-editlink", "– ");
+      const button = el("button", "bct-cv-edit", text);
+      button.type = "button";
+      wrap.append(button);
+      return wrap;
+    }
+
+    function paintReview(review, item) {
+      const editable = state.own && !WISH;
+      const title = item.ft ? item.ftt || favTitles.get(item.k) : null;
+      const favLine = item.type === "a" && (editable || title);
+      review.hidden = !state.filters.showReviews || !(favLine || item.w || editable);
+      if (review.hidden || review.classList.contains("bct-cv-editing")) return;
+      // Drawn again only when what it shows changed (updateItem runs often).
+      const sig = JSON.stringify([editable, title, item.ftn, item.w, review.dataset.status]);
+      if (review.dataset.sig === sig) return;
+      review.dataset.sig = sig;
+      review.replaceChildren();
+      if (favLine) {
+        const fav = el("div", "bct-cv-favtrack");
+        const label = el("div", "bct-cv-favlabel", "favorite track ");
+        if (editable) label.append(editLink(title ? "edit" : "set"));
+        fav.append(label);
+        if (title) {
+          const link = el("a", "bct-cv-favname", title);
+          link.href = item.ftn ? `${item.u}?t=${item.ftn}` : item.u;
+          fav.append(link);
+        }
+        review.append(fav);
+      }
+      if (item.w) {
+        const why = el("div", "bct-cv-why");
+        why.append(el("div", "bct-cv-whytext", item.w));
+        if (editable) why.append(editLink("edit"));
+        review.append(why);
+      } else if (editable) {
+        const ask = el("button", "bct-cv-edit bct-cv-whyask", whyQuestion(item));
+        ask.type = "button";
+        review.append(ask);
+      }
+      if (review.dataset.status) review.append(el("div", "bct-cv-reviewstatus", review.dataset.status));
+    }
+
+    function reviewItem(review) {
+      const key = review.closest("li")?.dataset.key;
+      return state.cache?.items?.find((x) => x.k === key) ?? null;
+    }
+
+    // A click in the favorite track and comment block (from onGridClick).
+    function onReviewClick(event, review) {
+      if (!event.target.closest(".bct-cv-edit")) return; // links: followed as links
+      event.preventDefault();
+      const item = reviewItem(review);
+      if (item) openReviewEditor(review, item);
+    }
+
+    function closeReviewEditor(review, item, status = "") {
+      review.classList.remove("bct-cv-editing");
+      if (status) review.dataset.status = status; else delete review.dataset.status;
+      delete review.dataset.sig;
+      paintReview(review, item);
+      if (status) {
+        // "✓ saved" goes after a moment, as on Bandcamp's grid.
+        setTimeout(() => {
+          if (review.dataset.status !== status) return;
+          delete review.dataset.status;
+          delete review.dataset.sig;
+          paintReview(review, item);
+        }, 3000);
+      }
+    }
+
+    function openReviewEditor(review, item) {
+      review.classList.add("bct-cv-editing");
+      delete review.dataset.status;
+      review.replaceChildren();
+      const isAlbum = item.type === "a";
+      // The album's tracks, read when the editor opens: "favorite track:" and the list once
+      // there's more than one, as Bandcamp's grid.
+      let select = null;
+      if (isAlbum) {
+        const fav = el("div", "bct-cv-favtrack");
+        select = el("select", "bct-cv-favselect");
+        select.setAttribute("aria-label", "Favorite track");
+        select.disabled = true;
+        select.append(el("option", null, "loading tracks…"));
+        fav.append(el("label", "bct-cv-favlabel", "favorite track:"), select);
+        review.append(fav);
+      }
+      const question = el("label", "bct-cv-whylabel", whyQuestion(item));
+      const box = el("textarea", "bct-cv-whybox");
+      box.value = item.w ?? "";
+      box.placeholder = WHY_HINT;
+      box.rows = 5;
+      box.setAttribute("aria-label", whyQuestion(item));
+      const tooLong = el("p", "bct-cv-whyalert", `Your review must be ${MAX_WHY} characters or less.`);
+      tooLong.hidden = true;
+      const save = el("button", "bct-cv-whysave", "Save");
+      save.type = "button";
+      const cancel = el("button", "bct-cv-whycancel", "Cancel");
+      cancel.type = "button";
+      const buttons = el("div", "bct-cv-whybuttons");
+      buttons.append(save, cancel);
+      const status = el("div", "bct-cv-reviewstatus");
+      review.append(question, box, tooLong, buttons, status);
+
+      const firstTrack = select ? String(item.ft ?? "") : "";
+      let tracks = null; // [{ id, title, num }] once read
+      const dirty = () => box.value.trim() !== (item.w ?? "") || (select && tracks && select.value !== firstTrack);
+      const check = () => {
+        tooLong.hidden = box.value.length <= MAX_WHY;
+        save.disabled = !dirty() || !tooLong.hidden;
+      };
+      check();
+      box.addEventListener("input", check);
+      select?.addEventListener("change", check);
+      cancel.addEventListener("click", () => closeReviewEditor(review, item));
+      // Escape: Cancel.
+      for (const c of [select, box, save, cancel]) {
+        c?.addEventListener("keydown", (event) => {
+          if (event.key === "Escape" && !cancel.disabled) { event.preventDefault(); closeReviewEditor(review, item); }
+        });
+      }
+      save.addEventListener("click", async () => {
+        for (const c of [select, box, save, cancel]) if (c) c.disabled = true;
+        status.textContent = "Saving…";
+        try {
+          const why = box.value.trim();
+          const fields = { fan_id: Number(state.fanId), item_id: Number(item.k.slice(1)), item_type: item.k[0], why };
+          // As Bandcamp's grid: the track picked, if any; if the list couldn't be read, the one
+          // already set, so saving a comment doesn't lose it.
+          const picked = select && tracks ? select.value : firstTrack;
+          if (picked) fields.favtrack_item_id = Number(picked);
+          const answer = await BandcampFrame.post({ key: item.k, path: "api/collectionowner/1/edit_collection_item", json: true, fields });
+          if (answer?.ok !== true) {
+            console.warn("Favorite track: Bandcamp refused it:", answer);
+            const reason = BandcampFrame.reason(answer);
+            throw new Error(reason ? `Bandcamp answered “${reason}”` : "Bandcamp didn't accept it");
+          }
+          if (why) item.w = why; else delete item.w;
+          const track = tracks?.find((t) => String(t.id) === picked);
+          if (picked && track) {
+            item.ft = String(track.id);
+            item.ftt = track.title;
+            if (Number.isInteger(track.num)) item.ftn = track.num; else delete item.ftn;
+          }
+          // Kept in the cached copy too, so it shows until the next refresh reads it from Bandcamp.
+          browser.storage.local.set({ [cacheKey()]: state.cache }).catch(() => {});
+          closeReviewEditor(review, item, "✓ saved");
+        } catch (err) {
+          status.textContent = `Couldn't save: ${err.message}.`;
+          for (const c of [box, cancel]) c.disabled = false;
+          if (select && tracks) select.disabled = false;
+          check();
+        }
+      });
+      (select ?? box).focus();
+
+      if (!select) return;
+      browser.runtime.sendMessage({ type: "collection:favCandidates", albumId: item.k.slice(1) }).then((answer) => {
+        if (!review.classList.contains("bct-cv-editing")) return;
+        if (answer?.error || !Array.isArray(answer?.tracks)) throw new Error(answer?.error ?? "no answer");
+        tracks = answer.tracks;
+        select.replaceChildren(el("option", null, "select a track"));
+        select.firstChild.value = "";
+        for (const t of tracks) {
+          const option = el("option", null, t.title);
+          option.value = String(t.id);
+          select.append(option);
+        }
+        select.value = tracks.some((t) => String(t.id) === firstTrack) ? firstTrack : "";
+        // One track: nothing to pick (Bandcamp's grid hides the list too).
+        select.closest(".bct-cv-favtrack").hidden = tracks.length < 2;
+        select.disabled = box.disabled; // not while saving
+        if (document.activeElement === document.body || !review.contains(document.activeElement)) (tracks.length < 2 ? box : select).focus();
+        check();
+      }).catch((err) => {
+        if (!review.classList.contains("bct-cv-editing")) return;
+        select.closest(".bct-cv-favtrack").hidden = true;
+        status.textContent = `Couldn't read the album's tracks (${err.message}); the favorite track stays as it is.`;
+      });
     }
 
     // Sorted by release date: the date on each item that has one.
@@ -1404,6 +1600,12 @@
     }
 
     function onGridClick(event) {
+      // The favorite track and comment: its own links and editor, in every mode.
+      const review = event.target.closest(".bct-cv-review");
+      if (review) {
+        onReviewClick(event, review);
+        return;
+      }
       // The Listened box: its own click (onGridChange), not the cover's.
       if (event.target.closest(".bct-cv-listened")) {
         event.stopPropagation();
@@ -1520,7 +1722,7 @@
     function onPointerDown(event) {
       if (!state.arranging || event.button !== 0 || event.pointerType === "touch") return;
       const li = event.target.closest("li.bct-cv-item");
-      if (!li || event.target.closest(".bct-cv-tools, .bct-cv-star, .bct-cv-plist")) return;
+      if (!li || event.target.closest(".bct-cv-tools, .bct-cv-star, .bct-cv-plist, .bct-cv-review :is(a, button, select, textarea)")) return;
       event.preventDefault(); // no text selection
       press = { li, x: event.clientX, y: event.clientY, id: event.pointerId };
       document.addEventListener("pointermove", onPointerMove, true);

@@ -265,6 +265,18 @@
     return { found: true, why: item.why ?? "", favTrack: item.featured_track ?? null, custom: Boolean(item.featured_track_is_custom) };
   }
 
+  // The tracks you can pick as an album's favorite, as Bandcamp's own collection page reads them
+  // (GET /fan_fav_track_candidates, with your login, so bonus tracks are in it; checked
+  // 2026-12-14): { tracks: [{ id, title, num }] }. For the toolkit view's favorite track editor.
+  async function favCandidates({ albumId }) {
+    if (!/^\d+$/.test(String(albumId))) throw new Error("bad album id");
+    const response = await fetch(`https://bandcamp.com/fan_fav_track_candidates?album_id=${albumId}`, { credentials: "include" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = await response.json();
+    if (!data.ok || !Array.isArray(data.tracks)) throw new Error(data.error_message || "no tracks");
+    return { tracks: data.tracks.filter((t) => t.track_id != null).map((t) => ({ id: t.track_id, title: t.title ?? "", num: t.track_num ?? null })) };
+  }
+
   // After a wishlist heart is clicked on a page: keep the stored list in step.
   async function setWishlisted({ key, on }) {
     const { library } = await browser.storage.local.get("library");
@@ -289,6 +301,7 @@
       case "library:wishlisted": return setWishlisted(message);
       case "frame:post": return framePost(message, sender);
       case "collection:item": return collectionItem(message);
+      case "collection:favCandidates": return favCandidates(message);
       case "release:bandId": return releaseBandId(message);
     }
   });
