@@ -404,7 +404,7 @@
     function updateItem(e) {
       const genreTags = e.li.querySelector(".bct-cv-item-genres");
       if (genreTags) {
-        const tags = e.item.type === "t" ? [] : (state.genres[e.item.k] ?? []);
+        const tags = state.genres[e.item.k] ?? [];
         genreTags.replaceChildren(...tags.map((tag) => el("span", "bct-cv-item-genre", tag)));
         genreTags.hidden = !state.filters.showGenreTags || tags.length === 0;
       }
