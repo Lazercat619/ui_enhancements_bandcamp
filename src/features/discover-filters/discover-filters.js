@@ -123,8 +123,13 @@
     if (!label) {
       label = el("div", "bct-dc-price");
     }
-    (artist || title).after(label);
-    label.textContent = ReleaseFormat.priceLabel({ min: item.amount / 100, set: item.set, currency: item.currency, free: false, purchasable: true, digital: true }, { short: true });
+    // Only a real change: the page is watched (observer → applySoon), and moving the label or
+    // setting its text, even to the same place or text, is a change, so apply() would run again
+    // every frame.
+    const anchor = artist || title;
+    if (anchor.nextElementSibling !== label) anchor.after(label);
+    const text = ReleaseFormat.priceLabel({ min: item.amount / 100, set: item.set, currency: item.currency, free: false, purchasable: true, digital: true }, { short: true });
+    if (label.textContent !== text) label.textContent = text;
   }
   let pending = false;
   function applySoon() {
