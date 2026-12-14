@@ -126,9 +126,10 @@
       };
     }
 
-    // Items per request: a page of 500 took 2 to 6 s and 1.3 MB (measured 2026-12-13), so the progress
-    // bar sat still and Stop seemed dead; 200 moves it more often. The wishlist is small: 500.
-    const PAGE = WISH ? 500 : 200;
+    // Items per request: 500 for the wishlist and the collection (the owner's choice, 2026-12-14). A
+    // page of 500 took 2 to 6 s and 1.3 MB (measured 2026-12-13), so the progress bar can sit still
+    // between pages and Stop wait for the request in flight; 200 moved it more often.
+    const PAGE = 500;
     // TEMP timing (Refresh freeze, 2026-12-13): remove once measured.
     let lapStart = 0;
     const lap = (what) => console.log(`[bct refresh] ${what}: ${Math.round(performance.now() - lapStart)} ms`);
@@ -1032,7 +1033,7 @@
       ui.refresh.hidden = false;
       ui.details.textContent = "Read missing items details";
       ui.details.classList.remove("bct-cv-stop");
-      ui.details.title = "Resumes reading details for items that have not been read yet.";
+      ui.details.title = "Reads missing items details like track count, duration & genres list.";
       ui.details.disabled = false;
       ui.progress.hidden = true;
       showGenres();
@@ -1116,7 +1117,7 @@
       refresh.addEventListener("click", refreshNow);
       const details = el("button", "bct-cv-button", "Read missing items details");
       details.type = "button";
-      details.title = "Resumes reading details for items that have not been read yet.";
+      details.title = "Reads missing items details like track count, duration & genres list.";
       details.addEventListener("click", readMissingDetails);
       const progress = el("progress", "bct-cv-progress");
       progress.hidden = true;

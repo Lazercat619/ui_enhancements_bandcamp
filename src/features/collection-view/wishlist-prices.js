@@ -9,6 +9,15 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // Not while the toolkit view shows the wishlist (collection-view.js, data-bct-wview-ready):
   // Bandcamp's grid is hidden then, and the view has the prices.
+  // Only on your own wishlist: another fan's isn't read until you ask (Scan), so its prices aren't
+  // either.
+  const own = () => {
+    try {
+      return Boolean(JSON.parse(document.getElementById("pagedata")?.dataset.blob || "{}").fan_data?.is_own_page);
+    } catch {
+      return false;
+    }
+  };
   const on = () => root.hasAttribute("data-bct-cview") && !root.hasAttribute("data-bct-wview-ready");
   const ask = (message) => browser.runtime.sendMessage(message).then((answer) => {
     if (answer?.error) throw new Error(answer.error);
@@ -126,7 +135,7 @@
 
   function start() {
     const list = document.getElementById("wishlist-items");
-    if (!list) return;
+    if (!list || !own()) return;
     let aligning = false; // once a frame at most
     const align = () => {
       if (aligning) return;
