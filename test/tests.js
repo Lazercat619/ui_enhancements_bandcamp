@@ -1077,6 +1077,24 @@ await test("PlayerData.withOwnedTracks: an album you own gets its bonus tracks f
   eq(await PlayerData.withOwnedTracks({ ...page, tracks: [...page.tracks, ...page.tracks] }, full), { ...page, tracks: [...page.tracks, ...page.tracks] });
   eq(await PlayerData.withOwnedTracks(page, async () => ({ ok: false })), page);
   eq(await PlayerData.withOwnedTracks(page, async () => { throw new Error("offline"); }), page);
+  // Read once and kept: the same album again asks nothing (also while the first read runs),
+  // until 30 minutes have passed; the tracks given are copies.
+  let reads = 0;
+  const counted = async (...args) => { reads += 1; return full(...args); };
+  const t0 = Date.now();
+  const [one, two] = await Promise.all([PlayerData.withOwnedTracks(page, counted, t0), PlayerData.withOwnedTracks(page, counted, t0)]);
+  eq([reads, one.tracks.length, two.tracks.length], [1, 2, 2]);
+  one.tracks[0].file = "changed";
+  eq((await PlayerData.withOwnedTracks(page, counted, t0 + 60 * 1000)).tracks[0].file, "s1");
+  eq(reads, 1);
+  await PlayerData.withOwnedTracks(page, counted, t0 + 31 * 60 * 1000);
+  eq(reads, 2);
+  // A failed read isn't kept.
+  let fails = 0;
+  const failing = async () => { fails += 1; return { ok: false }; };
+  await PlayerData.withOwnedTracks(page, failing);
+  await PlayerData.withOwnedTracks(page, failing);
+  eq(fails, 2);
   // The page says so: is_purchased.
   const html = (o) => `<script data-tralbum="${JSON.stringify({ id: 5, item_type: "album", trackinfo: [], ...o }).replace(/"/g, "&quot;")}"></script>`;
   eq(PlayerData.releaseFromHtml(html({ is_purchased: true }), "https://x.bandcamp.com/album/y").owned, true);

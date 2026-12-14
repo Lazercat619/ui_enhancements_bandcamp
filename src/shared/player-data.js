@@ -99,10 +99,25 @@
   // Bandcamp's player data for your login (readTracklist; an album with 1 public track and 20
   // bonus tracks: 1 on its page, 21 there, checked 2026-12-14). Any other release, or player data
   // with no more tracks than the page, as it is.
-  async function withOwnedTracks(release, fetchImpl = fetch) {
+  // Each album's player data is read once per OWNED_TTL and kept (in this page's memory, the
+  // request itself while it runs), so playing more of its tracks, or queueing it again, doesn't
+  // wait for the same request each time. A failed read isn't kept: the next one tries again.
+  // The stream addresses kept with it are only hints, read again when needed (see the top).
+  const OWNED_TTL = 30 * 60 * 1000;
+  const ownedMemos = new WeakMap(); // fetchImpl → Map(key → { at, full: Promise })
+  async function withOwnedTracks(release, fetchImpl = fetch, now = Date.now()) {
     if (!release?.owned || !release.key?.startsWith("a")) return release;
-    const full = await readTracklist(release.key, release.url, fetchImpl).catch(() => null);
-    return full && full.tracks.length > release.tracks.length ? { ...release, tracks: full.tracks } : release;
+    let memo = ownedMemos.get(fetchImpl);
+    if (!memo) ownedMemos.set(fetchImpl, (memo = new Map()));
+    let read = memo.get(release.key);
+    if (!read || now - read.at > OWNED_TTL) {
+      read = { at: now, full: readTracklist(release.key, release.url, fetchImpl).catch(() => null) };
+      memo.set(release.key, read);
+    }
+    const full = await read.full;
+    if (!full && memo.get(release.key) === read) memo.delete(release.key);
+    // Copies: the kept tracks are shared by every call, and a queue's tracks may be changed.
+    return full && full.tracks.length > release.tracks.length ? { ...release, tracks: full.tracks.map((t) => ({ ...t })) } : release;
   }
 
   const playable = (release, t) => Boolean(release?.tracks?.[t]?.file);
