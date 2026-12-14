@@ -96,6 +96,11 @@ html[data-bct-wview-ready] #wishlist-grid > :not(.bct-cv) { display: none !impor
 /* Pointer on the title or the artist: both underlined (they open the release). */
 .bct-cv-title:hover, .bct-cv-title:hover + .bct-cv-artist, .bct-cv-text:has(.bct-cv-artist:hover) .bct-cv-title, .bct-cv-artist:hover { text-decoration: underline; }
 .bct-cv-artist { color: #555; }
+.bct-cv-review { margin-top: 4px; color: #667; font-size: 11px; font-style: italic; white-space: pre-line; overflow-wrap: anywhere; }
+.bct-cv-review[hidden], .bct-cv-review [hidden] { display: none; }
+.bct-cv-favtrack { margin-bottom: 3px; font-style: normal; }
+.bct-cv-favlabel { color: #99a; font-size: 9px; text-transform: uppercase; letter-spacing: 0.04em; }
+.bct-cv-favname { font-weight: bold; }
 /* Another fan's collection: "appears in N collections". */
 .bct-cv-collected { color: #888; font-size: 11px; margin-top: 2px; }
 /* Another fan's collection: total length and price. */

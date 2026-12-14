@@ -77,11 +77,11 @@
 
     // ---- Fetching ------------------------------------------------------------------------------
 
-    // 3: band IDs (bid), for reading genres; 4: preorders (po).
-    const CACHE_VERSION = 4;
+    // 3: band IDs (bid), for reading genres; 4: preorders (po); 5: the fan's comment (w) and favorite track's title (ftt).
+    const CACHE_VERSION = 5;
     // Another fan's collection: 4 adds their favorite tracks (ft), 5 how many collections each item
-    // appears in (ac), 6 preorders (po).
-    const OTHER_CACHE_VERSION = 6;
+    // appears in (ac), 6 preorders (po), 7 the fan's comment (w).
+    const OTHER_CACHE_VERSION = 7;
     const WISH_CACHE_VERSION = 2; // the wishlist; 2: preorders (po)
     const cacheVersion = () => (WISH ? WISH_CACHE_VERSION : state.own ? CACHE_VERSION : OTHER_CACHE_VERSION);
 
@@ -110,6 +110,10 @@
         d: (sale && downloadPages?.[sale]) || null,
         // The track the fan set as their favorite on this release, if they did (not Bandcamp's featured one).
         ft: raw.featured_track_is_custom && raw.featured_track ? String(raw.featured_track) : null,
+        // The fan's comment on it ("why", Bandcamp's "Why do you love this album?"); only stored when there is one.
+        ...(!WISH && typeof raw.why === "string" && raw.why.trim() ? { w: raw.why.trim() } : {}),
+        // That favorite track's title (ftt), so the comments option needs no release details.
+        ...(!WISH && raw.featured_track_is_custom && raw.featured_track_title ? { ftt: String(raw.featured_track_title) } : {}),
         // How many fans' collections it appears in (Bandcamp's "appears in N collections").
         ac: typeof raw.also_collected_count === "number" ? raw.also_collected_count : null,
         ...(WISH ? { pr: apiPrice(raw) } : {}),
@@ -157,7 +161,7 @@
       me: null, // your fan ID (logged in), for the wishlist hearts on another fan's collection
       wishlist: null, // your wishlist's keys (a Set) once known; hearts show from then on
       mine: new Set(), // what you own (from the stored library, if any): no heart on those
-      filters: { text: "", genreText: "", showGenreTags: false, sort: "custom", albums: true, tracks: true, hidden: "all", folder: "all", favorites: false, genre: "", nyp: false },
+      filters: { text: "", genreText: "", showGenreTags: false, showReviews: false, sort: "custom", albums: true, tracks: true, hidden: "all", folder: "all", favorites: false, genre: "", nyp: false },
       genres: {}, // key → genre tags, from GENRES_KEY
       released: {}, // key → release date (ms, 0: none given), from RELEASED_KEY
       facts: {}, // key → { d, p }: length and price, from FACTS_KEY
@@ -240,7 +244,12 @@
       const text = el("div", "bct-cv-text");
       const genreTags = el("div", "bct-cv-item-genres");
       genreTags.hidden = true;
-      text.append(genreTags, el("div", "bct-cv-title", item.t), el("div", "bct-cv-artist", item.a));
+      const review = el("div", "bct-cv-review");
+      const favTrack = el("div", "bct-cv-favtrack");
+      favTrack.append(el("div", "bct-cv-favlabel", "favorite track"), el("div", "bct-cv-favname"));
+      review.append(favTrack, el("div", "bct-cv-why", item.w ?? ""));
+      review.hidden = true;
+      text.append(genreTags, el("div", "bct-cv-title", item.t), el("div", "bct-cv-artist", item.a), review);
       if (item.h) text.append(el("span", "bct-cv-mark", "hidden"));
       // Another fan's collection: how many collections it appears in, as on Bandcamp's own grid.
       if (!state.own && item.ac) text.append(el("div", "bct-cv-collected", `appears in ${item.ac.toLocaleString()} collection${item.ac === 1 ? "" : "s"}`));
@@ -384,6 +393,15 @@
         genreTags.replaceChildren(...tags.map((tag) => el("span", "bct-cv-item-genre", tag)));
         genreTags.hidden = !state.filters.showGenreTags || tags.length === 0;
       }
+      const review = e.li.querySelector(".bct-cv-review");
+      if (review) {
+        const title = e.item.ftt || favTitles.get(e.item.k);
+        const favLine = review.querySelector(".bct-cv-favtrack");
+        favLine.querySelector(".bct-cv-favname").textContent = title ?? "";
+        favLine.hidden = !title;
+        review.querySelector(".bct-cv-why").hidden = !e.item.w;
+        review.hidden = !state.filters.showReviews || (!title && !e.item.w);
+      }
       const listened = e.li.querySelector(".bct-cv-listened");
       if (listened) {
         listened.checked = isListened(e.item.k);
@@ -433,6 +451,25 @@
         : `${n.toLocaleString()} play${n === 1 ? "" : "s"}`;
       plays.title = n ? `In this browser's player: ${n.toLocaleString()} play${n === 1 ? "" : "s"}, last on ${new Date(playedAt(e.item.k)).toLocaleDateString()}` : "Not played in this browser's player yet";
       updateReleased(e);
+    }
+
+    // "Show comments": the favorite track's title, from the release details the extension kept
+    // (release:<key>, tracks[].id); only for releases whose details were read (by Refresh now).
+    const favTitles = new Map(); // key → title, or null when the details aren't known (asked once)
+    async function loadFavTracks(list) {
+      const todo = list.filter((e) => e.item.ft && !e.item.ftt && !favTitles.has(e.item.k));
+      if (!todo.length) return;
+      for (const e of todo) favTitles.set(e.item.k, null); // asked once
+      const stored = await browser.storage.local.get(todo.map((e) => `release:${e.item.k}`));
+      let found = false;
+      for (const e of todo) {
+        const track = stored[`release:${e.item.k}`]?.tracks?.find((t) => String(t.id) === e.item.ft);
+        if (track?.title) {
+          favTitles.set(e.item.k, track.title);
+          found = true;
+        }
+      }
+      if (found) applyView({ keep: true });
     }
 
     // Sorted by release date: the date on each item that has one.
@@ -498,6 +535,7 @@
         drawMore();
       }
       for (const e of matched.slice(0, drawn)) updateItem(e);
+      if (state.filters.showReviews) loadFavTracks(matched.slice(0, drawn));
       showFolders();
       const favorites = entries.filter((e) => isFavorite(e.item.k) && (showHidden || !e.item.h)).length;
       ui.favCount.textContent = favorites.toLocaleString();
@@ -800,8 +838,8 @@
 
     function saveFilters() {
       if (!state.own) return; // another fan's collection: your own settings stay as they are
-      const { sort, albums, tracks, hidden, folder, favorites, showGenreTags } = state.filters;
-      browser.storage.local.set({ [STATE_KEY]: { sort, albums, tracks, hidden, folder, favorites, showGenreTags, format: state.format, genreOrder: state.genreOrder } });
+      const { sort, albums, tracks, hidden, folder, favorites, showGenreTags, showReviews } = state.filters;
+      browser.storage.local.set({ [STATE_KEY]: { sort, albums, tracks, hidden, folder, favorites, showGenreTags, showReviews, format: state.format, genreOrder: state.genreOrder } });
     }
 
     function buildUi(container) {
@@ -979,11 +1017,22 @@
         applyView({ keep: true });
       });
       genreTagsToggle.append(genreTagsCheckbox, " Show genre tags");
+      // Your comment on each album (Bandcamp's "why"), under it; only on collections that have comments.
+      const reviewsToggle = el("label", "bct-cv-genre-tags-toggle");
+      const reviewsCheckbox = el("input");
+      reviewsCheckbox.type = "checkbox";
+      reviewsCheckbox.checked = state.filters.showReviews;
+      reviewsCheckbox.addEventListener("change", () => {
+        state.filters.showReviews = reviewsCheckbox.checked;
+        saveFilters();
+        applyView({ keep: true });
+      });
+      reviewsToggle.append(reviewsCheckbox, " Show favorite track");
       // Albums / Tracks right after the search, then Favorites (your own collection only) or Name
       // your price (another fan's collection); Genre right after Sort.
       // The wishlist: Favorites right after Name your price.
-      if (WISH && state.own) controls.append(search, kinds, nypWrap, favWrap, sortLabel, genreGroup, genreTagsToggle, hiddenFilter);
-      else controls.append(search, kinds, ...(state.own ? [favWrap] : [nypWrap]), sortLabel, genreGroup, genreTagsToggle, hiddenFilter);
+      if (WISH && state.own) controls.append(search, kinds, nypWrap, favWrap, sortLabel, genreGroup, genreTagsToggle, ...(WISH ? [] : [reviewsToggle]), hiddenFilter);
+      else controls.append(search, kinds, ...(state.own ? [favWrap] : [nypWrap]), sortLabel, genreGroup, genreTagsToggle, ...(WISH ? [] : [reviewsToggle]), hiddenFilter);
       // Queue mode: pick several items and play them, or add them to the player's queue. Shown only
       // while the player is on (CSS: html[data-bct-player-on]).
       const queueing = el("button", "bct-cv-button bct-cv-queue", "Queue albums");
@@ -2010,7 +2059,9 @@
       };
       try {
         let visible;
-        if (recentFirst && state.cache && !WISH) {
+        // Only the newest items are read (and merged) when the cache is of this version: an older one
+        // lacks what was added since (e.g. the comments, w), so it's read in full once.
+        if (recentFirst && state.cache && !WISH && state.cache.v === cacheVersion()) {
           const recent = await fetchAll("collection_items", state.fanId, onBatch, 20, run);
           const existing = new Set(state.cache.items.map((item) => item.k));
           const changed = recent.filter((item) => !existing.has(item.k)).length;
