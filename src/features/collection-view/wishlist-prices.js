@@ -115,22 +115,24 @@
   }
 
   // Bandcamp's "Your wishlist is: [public]" menu (your own page) sits at the right of a box of
-  // its own width; with the toolkit view on, its right side is lined up with the right side of
-  // the items below (the last one on the first row), as the window and the list change.
+  // its own width; with the toolkit view on, it's moved onto the toolkit bar's row ("N items ·
+  // updated …", Refresh), at the bar's right end, as the window and the list change.
+  let home = null; // where Bandcamp put the menu
   function alignVisibility(list) {
     const menu = document.querySelector(".wishlist-visibility-container");
     if (!menu) return;
-    if (!on()) {
-      menu.style.right = "";
-      return;
+    // The toolkit's own wishlist (collection-view.js), not Bandcamp's grid with prices.
+    const bar = document.querySelector("#wishlist-grid .bct-cv-bar");
+    if (root.hasAttribute("data-bct-wview-ready") && bar) {
+      if (menu.parentElement !== bar) {
+        home ??= { parent: menu.parentElement, next: menu.nextSibling };
+        menu.classList.add("bct-wl-visibility");
+        bar.append(menu);
+      }
+    } else if (home && menu.parentElement !== home.parent && home.parent.isConnected) {
+      menu.classList.remove("bct-wl-visibility");
+      home.parent.insertBefore(menu, home.next?.parentNode === home.parent ? home.next : null);
     }
-    const items = [...list.querySelectorAll("li.collection-item-container")];
-    const first = items[0]?.getBoundingClientRect();
-    const box = menu.offsetParent?.getBoundingClientRect();
-    if (!first?.width || !box?.width) return; // the tab isn't showing
-    const rowEnd = Math.max(...items.map((li) => li.getBoundingClientRect())
-      .filter((r) => Math.abs(r.top - first.top) < 2).map((r) => r.right));
-    menu.style.right = `${Math.round(box.right - rowEnd)}px`;
   }
 
   function start() {
@@ -144,7 +146,8 @@
     };
     new ResizeObserver(align).observe(list);
     document.querySelector('li[data-tab="wishlist"]')?.addEventListener("click", align);
-    new MutationObserver(align).observe(root, { attributes: true, attributeFilter: ["data-bct-cview"] });
+    new MutationObserver(align).observe(root, { attributes: true, attributeFilter: ["data-bct-cview", "data-bct-wview-ready"] });
+    new MutationObserver(align).observe(document.body, { childList: true, subtree: true }); // the bar is built later
     align();
     watchItems(list);
     // Bandcamp adds more items as you scroll.

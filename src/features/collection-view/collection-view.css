@@ -650,3 +650,8 @@ html[data-bct-cview]:has(#collection-grid.active .bct-cv) #owner-controls.collec
   text-align: center;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 }
+
+/* Bandcamp's "Your wishlist is:" menu, moved onto the toolkit bar's row (wishlist-prices.js). */
+.bct-cv-bar > .bct-wl-visibility { position: static !important; width: auto !important; margin: 0 0 0 auto !important; }
+/* Bandcamp's box the menu came from (20px margin, 25px tall): gone while empty. */
+html[data-bct-wview-ready] #wishlist-controls:not(:has(.wishlist-visibility-container)) { display: none !important; }
