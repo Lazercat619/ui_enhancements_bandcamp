@@ -2101,7 +2101,8 @@
         const known = new Set(cached);
         const first = [...new Set(profile.map((i) => i.k))].filter((key) => known.has(key));
         const placed = new Set(first);
-        await saveOrder([...first, ...cached.filter((key) => !placed.has(key))], `Custom order reset to your profile's ${tab} order on Bandcamp.`);
+        await saveOrder([...first, ...cached.filter((key) => !placed.has(key))]);
+        showMessage(`Custom order reset to your profile's ${tab} order on Bandcamp.`, { expire: true });
       } catch (err) {
         showMessage(`Couldn't read your ${tab}'s order from Bandcamp: ${err.message}. Your order wasn't changed.`);
       } finally {

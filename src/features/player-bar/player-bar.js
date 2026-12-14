@@ -790,7 +790,8 @@
       trackTitle: text(".fav-track-title"),
     };
   }
-  function playFeed(story) {
+  // The stories shown, one item each (a release in several stories once); at: `story`'s.
+  function feedList(story = null) {
     const list = [];
     const seen = new Set();
     let at = -1;
@@ -807,10 +808,65 @@
       if (li === story) at = list.length;
       list.push(item);
     }
+    return { list, at };
+  }
+  function playFeed(story) {
+    const { list, at } = feedList(story);
     if (at < 0) return;
     // At most 250 stories on each side, so a long feed isn't sent to the player whole.
     const from = Math.max(0, at - 250);
-    playList(list.slice(from, at + 251), at - from);
+    const sent = list.slice(from, at + 251);
+    growQueue(sent.at(-1), () => feedList().list);
+    watchFeed();
+    playList(sent, at - from);
+  }
+  let feedWatched = false;
+  function watchFeed() {
+    const stories = document.getElementById("story-list");
+    if (feedWatched || !stories) return;
+    feedWatched = true;
+    new MutationObserver((records) => {
+      if (records.some((r) => [...r.addedNodes].some((n) => n.nodeType === 1 && n.matches?.("li.story")))) growSoon();
+    }).observe(stories, { childList: true });
+  }
+
+  // ---- A list that grows: the music feed, Discover ----
+  // Items the page adds later (the feed's stories as you scroll, Discover's results as you scroll
+  // or click "View more results") go to the end of the queue a click there started, in page
+  // order, as the click would have queued them (asked 2026-12-14). Only while the queue still
+  // ends with the last item queued from this page, so a queue since replaced, or added to from
+  // elsewhere (or with "Add to end of queue" picked when the click asked), is left alone.
+  let grow = null; // { tail: the last item queued from this page, list(): the items shown now }
+  let growTimer = 0;
+  let growSending = false;
+  const sameItem = (a, b) => (a.key && b.key ? a.key === b.key : samePage(a.url, b.url));
+  function growQueue(tail, list) {
+    grow = tail ? { tail, list } : null;
+  }
+  // After the page's filters and layout have done the new items.
+  function growSoon() {
+    clearTimeout(growTimer);
+    growTimer = setTimeout(appendGrown, 500);
+  }
+  async function appendGrown() {
+    if (!enabled || !grow || growSending) return;
+    const { tail } = grow;
+    const last = state?.queue?.at(-1);
+    if (!last || last.from !== tail.from || !sameItem(last, tail)) return;
+    const list = grow.list();
+    const i = list.findIndex((x) => sameItem(x, tail));
+    if (i < 0) return; // not shown any more (another genre on Discover)
+    const more = list.slice(i + 1);
+    if (!more.length) return;
+    grow.tail = more.at(-1);
+    growSending = true;
+    try {
+      await send("enqueueList", { list: more });
+    } finally {
+      growSending = false;
+    }
+    // Items added while that was sent (once the queue's change has reached this page).
+    setTimeout(appendGrown, 300);
   }
   function routeFeedPlay(event) {
     if (!enabled || (event.button ?? 0) !== 0) return;
@@ -1026,7 +1082,8 @@
       from: "discover",
     };
   }
-  function playDiscover(result) {
+  // The results shown, one item each; at: `result`'s.
+  function discoverList(result = null) {
     const list = [];
     const seen = new Set();
     let at = -1;
@@ -1043,9 +1100,15 @@
       if (li === result) at = list.length;
       list.push(item);
     }
+    return { list, at };
+  }
+  function playDiscover(result) {
+    const { list, at } = discoverList(result);
     if (at < 0) return;
     const from = Math.max(0, at - 250);
-    playList(list.slice(from, at + 251), at - from);
+    const sent = list.slice(from, at + 251);
+    growQueue(sent.at(-1), () => discoverList().list);
+    playList(sent, at - from);
   }
   function routeDiscoverPlay(event) {
     if (!enabled || pausingBandcamp || (event.button ?? 0) !== 0 || !discoverPage()) return;
@@ -1098,6 +1161,9 @@
     let queued = false;
     new MutationObserver((records) => {
       currentTabLinks();
+      // More results (scrolled to, or "View more results"): to the end of the queue.
+      const result = (n) => n.nodeType === 1 && (n.matches("li.results-grid-item") || n.querySelector("li.results-grid-item"));
+      if (enabled && grow && records.some((rec) => [...rec.addedNodes].some(result))) growSoon();
       if (queued || !enabled) return;
       const ours = (n) => n.nodeType === 1 && n.matches(".bct-pl-icon");
       if (records.every((rec) => rec.type === "childList" && !rec.removedNodes.length && [...rec.addedNodes].every(ours))) return;
