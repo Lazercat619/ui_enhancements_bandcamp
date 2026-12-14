@@ -21,6 +21,9 @@
   const VERSION = ReleaseFormat.DETAILS_VERSION; // shared/release-format.js
   const LIBRARY_MAX_AGE = 6 * 60 * 60 * 1000;
   const storageKey = (key) => `release:${key}`;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // The hub's "Delay between items while scanning" (features/settings.js).
+  const scanDelay = async () => (await Toolkit.load()).scanSettings?.delay ?? 1000;
 
   // ---- Release details -----------------------------------------------------------------------
 
@@ -105,10 +108,11 @@
     return response.text();
   }
 
-  // { key, bandId, url, physical, fans, tags, force } → { entry, network }. tags: details kept from
-  // before tags were read are read again. physical, fans: read from the release page when not
-  // known yet (one fetch for both). entry.fans undefined: not read yet.
-  async function getRelease({ key, bandId, url, physical, fans, tags, force }) {
+  // { key, bandId, url, physical, fans, tags, force, pace } → { entry, network }. tags: details kept
+  // from before tags were read are read again. physical, fans: read from the release page when not
+  // known yet (one fetch for both). entry.fans undefined: not read yet. pace: this is part of a
+  // scan, so the second request waits (below); a one-off read from a page leaves it out.
+  async function getRelease({ key, bandId, url, physical, fans, tags, force, pace }) {
     if (!/^[at]\d+$/.test(key ?? "")) throw new Error("bad release key");
     const id = storageKey(key);
     let { [id]: entry } = await browser.storage.local.get(id);
@@ -132,6 +136,12 @@
     const wantPhysical = physical && entry.physical === null;
     const wantFans = fans && (entry.fans === undefined || force);
     if ((wantPhysical || wantFans) && url) {
+      // The release page is a request of its own, and a big one (about 310 KB against the
+      // details request's 10 KB). While scanning, leave the same gap before it as the scan
+      // leaves between releases: otherwise a scan of releases with physical editions or
+      // unread supporters sent two requests back to back and ran at twice its set rate,
+      // which Bandcamp answered with 429s (2026-12-14).
+      if (pace && network) await sleep(await scanDelay());
       const html = await readPage(url);
       if (wantPhysical) entry.physical = physicalFrom(html);
       if (wantFans) entry.fans = fansFrom(html);
@@ -155,6 +165,9 @@
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ fan_id: fanId, older_than_token: token ?? `${Math.floor(Date.now() / 1000)}::a::`, count: 500 }),
     });
+    // Throttled or unavailable, Bandcamp answers with a page, not JSON: say which, so the error
+    // names the status (shared/scan-pace.js looks for it) instead of "unexpected token <".
+    if (!response.ok) throw new Error(`${kind}: HTTP ${response.status}`);
     const data = await response.json();
     if (data.error) throw new Error(`${kind}: ${data.error_message ?? "refused"}`);
     const items = data.items ?? [];

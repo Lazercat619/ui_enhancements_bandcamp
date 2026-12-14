@@ -164,12 +164,14 @@
     library: null, // { owned: Set, wishlist: Set } once known
     plays: {}, // play counts from the extension's player: { key: { n, at } }
     libraryState: "", // "", "refreshing", "logged-out", "failed"
+    libraryRefresh: null, // the promise while the library is being read, so a scan can wait for it
     libraryProgress: 0,
     libraryError: "",
     fanId: null,
     sort: { col: null, dir: 1 },
     filters: { text: "", type: "", owned: "", listened: "", favorites: false, wishlisted: false, cheap: false, physical: false },
     scanning: null,
+    resume: null, // { keys, force }: releases a scan interrupted by leaving the page hadn't read
   };
 
   // ---- Cells ---------------------------------------------------------------------------------------
@@ -440,49 +442,131 @@
     return missing ? `${missing} not scanned yet` : "All scanned";
   }
 
-  async function scan(force) {
+  // force: read every release again, not only the ones missing. resumeKeys: the releases a scan
+  // interrupted by leaving the page hadn't read yet (below), in the order it had left them.
+  async function scan(force, resumeKeys = null) {
     if (state.scanning) return;
+    state.resume = null;
     const order = [...ui.tbody.children].map((tr) => state.rows.find((r) => r.tr === tr)).filter(Boolean);
-    const todo = force ? order : order.filter(needsScan);
+    const todo = resumeKeys
+      ? resumeKeys.map((key) => order.find((row) => row.key === key)).filter(Boolean)
+      : force ? order : order.filter(needsScan);
     if (!todo.length) return showMessage("Every release is already scanned.");
-    const run = { stop: false };
+    const run = { stop: false, interrupted: false };
+    // Left for another page with this one kept in the back-forward cache: the request in flight
+    // is never answered, so the scan sat on the release it was reading and was still sitting
+    // there after Back ("12 of 64", no progress). `gone` ends that wait on pagehide and
+    // pageshow starts the scan again, from the releases left (2026-12-14).
+    run.gone = new Promise((resolve, reject) => { run.leave = () => reject(new Error("page left")); });
+    run.gone.catch(() => {}); // nothing is waiting on it until a release is being read
+    run.ended = new Promise((resolve) => { run.end = resolve; });
+    // Anything the scan waits for: ends with "page left" instead of waiting on a page that's gone.
+    const untilGone = (promise) => Promise.race([promise, run.gone]);
     state.scanning = run;
-    // One scan at a time across tabs (background/scan-lock.js): another tab scanning a
-    // discography or a collection, and this one doesn't start (Bandcamp throttles two at once).
-    const lock = await ScanLock.acquire({ what: "discography", title: document.querySelector("#band-name-location .title")?.textContent.trim() || location.hostname });
-    if (lock.busy) {
-      state.scanning = null;
-      return showMessage(ScanLock.busyText(lock.busy));
-    }
     showMessage("");
     ui.root.classList.add("bct-scanning");
+    // Your collection and wishlist are read in batches of their own (refreshLibrary, about a
+    // dozen requests a second apart). Scanning on top of that was two streams of requests at
+    // once, which Bandcamp answered with 429s, so the scan waits for it (2026-12-14).
+    if (state.libraryRefresh) {
+      ui.progressText.textContent = "Waiting for your collection and wishlist…";
+      await untilGone(state.libraryRefresh).catch(() => {});
+    }
+    // One scan at a time across tabs (background/scan-lock.js): another tab scanning a
+    // discography or a collection, and this one doesn't start (Bandcamp throttles two at once).
+    let lock = null;
+    if (!run.stop) {
+      try {
+        lock = await untilGone(ScanLock.acquire({ what: "discography", title: document.querySelector("#band-name-location .title")?.textContent.trim() || location.hostname }));
+      } catch {
+        lock = null; // the page was left while it asked
+      }
+    }
+    if (!lock || lock.busy) {
+      state.scanning = null;
+      ui.root.classList.remove("bct-scanning");
+      ui.progressText.textContent = run.interrupted || lock ? "" : "Stopped."; // no lock: stopped while waiting above
+      // Left before it had the lock: Back starts over with the whole list.
+      if (run.interrupted) state.resume = { keys: todo.map((row) => row.key), force };
+      run.end(); // whatever happened, pageshow must not wait on it
+      if (lock) showMessage(ScanLock.busyText(lock.busy));
+      return;
+    }
     ui.progress.max = todo.length;
     const failed = [];
-    for (const [i, row] of todo.entries()) {
-      if (run.stop) break;
-      ui.progress.value = i;
-      ui.progressText.textContent = `${i + 1} of ${todo.length}`;
+    // A release Bandcamp refused with a 429 goes back at the end of the queue and is read again
+    // after a pause that grows each time (shared/scan-pace.js), rather than counting as failed.
+    const queue = todo.map((row) => ({ row, tries: 0 }));
+    const pace = ScanPace.create();
+    let done = 0;
+    let unread = null; // the release being read when the page was left, so Back reads it again
+    while (queue.length && !run.stop) {
+      if (pace.left() > 0) {
+        const over = await pace.settle(() => run.stop, (left) => {
+          ui.progressText.textContent = `Bandcamp asked to slow down: waiting ${left} s… (${done} of ${todo.length})`;
+        });
+        if (!over) break;
+        continue;
+      }
+      const job = queue.shift();
+      ui.progress.value = done;
+      ui.progressText.textContent = `${done + 1} of ${todo.length}`;
       let network = false;
       try {
-        const answer = await send({ type: "release:get", key: row.key, bandId: row.bandId, url: row.url, physical: true, fans: true, force });
-        row.entry = answer.entry;
+        const answer = await untilGone(send({ type: "release:get", key: job.row.key, bandId: job.row.bandId, url: job.row.url, physical: true, fans: true, pace: true, force }));
+        job.row.entry = answer.entry;
         network = answer.network;
-        updateRow(row);
+        updateRow(job.row);
         updateScanFilters();
+        pace.ok();
       } catch (err) {
-        failed.push(`${row.title} (${err.message})`);
+        // The page was left: this release wasn't read, so Back starts with it again.
+        if (run.interrupted) { unread = job; break; }
+        if (pace.isThrottled(err) && ++job.tries < pace.tries) {
+          queue.push(job);
+          const ms = pace.pause();
+          if (ms) ui.progressText.textContent = `Bandcamp asked to slow down: waiting ${Math.round(ms / 1000)} s… (${done} of ${todo.length})`;
+          continue;
+        }
+        failed.push(`${job.row.title} (${err.message})`);
       }
-      if (network && i < todo.length - 1 && !run.stop) await sleep((await Toolkit.load()).scanSettings?.delay ?? 1000);
+      done += 1;
+      if (network && queue.length && !run.stop) await sleep((await Toolkit.load()).scanSettings?.delay ?? 1000);
     }
     lock.release();
     // Without a value the bar is hidden by the stylesheet when not scanning.
     ui.progress.removeAttribute("value");
     state.scanning = null;
     ui.root.classList.remove("bct-scanning");
-    ui.progressText.textContent = run.stop ? "Stopped." : "";
+    ui.progressText.textContent = run.interrupted ? "" : run.stop ? "Stopped." : "";
     applyView();
+    // Set before run.end(): pageshow waits on `ended` and then reads it.
+    if (run.interrupted) state.resume = { keys: [...(unread ? [unread] : []), ...queue].map((job) => job.row.key), force };
+    run.end();
+    if (run.interrupted) return; // pageshow below goes on with the releases left
     if (failed.length) showMessage(`Couldn't read ${failed.length}: ${failed.join("; ")}`);
   }
+
+  // The scan stops as the page goes into the back-forward cache and starts again on coming back
+  // to it (Back), with the releases it hadn't read. Without this the request in flight was never
+  // answered and the scan sat on that release for good (2026-12-14).
+  addEventListener("pagehide", (event) => {
+    if (!event.persisted) return;
+    // Its requests are never answered either, so a scan started after Back must not wait on it;
+    // the library is read again on the next load of a page that needs it.
+    state.libraryRefresh = null;
+    if (!state.scanning) return;
+    state.scanning.interrupted = state.scanning.stop = true;
+    state.scanning.leave();
+  });
+  addEventListener("pageshow", async (event) => {
+    const run = state.scanning;
+    if (!event.persisted || !run?.interrupted) return;
+    await run.ended; // the interrupted scan unwinds first (it releases the lock)
+    const resume = state.resume;
+    if (!resume || state.scanning) return;
+    scan(resume.force, resume.keys).catch((err) => console.warn("Discography table: couldn't go on scanning:", err));
+  });
 
   async function refreshReleases() {
     if (state.scanning) return;
@@ -685,6 +769,7 @@
     ui.library.textContent =
       state.libraryState === "refreshing" ? `Checking what is already in your collection and wishlist…${state.libraryProgress ? ` ${state.libraryProgress.toLocaleString()} items so far` : ""}` :
       state.libraryState === "logged-out" ? "Log in to Bandcamp to see what you own and your wishlist." :
+      state.libraryState === "waiting" ? `${state.libraryError} Your collection and wishlist are read once it's done; reload the page to try again.` :
       state.libraryState === "failed" ? `Couldn't check your collection and wishlist (${state.libraryError}). Reload the page to try again.` : "";
     ui.library.hidden = !ui.library.textContent;
   }
@@ -767,13 +852,29 @@
     if (answer.state === "logged-out") state.libraryState = "logged-out";
     else if (answer.state === "busy" && !state.library) state.libraryState = "refreshing"; // another tab; its result arrives by storage
     showLibraryState();
-    if (answer.state === "stale") refreshLibrary();
+    if (answer.state === "stale") {
+      // Kept so a scan started while this runs waits for it instead of adding a second stream
+      // of requests (Bandcamp answers those with 429s).
+      state.libraryRefresh = refreshLibrary().finally(() => { state.libraryRefresh = null; });
+    }
   }
 
-  // Your collection (visible and hidden) and wishlist, one batch of 500 per request, 1 s apart.
+  // Your collection (visible and hidden) and wishlist, one batch of 500 per request, the hub's
+  // scan delay apart. Takes the scan lock for the same reason a scan does: one stream of
+  // requests at a time, or Bandcamp answers 429 (2026-12-14).
   async function refreshLibrary() {
+    const lock = await ScanLock.acquire({ what: "library", title: "your collection and wishlist" });
+    if (lock.busy) {
+      // Another tab is reading its own releases or collection; this is picked up again on the
+      // next page load, and that tab's save arrives here by storage anyway.
+      state.libraryState = state.library ? "" : "waiting";
+      state.libraryError = ScanLock.busyText(lock.busy);
+      showLibraryState();
+      return;
+    }
     if (!state.library) state.libraryState = "refreshing";
     const lists = { owned: [], wishlist: [] };
+    const delay = (await Toolkit.load()).scanSettings?.delay ?? 1000;
     let hiddenIncluded = true;
     let loaded = 0;
     try {
@@ -797,7 +898,7 @@
           send({ type: "library:progress", fanId: state.fanId }).catch(() => {});
           if (!page.more) break;
           token = page.token;
-          await sleep(1000);
+          await sleep(delay);
         }
       }
       await send({ type: "library:save", fanId: state.fanId, hiddenIncluded, ...lists });
@@ -805,6 +906,8 @@
       state.libraryState = state.library ? "" : "failed";
       state.libraryError = err.message;
       showLibraryState();
+    } finally {
+      lock.release();
     }
   }
 

@@ -52,11 +52,9 @@
     const isNyp = (price) => Boolean(price && price.purchasable && !price.set && !price.min); // as the feed's filter
     const factsOf = (entry) => ({ n: (entry.tracks ?? []).length, d: (entry.tracks ?? []).reduce((sum, t) => sum + (t.d || 0), 0), p: entry.price ?? null });
     const READERS = 1; // releases read at once while scanning genres: one (2 or more got throttled by Bandcamp, 2026-12-08)
-    // Bandcamp answering "too many requests" (HTTP 429) or "unavailable" (503): every reader waits,
-    // 10 s the first time, twice as long each time after (at most 2 min), and the release is tried
-    // again (up to 3 times); a release read fine brings the wait back to 10 s.
-    const BACKOFF = { first: 10000, max: 120000, tries: 3 };
-    const throttled = (err) => /HTTP (429|503)\b/.test(err?.message ?? "");
+    // Bandcamp answering "too many requests" (HTTP 429) or "unavailable" (503): every reader waits
+    // and the release is tried again, shared/scan-pace.js (the discography scan paces itself the
+    // same way).
     const PLAYS_KEY = "plays"; // play counts, written by the Player tab (PlayerData.addPlay)
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -1021,13 +1019,11 @@
       };
       // READERS readers take the next release in turn; a throttled one goes back in the queue.
       const queue = todo.map((item) => ({ item, tries: 0 }));
-      let wait = BACKOFF.first;
-      let pausedUntil = 0;
+      const pace = ScanPace.create();
       const reader = async () => {
         while (!run.stopped && queue.length) {
-          const gap = pausedUntil - Date.now();
-          if (gap > 0) {
-            await sleep(Math.min(gap, 500)); // in steps, so Stop doesn't wait out the pause
+          if (pace.left() > 0) {
+            await sleep(Math.min(pace.left(), 500)); // in steps, so Stop doesn't wait out the pause
             continue;
           }
           const job = queue.shift();
@@ -1043,17 +1039,14 @@
               const e = entries.find((x) => x.item.k === job.item.k);
               if (e?.li?.isConnected) updateItem(e);
             }
-            wait = BACKOFF.first;
+            pace.ok();
           } catch (err) {
             if (run.interrupted) break; // read again when the scan starts again
-            if (throttled(err) && ++job.tries < BACKOFF.tries) {
+            if (pace.isThrottled(err) && ++job.tries < pace.tries) {
               network = true;
               queue.push(job);
-              if (pausedUntil <= Date.now()) { // the first reader to see it sets the wait
-                pausedUntil = Date.now() + wait;
-                showStatus(`Bandcamp asked to slow down: waiting ${Math.round(wait / 1000)} s…`);
-                wait = Math.min(wait * 2, BACKOFF.max);
-              }
+              const ms = pace.pause(); // 0: another reader set the pause already
+              if (ms) showStatus(`Bandcamp asked to slow down: waiting ${Math.round(ms / 1000)} s…`);
               continue;
             }
             failed += 1;

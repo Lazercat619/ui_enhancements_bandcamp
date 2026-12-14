@@ -33,11 +33,14 @@ Last updated 2026-12-14. Read this first when resuming, after `architecture.md`.
 | Wishlist folders | built |
 | Cached data (two caches) | built 2026-12-10; not checked on Bandcamp's pages yet |
 | Chrome port | built 2026-12-11 (`npm run build:chrome` → `dist/chrome/`, `npm run build:crx`); service worker, offscreen player and OCR checked headless; live Bandcamp checks in Chrome remain |
+| Scan pacing | 2026-12-14: the owner saw frequent HTTP 429s during discography scans in Chrome but not Firefox. The delay setting was never the difference (one shared `scanSettings.delay`, same code in both builds); the scan sent more requests than that delay suggested. Fixed: the 429/503 backoff is now shared (`src/shared/scan-pace.js`) and used by the discography scan as well as the collection view's, the release page is paced as a request of its own, and your library is read under the scan lock with a scan waiting for it. Needs a live Chrome scan to confirm |
+| Scan after Back | 2026-12-14: a discography scan interrupted by leaving the page sat on the release it was reading and was still stuck after Back. It now ends that wait on pagehide and goes on from the releases left on pageshow, as the collection view's scan does. Needs a live check |
 
 ## Next
 
 1. Live checks of what was built 2026-12-12 to 2026-12-14 (the "Not tested yet" column of
-   `features.md`), and of Chrome on real Bandcamp pages.
+   `features.md`), and of Chrome on real Bandcamp pages — first a discography scan in Chrome,
+   to see whether the 2026-12-14 pacing ends the 429s.
 2. The owner brings new features one at a time; each gets a row in `features.md`.
 3. Phone testing (Firefox for Android) waits until everything is tested on desktop (decided
    2026-12-07).

@@ -87,6 +87,42 @@ await test("settings: the scan delay is shared, carried over from the discograph
   eq(await delay({ scanSettings: { delay: 100 } }), 250);
   eq(await delay({ scanSettings: { delay: "nonsense" } }), 1000);
 });
+// --- How a scan slows down when throttled (src/shared/scan-pace.js) ---------------------
+await test("scan pace: 429 and 503 are what a scan waits for, nothing else", () => {
+  const yes = (message) => ScanPace.isThrottled(new Error(message));
+  eq([yes("details: HTTP 429"), yes("release page: HTTP 503"), yes("wishlist_items: HTTP 429")], [true, true, true]);
+  // Not a throttle: a missing page, a refusal, or a status that only starts with 429.
+  eq([yes("details: HTTP 404"), yes("no details"), yes("HTTP 4291"), ScanPace.isThrottled(null)], [false, false, false, false]);
+});
+await test("scan pace: one pause at a time, however many readers see the 429", async () => {
+  const pace = ScanPace.create({ first: 20, max: 4000, tries: 3 });
+  eq(pace.tries, 3);
+  eq(pace.left(), 0); // nothing to wait for until Bandcamp asks
+  eq(pace.pause(), 20);
+  // While that pause runs another reader gets 0: it waits the pause out rather than adding one.
+  eq([pace.pause(), pace.left() > 0], [0, true]);
+  eq(await pace.settle(), true); // waited out, not stopped
+  eq(pace.left(), 0);
+});
+await test("scan pace: the wait doubles up to max, and a release read fine starts it over", async () => {
+  const pace = ScanPace.create({ first: 1, max: 4, tries: 3 });
+  const next = async () => { const ms = pace.pause(); await pace.settle(); return ms; };
+  eq([await next(), await next(), await next(), await next()], [1, 2, 4, 4]);
+  pace.ok();
+  eq(await next(), 1);
+});
+await test("scan pace: a pause is waited out in steps and Stop ends it early", async () => {
+  const pace = ScanPace.create({ first: 10000, max: 10000, tries: 3 });
+  pace.pause();
+  const seen = [];
+  let stop = false;
+  setTimeout(() => { stop = true; }, 60);
+  const started = Date.now();
+  const over = await pace.settle(() => stop, (left) => seen.push(left));
+  // Stopped, not waited out: it didn't sit through the 10 s.
+  eq([over, Date.now() - started < 3000, seen.length > 0, seen[0]], [false, true, true, 10]);
+  eq(pace.left() > 0, true); // the pause is still on: the scan ended, it didn't ride it out
+});
 await test("settings: a saved Also bought (np) or Follows (nf) choice is dropped: both are Fan activity now", async () => {
   fakeStorage({ features: { feedFilters: { enabled: true, kindsOff: ["np", "df", "nf"] } } });
   eq((await Toolkit.load()).feedFilters.kindsOff, ["df"]);

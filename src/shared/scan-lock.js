@@ -27,7 +27,7 @@
   }
 
   function busyText(busy) {
-    const where = busy.what === "discography" ? "an artist's discography" : busy.what === "collection" ? "a collection" : "something";
+    const where = busy.what === "discography" ? "an artist's discography" : busy.what === "collection" ? "a collection" : busy.what === "library" ? "a collection and wishlist" : "something";
     const name = busy.title ? ` (${busy.title})` : "";
     return `Another tab is already scanning ${where}${name}. Only one scan may run at a time.`;
   }

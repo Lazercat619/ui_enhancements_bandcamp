@@ -16,7 +16,7 @@
   const FEATURES = {
     collectionView: {
       sites: [BANDCAMP],
-      lib: ["shared/marks.js", "shared/scan-lock.js", "shared/release-format.js", "shared/wishlist.js", "shared/bandcamp-frame.js", "features/collection-view/order.js", "features/collection-view/bulk-download.js"],
+      lib: ["shared/marks.js", "shared/scan-lock.js", "shared/scan-pace.js", "shared/release-format.js", "shared/wishlist.js", "shared/bandcamp-frame.js", "features/collection-view/order.js", "features/collection-view/bulk-download.js"],
       // supporter-cards: the hover card on fans' pictures in the followers and following tabs.
       js: ["features/collection-search/collection-search.js", "features/collection-view/collection-view.js", "features/collection-view/wishlist-prices.js", "features/collection-view/wishlist-listened.js", "features/supporter-cards/supporter-cards.js"],
       css: ["features/collection-view/collection-view.css", "features/supporter-cards/supporter-cards.css"],
@@ -52,7 +52,7 @@
     },
     discographyTable: {
       sites: [ARTISTS],
-      lib: ["shared/marks.js", "shared/scan-lock.js", "shared/bandcamp-frame.js", "shared/wishlist.js", "shared/release-format.js", "shared/disliked.js"],
+      lib: ["shared/marks.js", "shared/scan-lock.js", "shared/scan-pace.js", "shared/bandcamp-frame.js", "shared/wishlist.js", "shared/release-format.js", "shared/disliked.js"],
       js: ["features/discography-table/discography-table.js", "features/artist-star/artist-star.js"],
       css: ["features/discography-table/discography-table.css", "features/artist-star/artist-star.css"],
     },
