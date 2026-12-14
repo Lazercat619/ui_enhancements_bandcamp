@@ -15,6 +15,7 @@ __pycache__/
 # Future development plans; kept locally, not in the repo.
 docs/plan-*.md
 
-# Local Claude Code notes (links to the plans above); never commit.
+# Local Github and Claude Code notes (links to the plans above); never commit.
 CLAUDE.local.md
 .claude/
+.github/skills/release
