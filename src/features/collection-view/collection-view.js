@@ -129,10 +129,6 @@
     // Items per request: a page of 500 took 2 to 6 s and 1.3 MB (measured 2026-12-13), so the progress
     // bar sat still and Stop seemed dead; 200 moves it more often. The wishlist is small: 500.
     const PAGE = WISH ? 500 : 200;
-    // TEMP timing (Refresh freeze, 2026-12-13): remove once measured.
-    let lapStart = 0;
-    const lap = (what) => console.log(`[bct refresh] ${what}: ${Math.round(performance.now() - lapStart)} ms`);
-    const timed = (what, job) => { const t = performance.now(); const r = job(); console.log(`[bct refresh]   ${what} took ${Math.round(performance.now() - t)} ms`); return r; };
     // known (a Set of keys, for Refresh now): newest first, one small request of 20; only when all 20
     // are new, the rest of the new ones are read, up to the first batch that has an item already known.
     // run.controller aborts the request in flight when Stop is clicked.
@@ -149,9 +145,7 @@
           body: JSON.stringify({ fan_id: fanId, older_than_token: token, count }),
           signal: run?.controller?.signal,
         });
-        lap(`response (${count} asked)`);
         const data = await response.json();
-        lap(`json read (${data.items?.length ?? 0} items)`);
         if (run?.stopped) throw new Error("Collection scan stopped");
         if (data.error) throw new Error(data.error_message || `${kind} refused`);
         const batch = data.items ?? [];
@@ -850,10 +844,7 @@
       // collection or a discography, and this one doesn't start (Bandcamp throttles two at once).
       const whose = whoseText();
       ui.refresh.disabled = true;
-      lapStart = performance.now();
-      lap("click");
       const lock = await ScanLock.acquire({ what: "collection", title: whose });
-      lap("lock");
       ui.refresh.disabled = false;
       if (lock.busy) return showMessage(ScanLock.busyText(lock.busy));
       try {
@@ -942,7 +933,30 @@
       }
     }
 
+    // One scan at a time across tabs (background/scan-lock.js), as Refresh: another tab scanning a
+    // collection or a discography, and this one doesn't start (Bandcamp throttles two at once).
+    // The lock goes with the page (pagehide), and pageshow's resume asks for it again.
+    let detailsStarting = false; // asking for the lock: a second click waits for that answer
     async function scanGenres() {
+      if (scanning || detailsStarting || state.fetching || !genresLeft()) return;
+      detailsStarting = true;
+      ui.details.disabled = true;
+      let lock;
+      try {
+        lock = await ScanLock.acquire({ what: "collection", title: whoseText() });
+      } finally {
+        detailsStarting = false;
+        ui.details.disabled = false;
+      }
+      if (lock.busy) return showMessage(ScanLock.busyText(lock.busy));
+      try {
+        await readDetails();
+      } finally {
+        lock.release();
+      }
+    }
+
+    async function readDetails() {
       const delay = (await Toolkit.load()).scanSettings?.delay ?? 1000;
       const todo = state.cache?.items.filter((i) => !state.genres[i.k]) ?? [];
       if (scanning || !todo.length || state.fetching) return;
@@ -2334,9 +2348,7 @@
         // lacks what was added since (e.g. the comments, w), so it's read in full once.
         if (quick) {
           const existing = new Set(state.cache.items.map((item) => item.k));
-          lap("quick path: before fetch");
           const recent = await fetchAll("collection_items", state.fanId, onBatch, run, existing);
-          lap(`fetched ${recent.length}, new ${recent.filter((item) => !existing.has(item.k)).length}`);
           // Nothing new: the cache and what's drawn stay as they are (saving and drawing all of it
           // again blocked the page for seconds).
           if (!recent.some((item) => !existing.has(item.k))) {
@@ -2347,7 +2359,6 @@
           for (const item of recent) if (!merged.has(item.k)) merged.set(item.k, item);
           visible = [...merged.values()].filter((item) => !item.h);
         } else {
-          lap(`FULL path (quick=${quick}, cache v ${state.cache?.v} vs ${cacheVersion()})`);
           visible = await fetchAll(WISH ? "wishlist_items" : "collection_items", state.fanId, onBatch, run);
         }
         if (run.stopped) return;
@@ -2367,16 +2378,12 @@
         // Another fan's: their address (the cache went by your last visit to their page until
         // 2026-12-10; now by its last use, background/cache-expiry.js).
         if (!state.own) state.cache.username = location.pathname.split("/")[1] ?? "";
-        lap("before save");
-        const saved = timed("storage.local.set call", () => browser.storage.local.set({ [cacheKey()]: state.cache }));
-        await saved;
-        lap("saved");
+        await browser.storage.local.set({ [cacheKey()]: state.cache });
         saveMeta();
         if (WISH && state.own) state.wishlist = new Set(items.map((i) => i.k));
         showMessage("");
-        timed("render", () => render());
+        render();
       } catch (err) {
-        lap(`error: ${err.message}`);
         if (!run.stopped) showMessage(`Couldn't cache ${whose}: ${err.message}. ${state.cache ? "Showing the last cached copy." : "Bandcamp's grid is shown instead."}`);
       } finally {
         refreshing = null;
@@ -2384,11 +2391,8 @@
         ui.refresh.disabled = false;
         refreshLabel();
         ui.progress.hidden = true;
-        timed("showStatus", () => showStatus());
-        timed("showGenres", () => showGenres());
-        lap("done");
-        // A long task after this shows as a late "next frame".
-        requestAnimationFrame(() => setTimeout(() => lap("next frame"), 0));
+        showStatus();
+        showGenres();
       }
     }
 
@@ -2506,15 +2510,17 @@
       refreshLabel();
       if (state.cache) showStatus();
       else showStatus(state.own ? "Not cached yet." : `Scan this ${NOUN} to support searching and sorting`);
-      // Another fan's collection or wishlist is only cached when asked the first time (Scan …);
-      // once cached, it's kept up to date like yours.
+      // A collection, yours or another fan's, is read only when asked: the first time in full, then
+      // Refresh reads just the new items (refreshCache's quick path). Nothing on opening the page
+      // (the owner's choice, 2026-12-14: the same for every collection). Another fan's wishlist is
+      // still refreshed on opening when its counts changed.
       // The wishlist is read again on every visit (shown from the cache meanwhile): coming back
       // to the page (the browser's Back) can show Bandcamp's page as it was stored, with the old
       // count, so the count can't tell that items were added. It's small: one request per 500.
       if (WISH && state.own) {
         refreshCache(true);
         followWishlist();
-      } else if (!state.own && state.cache) refreshCache(false);
+      } else if (WISH && state.cache) refreshCache(false);
     }
 
     // The wishlist changed somewhere else on this page or in another tab (a heart in the new
