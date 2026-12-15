@@ -97,8 +97,9 @@ The workflow:
 1. Checks that the tag is `v` + the version in `src/manifest.json`, and that the tagged commit
    is on `main` (push `main` before or with the tag, never after).
 2. Runs `sh scripts/build-xpi.sh` and `sh scripts/build-crx.sh --key <key>` to build the Firefox
-   `.xpi` and Chrome `.crx`. The run fails if the `CHROME_EXTENSION_PRIVATE_KEY` secret isn't
-   set. The tests aren't run: they need Firefox. Run `--test` locally before tagging.
+   `.xpi` and Chrome `.crx`. The run fails if the `CHROME_EXTENSION_PRIVATE_KEY`,
+   `LASTFM_API_KEY` or `LASTFM_API_SECRET` secret isn't set (the Last.fm ones are passed to
+   `scripts/build.mjs` as environment variables, in place of `.env`). The tests aren't run: they need Firefox. Run `--test` locally before tagging.
 3. Creates the release named after the tag, with the tagged commit's message as its notes and
    `ui-enhancements-for-bandcamp-<version>.xpi` and `ui-enhancements-for-bandcamp-<version>.crx`
    attached.
