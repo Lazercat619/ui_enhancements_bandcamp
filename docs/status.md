@@ -27,7 +27,7 @@ Last updated 2026-12-14. Read this first when resuming, after `architecture.md`.
 | Discography details | built; Refresh table and Scan missing 2026-12-13 |
 | Feed filters | built; "Hide what I own" and genre filters are later |
 | New releases tab | built; looking back without limit and the cleanup by months built 2026-12-10, not checked on Bandcamp yet |
-| Player | built (desktop); Discover 2026-12-11; bonus tracks of albums you own and growing feed / Discover queues 2026-12-14 |
+| Player | built (desktop); Discover 2026-12-11; bonus tracks of albums you own and growing feed / Discover queues 2026-12-14; wishlist heart, buy now and scroll to the item playing in the bar 2026-12-14 |
 | Queue several albums | built |
 | Supporter cards | built (public playlists count 2026-12-13); a Follow button on the cards is later |
 | Wishlist folders | built |

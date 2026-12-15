@@ -1380,6 +1380,94 @@ await test("PlayerData.artistMusicUrl: an artist's home page goes to their disco
   }
 });
 
+// --- Scrobbling to Last.fm (src/shared/scrobble.js) --------------------------------------------
+await test("scrobble: Last.fm's rule, longer than 30 s and half the track or 4 minutes", () => {
+  const ok = Scrobble.shouldScrobble;
+  eq([ok(15, 30), ok(30, 30)], [false, false]); // 30 s isn't longer than 30 s
+  eq([ok(15.4, 31), ok(15.5, 31)], [false, true]);
+  eq([ok(239, 1200), ok(240, 1200)], [false, true]); // a long track: 4 minutes, not half
+  eq([ok(100, 0), ok(100, NaN)], [false, false]); // length unknown
+});
+await test("scrobble: the hub's percent setting, still capped at 4 minutes", () => {
+  const ok = Scrobble.shouldScrobble;
+  eq([ok(17, 200, 10), ok(20, 200, 10)], [false, true]);
+  eq([ok(179, 200, 90), ok(180, 200, 90)], [false, true]);
+  eq([ok(199, 200, 100), ok(200, 200, 100)], [false, true]);
+  eq([ok(239, 600, 90), ok(240, 600, 90)], [false, true]); // 90% of 10 minutes: 4 minutes first
+  eq(ok(20, 30, 10), false); // still not for 30 s tracks
+});
+await test("scrobble: a play from the player's release and track", () => {
+  const album = { key: "a1", title: "Album ", artist: "Band", tracks: [] };
+  const started = Date.UTC(2026, 11, 14, 12, 0, 0) + 700;
+  eq(Scrobble.playOf(album, { n: 3, title: "Song" }, started, 201.6),
+    { artist: "Band", track: "Song", album: "Album", trackNumber: 3, duration: 202, timestamp: Date.UTC(2026, 11, 14, 12, 0, 0) / 1000 });
+  // A compilation's track: its own artist, the release's as album artist.
+  const comp = Scrobble.playOf({ ...album, artist: "Various" }, { n: 1, title: "Song", artist: "Someone" }, started, 0);
+  eq([comp.artist, comp.albumArtist, comp.album, "duration" in comp], ["Someone", "Various", "Album", false]);
+  // A single track has no album; a title with " - " isn't split.
+  const single = Scrobble.playOf({ key: "t9", title: "A - B", artist: "Band" }, { n: 1, title: "A - B" }, started, 100);
+  eq([single.track, "album" in single, "trackNumber" in single], ["A - B", false, false]);
+  eq(Scrobble.playOf({ key: "a1", title: "X", artist: "" }, { title: "Song" }, started, 100), null);
+  eq(Scrobble.playOf(album, { title: "" }, started, 100), null);
+  eq(Scrobble.nowPlayingParams({ artist: "a", track: "t", timestamp: 5 }), { artist: "a", track: "t" });
+});
+await test("scrobble: requests are signed over the sorted parameters, without format", () => {
+  const keys = { apiKey: "KEY", secret: "SECRET" };
+  const p = Scrobble.signed("auth.getSession", { token: "TOK", empty: "", none: null }, keys);
+  eq(p.api_sig, Md5.hex("api_keyKEYmethodauth.getSessiontokenTOKSECRET"));
+  eq([p.format, "empty" in p, "none" in p], ["json", false, false]);
+  const s = Scrobble.signed("track.scrobble", { "artist[0]": "B", "track[0]": "T", "timestamp[0]": 7 }, keys, "SK");
+  eq(s.api_sig, Md5.hex("api_keyKEYartist[0]Bmethodtrack.scrobbleskSKtimestamp[0]7track[0]TSECRET"));
+  eq(Scrobble.sign({ b: "2", a: "1", format: "json", callback: "x" }, "S"), Md5.hex("a1b2S"));
+});
+await test("scrobble: a batch's parameters are numbered", () => {
+  eq(Scrobble.batchParams([{ artist: "A", track: "1", timestamp: 10 }, { artist: "B", track: "2", album: "", timestamp: 20 }]),
+    { "artist[0]": "A", "track[0]": "1", "timestamp[0]": "10", "artist[1]": "B", "track[1]": "2", "timestamp[1]": "20" });
+});
+await test("scrobble: the queue drops repeats, plays older than a day, and keeps the newest", () => {
+  const now = Date.UTC(2026, 11, 14);
+  const at = (hoursAgo) => Math.floor(now / 1000) - hoursAgo * 3600;
+  const p = (track, hoursAgo) => ({ artist: "A", track, timestamp: at(hoursAgo) });
+  let q = Scrobble.enqueue([], p("x", 1), now);
+  q = Scrobble.enqueue(q, p("x", 1), now); // the same play twice
+  eq(q.length, 1);
+  q = Scrobble.enqueue([p("old", 24), p("y", 23)], p("z", 0), now);
+  eq(q.map((e) => e.track), ["y", "z"]);
+  const many = Array.from({ length: Scrobble.MAX_QUEUE + 5 }, (_, i) => ({ artist: "A", track: String(i), timestamp: at(12) + i }));
+  const kept = Scrobble.prune(many, now);
+  eq([kept.length, kept[0].track], [Scrobble.MAX_QUEUE, "5"]);
+});
+await test("scrobble: Last.fm's errors say what to do", () => {
+  const k = Scrobble.errorKind;
+  eq([k(9), k(10), k(26), k(13)], ["session", "key", "key", "key"]);
+  eq([k(0), k(11), k(16), k(29), k(-503)], ["retry", "retry", "retry", "retry", "retry"]);
+  eq([k(6), k(4)], ["drop", "drop"]);
+});
+await test("scrobble: calls go by GET for auth, POST otherwise, and errors carry Last.fm's code", async () => {
+  const keys = { apiKey: "KEY", secret: "SECRET" };
+  const seen = [];
+  const answer = (body, status = 200) => async (url, init) => {
+    seen.push({ url, init });
+    return new Response(JSON.stringify(body), { status });
+  };
+  eq(await Scrobble.call("auth.getToken", {}, { keys, fetchImpl: answer({ token: "T" }) }), { token: "T" });
+  eq([seen[0].init, new URL(seen[0].url).searchParams.get("method")], [undefined, "auth.getToken"]);
+  await Scrobble.call("track.scrobble", { "artist[0]": "A" }, { keys, sk: "SK", fetchImpl: answer({ scrobbles: {} }) });
+  eq([seen[1].url, seen[1].init.method, seen[1].init.body.get("sk"), seen[1].init.body.get("format")], [Scrobble.API, "POST", "SK", "json"]);
+  const failure = async (fetchImpl) => Scrobble.call("track.scrobble", {}, { keys, fetchImpl }).then(() => null, (err) => [err.code, err.kind]);
+  eq(await failure(answer({ error: 9, message: "Invalid session key" }, 403)), [9, "session"]);
+  eq(await failure(async () => { throw new TypeError("offline"); }), [0, "retry"]);
+  eq(await failure(async () => new Response("<html>", { status: 503 })), [-503, "retry"]);
+  eq(Scrobble.available(keys), true);
+  eq(Scrobble.available({ apiKey: "", secret: "" }), false);
+  eq(Scrobble.authUrl("a b", keys), "https://www.last.fm/api/auth/?api_key=KEY&token=a%20b");
+});
+await test("PlayerData: a compilation's tracks keep their own artist", () => {
+  const r = PlayerData.releaseFromTralbum({ id: 1, url: "https://x.bandcamp.com/album/y", artist: "Various", current: { title: "Y" },
+    trackinfo: [{ title: "A", artist: "Someone" }, { title: "B", artist: "Various" }, { title: "C", artist: null }] }, "");
+  eq(r.tracks.map((t) => t.artist ?? null), ["Someone", null, null]);
+});
+
 print(`\n${report.passed} passed, ${report.failed.length} failed`, report.failed.length ? "fail" : "");
 await fetch("/__result", { method: "POST", body: JSON.stringify(report) }).catch(() => {});
 

@@ -106,6 +106,7 @@ in memory; everything lasting is in `storage.local`.
 | `artists.js` | `artist:get` | An artist's or label's name, location, genre and releases (artist cards). |
 | `player-host.js` | `player:command`, `player:ready`, `player:tracklist`, `platform:storage` (Chrome) | Passes the player bars' commands to the audio host (Firefox: the Player tab; Chrome: an offscreen document), opening it when needed and closing it with the last Bandcamp tab; an album's whole track list from Bandcamp's player data, for the custom album page's bonus tracks. In Chrome it also answers the offscreen document's storage reads and writes, for the player's keys only (`Platform.storageKeysAllowed`). |
 | `playlists.js` | `playlist:*` | Edit playlists through Bandcamp's Subsonic server: reads (or, from the hub's switch, makes) your Subsonic login, lists, reads, saves (one whole-list replace, sent as `songId[]`, read back), adds, deletes and restores playlists, and checks ownership (Subsonic answers only for your collection). Keeps a backup before each change. Uses `shared/md5.js` for Subsonic's token. |
+| `scrobble.js` | `scrobble:nowPlaying`, `scrobble:add`, `scrobble:flush` (a 15-minute alarm while scrobbles wait, startup) | Scrobbling to Last.fm: the Player tab says what plays and what has been listened to enough (`shared/scrobble.js` decides); this sends them with the session key the hub got when you connected, only while scrobbling is on and (Firefox) the optional data permission is granted. Scrobbles that fail wait in `scrobbleQueue`; a revoked session is forgotten. |
 | `downloads.js` | `download:*` | Saves bulk downloads with the `downloads` API, under `Bandcamp/Artist - Title.ext`. |
 | `content-scripts.js` | (storage changes) | Registers the enabled features' scripts. |
 | `scan-lock.js` | `scan:begin`, `scan:alive`, `scan:end` | One scan at a time across tabs (the collection view's Read / Refresh and Read missing items details, the discography table's Scan releases / Scan missing / Rescan all): the holder (tab, what, title) in `storage.session`, renewed every 10 s by its tab (`shared/scan-lock.js`), free once 30 s old or when its tab closes; a scan asked for meanwhile doesn't start and says which tab is scanning. |
@@ -170,6 +171,8 @@ counts as other data.
 | `player:state` | state | the player's queue and position |
 | `playlistBackup:<playlist id>` | user data | each playlist as it was before the extension's latest change to it (one per playlist), restored from the hub |
 | `subsonicLogin` (storage.session) | secret | your Subsonic login, in memory only (gone when Firefox closes; content scripts can't read storage.session) |
+| `lastfmSession` | secret | your Last.fm session key and user name (`{ key, name }`), from the hub's Connect; never logged or synced, sent only to ws.audioscrobbler.com; removed by Disconnect or when Last.fm says it was revoked |
+| `scrobbleQueue`, `lastfmStatus` | state | scrobbles not sent yet (at most a day old, 2,000); the last problem and how many were sent, for the hub |
 | `scanLock` (storage.session) | state | the tab holding the scan lock (`background/scan-lock.js`) |
 | `…State` (e.g. `collectionViewState`) | state | remembered sorts and filters |
 
@@ -199,6 +202,11 @@ counts as other data.
 - **Play buttons** go through one decision, `PlayerData.playDecision`: the release playing
   toggles; one already queued is jumped to; otherwise it replaces a queue of one release, or asks
   (Clear queue and play / Add to end) when more are queued. Covered by unit tests.
+- **Scrobbling** (`shared/scrobble.js`, `background/scrobble.js`): the Player tab tells the
+  background what starts playing and what has been listened to enough (Last.fm's rule: longer than
+  30 s, half the track or 4 minutes), only while `scrobbling.enabled`. The Last.fm API key and
+  secret aren't in the repository: `scripts/build.mjs` writes them from `.env` into the built
+  `shared/lastfm-keys.js` (empty in `src/`, so scrobbling is unavailable when loading `src/`).
 - **Play counts** (for sorting and the "listened" rule) count a play after 30 s, or half a short
   track.
 

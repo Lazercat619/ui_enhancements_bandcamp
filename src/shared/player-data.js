@@ -4,7 +4,7 @@
 //
 // A release in the queue: { key: "a123", url, title, artist, art (cover URL), tracks: [{ n,
 // title, d (seconds), id, file (stream address, or null if the artist turned streaming off),
-// link (track page) }] }. Stream addresses expire, so the Player tab reads them again when
+// link (track page), artist (only when the track's differs from the release's: a compilation) }] }. Stream addresses expire, so the Player tab reads them again when
 // it needs them; the stored queue keeps them only as a hint.
 // The playing position: at = { r: index in the queue, t: index in that release's tracks }.
 (() => {
@@ -22,6 +22,12 @@
     return releaseFromTralbum(data, pageUrl);
   }
 
+  // { artist } when a track names its own artist, other than the release's; else nothing.
+  function trackArtist(own, releaseArtist) {
+    const name = typeof own === "string" ? own.trim() : "";
+    return name && name !== String(releaseArtist ?? "").trim() ? { artist: name } : {};
+  }
+
   function releaseFromTralbum(data, pageUrl) {
     const type = data.item_type === "track" ? "t" : "a";
     const origin = new URL(data.url || pageUrl).origin;
@@ -32,6 +38,7 @@
       id: t.track_id ?? t.id ?? null,
       file: t.file?.["mp3-128"] ?? null,
       link: t.title_link ? new URL(t.title_link, origin).href : null,
+      ...trackArtist(t.artist, data.artist), // a compilation's (for scrobbling, shared/scrobble.js)
     }));
     return {
       key: `${type}${data.id}`,
@@ -62,6 +69,7 @@
       id: t.id ?? null,
       file: t.isStreamingDisabled ? null : t.streamUrl ?? null,
       link: t.url ?? null,
+      ...trackArtist(t.artistName, tracklist.attribution?.name ?? list[0].artistName),
     }));
     const art = tracklist.imageId ?? list[0].artId;
     return {

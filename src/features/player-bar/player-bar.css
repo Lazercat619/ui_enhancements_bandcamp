@@ -1,6 +1,6 @@
 /* Persistent player (docs/plan-player.md): room for the bar, and the play buttons on album and
    track pages. The bar itself is styled inside its shadow root (player-bar.js). */
-html[data-bct-player] body { padding-bottom: 50px !important; }
+html[data-bct-player] body { padding-bottom: 62px !important; }
 
 .bct-pb-row { display: flex; gap: 8px; margin: 8px 0 4px; }
 .bct-pb-row[hidden] { display: none; }

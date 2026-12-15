@@ -308,15 +308,60 @@
     return { tracks: data.tracks.filter((t) => t.track_id != null).map((t) => ({ id: t.track_id, title: t.title ?? "", num: t.track_num ?? null })) };
   }
 
-  // After a wishlist heart is clicked on a page: keep the stored list in step.
+  // After a wishlist heart is clicked on a page: keep the stored lists in step (the library's,
+  // and the player bar's session copy, below).
   async function setWishlisted({ key, on }) {
+    const change = (keys) => {
+      const list = new Set(keys);
+      if (on) list.add(key); else list.delete(key);
+      return [...list];
+    };
+    const { [SESSION_WISHLIST]: kept } = await browser.storage.session.get(SESSION_WISHLIST);
+    if (kept?.keys) await browser.storage.session.set({ [SESSION_WISHLIST]: { ...kept, keys: change(kept.keys) } });
     const { library } = await browser.storage.local.get("library");
     if (!library) return { ok: false };
-    const list = new Set(library.wishlist);
-    if (on) list.add(key); else list.delete(key);
-    library.wishlist = [...list];
+    library.wishlist = change(library.wishlist);
     await browser.storage.local.set({ library });
     return { ok: true };
+  }
+
+  // The player bar's wishlist heart (docs/plan-player.md, 2026-12-14): your wishlist's keys,
+  // from the stored library when it's this fan's; otherwise read from Bandcamp once per browser
+  // session (500 a request, 1 s apart) and kept in storage.session, where the library isn't
+  // touched (an owned list left empty would read as "you own nothing"). A failed read isn't
+  // tried again that session either. { fanId, keys } or { keys: null }. A page that doesn't say
+  // who's logged in (Discover) sends no fanId: the stored library's, else this session's read.
+  const SESSION_WISHLIST = "playerWishlist";
+  let wishlistReading = null;
+  async function wishlistOnce({ fanId }) {
+    const { library } = await browser.storage.local.get("library");
+    const { [SESSION_WISHLIST]: kept } = await browser.storage.session.get(SESSION_WISHLIST);
+    if (fanId == null) {
+      if (library?.fanId != null) return { fanId: library.fanId, keys: library.wishlist ?? [] };
+      return kept?.keys ? { fanId: kept.fanId, keys: kept.keys } : { keys: null };
+    }
+    if (!/^\d+$/.test(String(fanId))) return { keys: null };
+    if (String(library?.fanId) === String(fanId)) return { fanId, keys: library.wishlist ?? [] };
+    if (String(kept?.fanId) === String(fanId)) return { fanId, keys: kept.keys ?? null };
+    wishlistReading ??= (async () => {
+      let keys = [];
+      try {
+        let token = null;
+        for (;;) {
+          const page = await libraryPage({ kind: "wishlist_items", fanId, token });
+          keys.push(...page.keys);
+          if (!page.more) break;
+          token = page.token;
+          await sleep(1000);
+        }
+      } catch (err) {
+        console.warn(`Player: your wishlist couldn't be read: ${err.message}`);
+        keys = null;
+      }
+      await browser.storage.session.set({ [SESSION_WISHLIST]: { fanId, keys } });
+      return { fanId, keys };
+    })().finally(() => { wishlistReading = null; });
+    return wishlistReading;
   }
 
   Platform.onMessage((message, sender) => {
@@ -330,6 +375,7 @@
       case "library:progress": return libraryProgress(message);
       case "library:save": return saveLibrary(message);
       case "library:wishlisted": return setWishlisted(message);
+      case "library:wishlistOnce": return wishlistOnce(message);
       case "frame:post": return framePost(message, sender);
       case "collection:item": return collectionItem(message);
       case "collection:favCandidates": return favCandidates(message);

@@ -892,10 +892,16 @@
       ui.refresh.disabled = false;
       if (lock.busy) return showMessage(ScanLock.busyText(lock.busy));
       try {
-        // Another fan's collection or wishlist not cached yet: "Scan …" caches it, then reads its
-        // details are read separately by the dedicated action.
-        await refreshCache(true, true);
+        // Refresh reads the details (genres, release date, length, price) of the items it finds
+        // new, under the same lock. Not the first read: a whole collection's details take a
+        // request each, so those stay with "Read missing items details".
+        const before = state.cache ? new Set(state.cache.items.map((item) => item.k)) : null;
+        const run = await refreshCache(true, true);
         refreshLabel();
+        if (before && run && !run.stopped && state.cache) {
+          const fresh = state.cache.items.filter((item) => !before.has(item.k) && !state.genres[item.k]);
+          if (fresh.length) await readDetails(new Set(fresh.map((item) => item.k)));
+        }
       } finally {
         lock.release();
       }
@@ -917,8 +923,8 @@
       ui.refresh.classList.remove("bct-cv-stop");
       if (first) ui.details.hidden = true; // nothing read yet: showGenres shows it once there are items
       ui.refresh.title = first
-        ? `Reads the items in this ${NOUN} then reads the genre tags from each item.`
-        : `Reads the ${NOUN} items again to find new items.`;
+        ? `Reads the items in this ${NOUN}.`
+        : `Reads the ${NOUN} items again to find new items, and reads the new items' details.`;
     }
 
     let genresTimer = null;
@@ -1001,9 +1007,10 @@
       }
     }
 
-    async function readDetails() {
+    // only: a Set of keys (Refresh's new items) to read; otherwise every item not read yet.
+    async function readDetails(only = null) {
       const delay = (await Toolkit.load()).scanSettings?.delay ?? 1000;
-      const todo = state.cache?.items.filter((i) => !state.genres[i.k]) ?? [];
+      const todo = state.cache?.items.filter((i) => !state.genres[i.k] && (!only || only.has(i.k))) ?? [];
       if (scanning || !todo.length || state.fetching) return;
       const run = scanning = { stopped: false, interrupted: false };
       // Left for another page with the page kept in the back-forward cache: a request in flight is
@@ -1165,7 +1172,7 @@
       status.setAttribute("aria-live", "polite");
       const refresh = el("button", "bct-cv-button", "Refresh");
       refresh.type = "button";
-      refresh.title = `Reads the ${WISH ? "wishlist" : "collection"} items again to find new items.`;
+      refresh.title = `Reads the ${WISH ? "wishlist" : "collection"} items again to find new items, and reads the new items' details.`;
       refresh.addEventListener("click", refreshNow);
       const details = el("button", "bct-cv-button", "Read missing items details");
       details.type = "button";
@@ -2511,6 +2518,7 @@
         if (WISH && state.own) state.wishlist = new Set(items.map((i) => i.k));
         showMessage("");
         render();
+        return run; // read and saved: refreshNow reads the new items' details
       } catch (err) {
         if (!run.stopped) showMessage(`Couldn't cache ${whose}: ${err.message}. ${state.cache ? "Showing the last cached copy." : "Bandcamp's grid is shown instead."}`);
       } finally {

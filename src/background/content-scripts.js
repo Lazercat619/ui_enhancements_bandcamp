@@ -70,7 +70,7 @@
       js: ["features/playlists/playlists.js", "features/playlists/playlist-editor.js"],
       css: ["features/playlists/playlists.css"],
     },
-    player: { sites: [BANDCAMP, ARTISTS], lib: ["shared/player-data.js"], js: ["features/player-bar/player-bar.js"], css: ["features/player-bar/player-bar.css"] },
+    player: { sites: [BANDCAMP, ARTISTS], lib: ["shared/player-data.js", "shared/bandcamp-frame.js", "shared/wishlist.js"], js: ["features/player-bar/player-bar.js"], css: ["features/player-bar/player-bar.css"] },
   };
   const PREFIX = "bct-";
 

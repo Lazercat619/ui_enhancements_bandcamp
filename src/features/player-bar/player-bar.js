@@ -51,21 +51,35 @@
 
   const CSS = `
     :host { all: initial; }
-    .bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2147483000; height: 48px; display: flex; align-items: center; gap: 10px;
+    .bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2147483000; height: 60px; display: flex; align-items: center; gap: 10px;
       padding: 0 12px; box-sizing: border-box; font: 13px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif;
       background: rgba(250, 250, 250, 0.97); color: #222; border-top: 1px solid #ddd; box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.08); }
     @media (prefers-color-scheme: dark) {
       .bar, .queue { background: rgba(28, 28, 30, 0.97); color: #eee; border-color: #444; }
       .sub, .time { color: #aaa !important; }
+      .buy, .bar .heart { color: #4cc3e6 !important; }
+      .bar .heart.on { color: #f0884a !important; }
       button { color: #eee !important; }
       .queue li:hover { background: rgba(255, 255, 255, 0.08) !important; }
     }
-    img { width: 36px; height: 36px; object-fit: cover; border-radius: 2px; flex: none; background: #ccc; }
-    .info { min-width: 0; width: 220px; flex: none; }
+    .art { flex: none; display: block; line-height: 0; }
+    img { width: 44px; height: 44px; object-fit: cover; border-radius: 2px; flex: none; background: #ccc; }
+    /* The title and artist: a fixed 240px, so the play controls don't move from track to track;
+       the seek bar takes the rest (2026-12-14, the user). */
+    .info { min-width: 0; width: 240px; flex: 0 1 240px; }
     .title, .sub { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: inherit; text-decoration: none; }
     .title { font-weight: 600; }
-    .title:hover, .sub:hover { text-decoration: underline; }
+    .title:hover, .sub:hover, .buy:hover, .heart:hover { text-decoration: underline; }
     .sub { color: #666; font-size: 12px; }
+    /* "buy now · ♥ in wishlist" on a third line, under the artist, as on Bandcamp's own bar
+       (2026-12-14, the user: the bar 60px tall for it). */
+    .links { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: #888; }
+    .bar .links[hidden], .bar .links [hidden] { display: none; }
+    .buy { color: #1a8fb0; text-decoration: none; }
+    .bar .heart { all: unset; cursor: pointer; color: #1a8fb0 !important; font-size: 12px; }
+    .bar .heart.on { color: #d9692b !important; }
+    .bar .heart:disabled { cursor: progress; opacity: 0.6; }
+    .bar .heart:focus-visible { outline: 2px solid #1da0c3; }
     button { all: unset; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%;
       font-size: 15px; color: #222; flex: none; }
     button:hover { background: rgba(127, 127, 127, 0.18); }
@@ -78,7 +92,7 @@
     .vol { width: 80px; flex: none; }
     .msg { color: #c0392b; font-size: 12px; max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     input[type=range] { accent-color: #1da0c3; }
-    .queue { position: fixed; right: 12px; bottom: 56px; z-index: 2147483000; width: max-content; min-width: 360px; max-width: calc(100vw - 24px); max-height: 60vh; overflow: auto; box-sizing: border-box;
+    .queue { position: fixed; right: 12px; bottom: 68px; z-index: 2147483000; width: max-content; min-width: 360px; max-width: calc(100vw - 24px); max-height: 60vh; overflow: auto; box-sizing: border-box;
       background: #fff; color: #222; border: 1px solid #ddd; border-radius: 6px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2); padding: 8px 0;
       font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; }
     .queue h3 { font-size: 12px; margin: 8px 12px 4px; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
@@ -109,7 +123,7 @@
     .queue li.single .x { width: var(--x-w, auto); margin-left: 4px; flex: none; text-align: center; }
     .queue .tools { display: flex; justify-content: flex-end; gap: 6px; padding: 0 12px 4px; }
     .queue .tools button { width: auto; height: auto; padding: 3px 10px; border-radius: 4px; border: 1px solid #bbb; font-size: 12px; }
-    .ask { position: fixed; left: 50%; bottom: 56px; transform: translateX(-50%); z-index: 2147483001; box-sizing: border-box; max-width: calc(100vw - 24px);
+    .ask { position: fixed; left: 50%; bottom: 68px; transform: translateX(-50%); z-index: 2147483001; box-sizing: border-box; max-width: calc(100vw - 24px);
       display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 12px;
       background: #fff; color: #222; border: 1px solid #ddd; border-radius: 6px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
       font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -132,10 +146,20 @@
     bar.setAttribute("aria-label", "Player");
     const art = el("img");
     art.alt = "";
+    const artLink = el("a", "art");
+    artLink.append(art);
     const info = el("div", "info");
     const title = el("a", "title");
     const sub = el("a", "sub");
-    info.append(title, sub);
+    // "buy now" (or "you own this") and the wishlist heart, as on Bandcamp's own bar.
+    const links = el("span", "links");
+    const buy = el("a", "buy");
+    const heart = button("heart", "Add to your wishlist", "", toggleWishlist);
+    const heartSep = el("span", null, " · ");
+    links.append(buy, heartSep, heart);
+    info.append(title, sub, links);
+    // The cover, title and artist scroll to the item playing when it's on this page.
+    for (const link of [artLink, title, sub]) link.addEventListener("click", scrollToPlaying);
     const prev = button("", "Previous", "⏮", () => send("prev"));
     const play = button("play", "Play", null, () => send("toggle"));
     setIcon(play, "play");
@@ -162,7 +186,7 @@
     vol.addEventListener("input", () => send("volume", { volume: Number(vol.value) }));
     const queueButton = button("", "Queue", "☰", () => { queue.hidden = !queue.hidden; drawQueue(); });
     const close = button("", "Close the player (stops the music)", "✕", () => send("stop"));
-    bar.append(art, info, prev, play, next, seek, msg, vol, queueButton, close);
+    bar.append(artLink, info, prev, play, next, seek, msg, vol, queueButton, close);
     const queue = el("div", "queue");
     queue.hidden = true;
     shadow.append(style, bar, queue);
@@ -174,7 +198,7 @@
       }
     });
     (document.body ?? root).append(host);
-    ui = { host, bar, art, title, sub, play, range, elapsed, total, msg, vol, queue, isDragging: () => dragging };
+    ui = { host, bar, art, artLink, title, sub, links, buy, heartSep, heart, play, range, elapsed, total, msg, vol, queue, isDragging: () => dragging };
   }
 
   function showError(text) {
@@ -203,6 +227,9 @@
     ui.title.href = t?.link ?? r?.url ?? "#";
     ui.sub.textContent = [r?.artist, r && r.tracks.length > 1 ? r.title : null].filter(Boolean).join(" · ");
     ui.sub.href = r?.url ?? "#";
+    ui.artLink.href = r?.url ?? "#";
+    drawLinks();
+    loadWishlist();
     setIcon(ui.play, state.playing ? "pause" : "play");
     ui.play.title = state.playing ? "Pause" : "Play";
     ui.play.setAttribute("aria-label", ui.play.title);
@@ -1332,9 +1359,152 @@
     if (enabled && state?.playing && event.target instanceof HTMLMediaElement) send("pause");
   }, true);
 
+  // ---- Wishlist heart and "buy now" (docs/plan-player.md, 2026-12-14) ----
+  // Under the title, as on Bandcamp's own bar: "buy now" (the release's page; "you own this" when
+  // it's yours) and a heart that adds the playing release to your wishlist or removes it. Owned
+  // and wishlisted come from the stored library (background/releases.js) when it's yours;
+  // otherwise the background reads your wishlist once a session (library:wishlistOnce).
+  const wish = { fan: null, asked: false, keys: null, owned: null, busy: false };
+
+  // The logged-in fan from the page's data: null when it says nobody is; undefined on a page
+  // that doesn't say (Discover), where the background answers with the fan it knows.
+  function pageFan() {
+    const node = document.getElementById("pagedata");
+    if (!node) return undefined;
+    try {
+      return JSON.parse(node.dataset.blob || "{}").identities?.fan?.id ?? null;
+    } catch {
+      return undefined;
+    }
+  }
+
+  function useLibrary(library) {
+    if (!library || String(library.fanId) !== String(wish.fan)) return false;
+    wish.keys = new Set(library.wishlist ?? []);
+    wish.owned = new Set(library.owned ?? []);
+    return true;
+  }
+
+  async function loadWishlist() {
+    if (wish.asked) return;
+    wish.asked = true;
+    const fan = pageFan();
+    if (fan === null) return; // logged out
+    const { library } = await browser.storage.local.get("library");
+    wish.fan = fan ?? library?.fanId ?? null;
+    if (!useLibrary(library)) {
+      const answer = await browser.runtime.sendMessage({ type: "library:wishlistOnce", fanId: wish.fan }).catch(() => null);
+      if (answer?.keys && !wish.keys) {
+        wish.fan = answer.fanId;
+        wish.keys = new Set(answer.keys);
+      }
+    }
+    drawLinks();
+  }
+
+  // The keys the heart looks at: the release's, and the playing track's own (a track can be on
+  // the wishlist by itself). A click changes the one that's on, else the release's.
+  function wishKeys() {
+    const { r, t } = current();
+    const release = /^[at]\d+$/.test(r?.key ?? "") ? r.key : null;
+    const track = t?.id != null && `t${t.id}` !== release ? `t${t.id}` : null;
+    return { r, release, track };
+  }
+
+  function drawLinks() {
+    if (!ui) return;
+    const { r, release, track } = wishKeys();
+    if (!r?.url) {
+      ui.links.hidden = true;
+      return;
+    }
+    const owned = r.owned === true || Boolean(release && wish.owned?.has(release));
+    ui.links.hidden = false;
+    ui.buy.textContent = owned ? "you own this" : "buy now";
+    ui.buy.href = r.url;
+    ui.buy.title = owned ? "You own this: open its page" : "Open its page to buy it";
+    const showHeart = !owned && Boolean(release) && Boolean(wish.keys);
+    ui.heart.hidden = ui.heartSep.hidden = !showHeart;
+    if (!showHeart) return;
+    const on = wish.keys.has(release) || Boolean(track && wish.keys.has(track));
+    ui.heart.textContent = on ? "♥ in wishlist" : "♡ wishlist";
+    ui.heart.classList.toggle("on", on);
+    const label = on ? "Remove from your wishlist" : "Add to your wishlist";
+    ui.heart.title = label;
+    ui.heart.setAttribute("aria-label", label);
+    ui.heart.disabled = wish.busy;
+  }
+
+  // Changes at once, and back if Bandcamp refuses (the reason in the bar's message).
+  async function toggleWishlist() {
+    const { r, release, track } = wishKeys();
+    if (!release || !wish.keys || wish.busy) return;
+    const key = wish.keys.has(release) ? release : track && wish.keys.has(track) ? track : release;
+    const on = !wish.keys.has(key);
+    const show = (value) => {
+      if (value) wish.keys.add(key); else wish.keys.delete(key);
+      drawLinks();
+    };
+    wish.busy = true;
+    show(on);
+    try {
+      await Wishlist.set({ fanId: wish.fan, key, bandId: null, url: r.url, on });
+      browser.runtime.sendMessage({ type: "library:wishlisted", key, on }).catch(() => {});
+    } catch (err) {
+      show(!on);
+      showError(`Couldn't ${on ? "add it to" : "remove it from"} your wishlist: ${err.message}`);
+    } finally {
+      wish.busy = false;
+      drawLinks();
+    }
+  }
+
+  // ---- Cover, title and artist: to the item playing on this page (2026-12-14) ----
+  // As on Bandcamp's own bar: on the music feed, Discover, your wishlist tab and the new releases
+  // tab, a click scrolls the page to the item playing instead of opening its page. When it isn't
+  // on the page (or anywhere else) the link opens as before; Ctrl, Shift or the middle button too.
+  function playingItemOnPage() {
+    const { r, t } = current();
+    if (!r) return null;
+    const shown = (node) => Boolean(node?.getClientRects().length);
+    const same = (key, url) => (r.key && key ? key === r.key : Boolean(url && r.url && PlayerData.samePage(url, r.url)));
+    if (discoverPage()) {
+      const id = t?.id ?? (r.pick !== "featured" ? r.pick : null);
+      for (const li of document.querySelectorAll("#DiscoverApp li.results-grid-item")) {
+        if (!shown(li)) continue;
+        const trackid = li.querySelector("button.play-pause-button[trackid]")?.getAttribute("trackid");
+        if (id != null && trackid === String(id)) return li;
+        const item = discoverItem(li);
+        if (id == null && item && same(item.key, item.url)) return li;
+      }
+      return null;
+    }
+    for (const li of document.querySelectorAll("li.story")) {
+      const item = shown(li) && feedItem(li);
+      if (item && same(item.key, item.url)) return li;
+    }
+    for (const li of document.querySelectorAll("#wishlist-items li.collection-item-container")) {
+      if (shown(li) && same(itemKey(li), li.querySelector("a.item-link")?.href)) return li;
+    }
+    // Your wishlist in the toolkit view, and the new releases tab: items by key.
+    for (const li of document.querySelectorAll(".bct-cv.bct-cv-wish .bct-cv-grid > li[data-key], .bct-nr-grid > li[data-key]")) {
+      if (shown(li) && r.key && li.dataset.key === r.key) return li;
+    }
+    return null;
+  }
+  function scrollToPlaying(event) {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const item = playingItemOnPage();
+    if (!item) return;
+    event.preventDefault();
+    item.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
   // ---- State and settings ----
 
   browser.storage.onChanged.addListener((changes, area) => {
+    // A heart clicked elsewhere (new releases, the discography table, the toolkit view).
+    if (area === "local" && changes.library && wish.fan != null && !wish.busy && useLibrary(changes.library.newValue)) drawLinks();
     if (area !== "local" || !(KEY in changes)) return;
     const was = state?.playing;
     state = changes[KEY].newValue ?? null;
