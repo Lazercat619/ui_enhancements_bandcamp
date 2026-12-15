@@ -64,7 +64,16 @@ jobs:
         run: |
           xpi="dist/ui-enhancements-for-bandcamp-${GITHUB_REF_NAME#v}.xpi"
           zip="dist/ui-enhancements-for-bandcamp-${GITHUB_REF_NAME#v}-chrome.zip"
-          git log -1 --format=%B "$GITHUB_SHA" > release-notes.md
+          # An annotated tag's message (without its first line) becomes the notes; a lightweight
+          # tag falls back to the tagged commit's message. actions/checkout can fetch the tag as
+          # lightweight, so fetch the tag object itself first.
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          if [ "$(git cat-file -t "$GITHUB_REF_NAME")" = tag ]; then
+            git tag -l --format='%(contents:body)' "$GITHUB_REF_NAME" > release-notes.md
+          fi
+          if [ ! -s release-notes.md ] || ! grep -q '[^[:space:]]' release-notes.md; then
+            git log -1 --format=%B "$GITHUB_SHA" > release-notes.md
+          fi
           gh release create "$GITHUB_REF_NAME" "$xpi" "$zip" \
             --title "$GITHUB_REF_NAME" \
             --notes-file release-notes.md \

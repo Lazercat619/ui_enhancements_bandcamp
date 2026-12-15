@@ -101,6 +101,14 @@ git tag v0.4.9                            # the commit on main with version 0.4.
 git push --atomic origin main v0.4.9      # main and the tag together
 ```
 
+For release notes with bullet points, make an annotated tag: the first line is its subject
+(the release is titled with the tag name anyway), the rest is the notes, in Markdown. Git drops
+lines starting with `#` unless you add `--cleanup=verbatim`; check with `git tag -n99 v0.4.9`.
+
+```sh
+git tag -a v0.4.9 -F tag-notes.md         # tag-notes.md: "v0.4.9", a blank line, then "- item" lines
+```
+
 The workflow:
 
 1. Checks that the tag is `v` + the version in `src/manifest.json`, and that the tagged commit
@@ -109,7 +117,9 @@ The workflow:
    `.xpi` and the Chrome `.zip` (the package the Chrome Web Store takes; no `.crx` since
    2026-12-15). The run fails if the `LASTFM_API_KEY` or `LASTFM_API_SECRET` secret isn't set (the Last.fm ones are passed to
    `scripts/build.mjs` as environment variables, in place of `.env`). The tests aren't run: they need Firefox. Run `--test` locally before tagging.
-3. Creates the release named after the tag, with the tagged commit's message as its notes and
+3. Creates the release named after the tag, with the notes taken from an annotated tag's message
+   (all but its first line, rendered as Markdown) or, for a lightweight tag or one with only a
+   subject line, from the tagged commit's message, and
    `ui-enhancements-for-bandcamp-<version>.xpi` and
    `ui-enhancements-for-bandcamp-<version>-chrome.zip` attached.
 
