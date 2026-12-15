@@ -32,11 +32,14 @@
 
   // A play from the player's queue entry (PlayerData) and track. A compilation's track has its own
   // artist (Bandcamp's trackinfo `artist`): it's the track's artist, the release's the album
-  // artist. Titles are sent as Bandcamp shows them, never split at " - " (decided 2026-12-14).
-  // A single track (key t…) has no album. Null when there's nothing to name it by.
+  // artist. A label's release often names the artist in the title instead ("Bassosula - Lake"
+  // by "dream schemes audio"): split at the first " - " into artist and track (the owner's
+  // choice, 2026-12-14, replacing "never split"), see splitTitle. A single track (key t…) has
+  // no album. Null when there's nothing to name it by.
   function playOf(release, track, startedAt, duration) {
-    const artist = (track?.artist || release?.artist || "").trim();
-    const title = (track?.title || "").trim();
+    const split = splitTitle(release, track);
+    const artist = (split?.artist || track?.artist || release?.artist || "").trim();
+    const title = (split?.title || track?.title || "").trim();
     if (!artist || !title) return null;
     const play = { artist, track: title };
     const album = String(release.key ?? "").startsWith("a") ? (release.title || "").trim() : "";
@@ -48,6 +51,27 @@
     if (duration > 0 && Number.isFinite(duration)) play.duration = Math.round(duration);
     play.timestamp = Math.floor(startedAt / 1000);
     return play;
+  }
+
+  // "Artist - Title" in a track's title: { artist, title }, or null to send the title as it is.
+  // Split when the title starts with the track's own artist, or, with no track artist, when
+  // every track of the release is named that way (so "Love - Hate" on an ordinary album stays).
+  const SEP = " - ";
+  function partsOf(title) {
+    const text = String(title ?? "").trim();
+    const at = text.indexOf(SEP);
+    if (at <= 0) return null;
+    const artist = text.slice(0, at).trim();
+    const rest = text.slice(at + SEP.length).trim();
+    return artist && rest ? { artist, title: rest } : null;
+  }
+  function splitTitle(release, track) {
+    const parts = partsOf(track?.title);
+    if (!parts) return null;
+    const own = (track?.artist || "").trim();
+    if (own) return parts.artist.toLowerCase() === own.toLowerCase() ? { artist: own, title: parts.title } : null;
+    const tracks = (release?.tracks ?? []).filter((t) => t?.title);
+    return tracks.every((t) => partsOf(t.title)) ? parts : null;
   }
 
   // ---- Requests -------------------------------------------------------------------------------

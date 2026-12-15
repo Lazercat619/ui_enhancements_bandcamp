@@ -1404,9 +1404,21 @@ await test("scrobble: a play from the player's release and track", () => {
   // A compilation's track: its own artist, the release's as album artist.
   const comp = Scrobble.playOf({ ...album, artist: "Various" }, { n: 1, title: "Song", artist: "Someone" }, started, 0);
   eq([comp.artist, comp.albumArtist, comp.album, "duration" in comp], ["Someone", "Various", "Album", false]);
-  // A single track has no album; a title with " - " isn't split.
+  // A single track has no album; its "A - B" title is split into artist and track.
   const single = Scrobble.playOf({ key: "t9", title: "A - B", artist: "Band" }, { n: 1, title: "A - B" }, started, 100);
-  eq([single.track, "album" in single, "trackNumber" in single], ["A - B", false, false]);
+  eq([single.artist, single.track, single.albumArtist, "album" in single, "trackNumber" in single], ["A", "B", undefined, false, false]);
+  // A label's release with the artist in every title: split, the label is the album artist.
+  const label = { key: "a5", title: "Comp", artist: "dream schemes audio",
+    tracks: [{ n: 1, title: "Bassosula - Lake" }, { n: 2, title: "Other One - Song - Remix" }] };
+  const lake = Scrobble.playOf(label, label.tracks[0], started, 100);
+  eq([lake.artist, lake.track, lake.albumArtist, lake.album], ["Bassosula", "Lake", "dream schemes audio", "Comp"]);
+  eq(Scrobble.playOf(label, label.tracks[1], started, 100).track, "Song - Remix");
+  // Not every title has " - ": an ordinary album, nothing split.
+  const plain = { ...album, tracks: [{ n: 1, title: "Love - Hate" }, { n: 2, title: "Song" }] };
+  eq([Scrobble.playOf(plain, plain.tracks[0], started, 100).artist, Scrobble.playOf(plain, plain.tracks[0], started, 100).track], ["Band", "Love - Hate"]);
+  // A track with its own artist: only its own name is taken off the front.
+  const own = { ...album, artist: "Various", tracks: [{ n: 1, title: "Someone - Song", artist: "Someone" }, { n: 2, title: "Love - Hate", artist: "Other" }] };
+  eq([Scrobble.playOf(own, own.tracks[0], started, 100).track, Scrobble.playOf(own, own.tracks[1], started, 100).track], ["Song", "Love - Hate"]);
   eq(Scrobble.playOf({ key: "a1", title: "X", artist: "" }, { title: "Song" }, started, 100), null);
   eq(Scrobble.playOf(album, { title: "" }, started, 100), null);
   eq(Scrobble.nowPlayingParams({ artist: "a", track: "t", timestamp: 5 }), { artist: "a", track: "t" });
