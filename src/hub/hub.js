@@ -366,7 +366,7 @@ function requestLastfmPermissions() {
 async function connectLastfm() {
   if (connecting) return;
   const granted = await requestLastfmPermissions();
-  if (!granted) return showLastfm("Not connected: sending your plays to Last.fm needs the permission Firefox asked for.", true);
+  if (!granted) return showLastfm("Not connected: sending your plays to Last.fm needs the permission the browser asked for.", true);
   showLastfm("Asking Last.fm…");
   let token;
   try {
