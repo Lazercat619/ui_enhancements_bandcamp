@@ -194,15 +194,15 @@
 
     <form class="card" data-feature="scrobbling" id="scrobbling-card">
       <h3><label><input type="checkbox" name="enabled"> Scrobble to Last.fm</label></h3>
-      <p class="muted">Sends the tracks you play with the persistent music player to your Last.fm account.</p>
+      <p class="muted">Sends the tracks you play in the persistent music player to your Last.fm account.</p>
       <ul class="muted">
-        <li>Your Last.fm password never passes through this extension: connecting opens Last.fm's own page, where you allow access.</li>
+        <li>Your Last.fm password never passes through this extension: connecting opens Last.fm's own page, where you may grant access.</li>
         <li>Scrobbles that can't be sent (offline, or Last.fm is down) are kept and sent later, for up to a day.</li>
         <li>A track is scrobbled once you've listened to the percentage set below or after 4 minutes, whichever comes first.</li>
       </ul>
       <fieldset>
         <legend class="visually-hidden">Scrobbling settings</legend>
-        <p class="size"><label>Scrobble after listening to <input type="range" name="percent" min="10" max="100" step="5" data-unit="%"></label> <output></output> <span class="muted">of a track</span></p>
+        <p class="size"><label>Scrobble after listening to <input type="range" name="percent" min="10" max="100" step="5" data-unit="%"></label> <output></output></p>
       </fieldset>
       <!-- The account, and what waits to be sent. hub.js draws it. -->
       <p class="pl-login" id="lfm-account" aria-live="polite"></p>
