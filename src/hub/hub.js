@@ -292,6 +292,157 @@ browser.storage.onChanged.addListener((changes, area) => {
 });
 showCaches();
 
+// ---- Scrobbling to Last.fm (docs/plan-scrobbling.md, background/scrobble.js) -------------------
+
+// Connecting uses Last.fm's desktop login, so no password passes through the extension: a token
+// (auth.getToken), Last.fm's page where you allow access, then the token traded for a session key
+// (auth.getSession), asked every few seconds while that page is open (the token lasts an hour).
+// The session key is kept in storage.local "lastfmSession" (never logged, never synced); the
+// background sends the scrobbles with it.
+const lfmBox = el("lfm-account");
+const lfmSwitch = document.querySelector('#scrobbling-card input[name="enabled"]');
+const LFM_KEYS = [Scrobble.SESSION_KEY, Scrobble.QUEUE_KEY, Scrobble.STATUS_KEY];
+let connecting = null; // { tabId, token, until, timer, closed }
+let lfmConnected = false; // known without waiting, for the switch (see below)
+
+function lfmButton(text, onClick) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = text;
+  button.addEventListener("click", onClick);
+  return button;
+}
+
+async function showLastfm(message = null, error = false) {
+  if (!Scrobble.available()) {
+    lfmSwitch.disabled = true;
+    lfmBox.classList.add("error");
+    lfmBox.textContent = "Not available in this build of the extension: it was built without a Last.fm API key.";
+    return;
+  }
+  const { [Scrobble.SESSION_KEY]: session, [Scrobble.QUEUE_KEY]: queue = [], [Scrobble.STATUS_KEY]: status = {} } = await browser.storage.local.get(LFM_KEYS);
+  lfmConnected = Boolean(session?.key);
+  const parts = [];
+  let isError = error;
+  if (message) parts.push(message);
+  else if (connecting) parts.push("Waiting for you to allow access on Last.fm's page… ", lfmButton("Cancel", () => stopConnecting("Not connected.")));
+  else if (!session?.key) {
+    if (status.kind === "session") {
+      parts.push(`${status.error} `);
+      isError = true;
+    } else parts.push("Not connected to Last.fm. ");
+    parts.push(lfmButton("Connect Last.fm", connectLastfm));
+  } else {
+    const profile = document.createElement("a");
+    profile.href = `https://www.last.fm/user/${encodeURIComponent(session.name)}`;
+    profile.target = "_blank";
+    profile.rel = "noopener";
+    profile.textContent = session.name;
+    parts.push("Connected as ", profile, ". ", lfmButton("Disconnect", disconnectLastfm));
+    if (!settings.scrobbling.enabled) parts.push(" Scrobbling is off.");
+    if (status.sent) parts.push(` ${plural(status.sent, "track")} scrobbled from this browser.`);
+    if (queue.length) {
+      parts.push(` ${plural(queue.length, "scrobble")} waiting to be sent. `,
+        lfmButton("Send now", () => browser.runtime.sendMessage({ type: "scrobble:flush" }).catch(() => {})));
+    }
+    if (status.error) {
+      parts.push(` Last problem: ${status.error}`);
+      isError = true;
+    }
+  }
+  lfmBox.replaceChildren(...parts);
+  lfmBox.classList.toggle("error", isError);
+}
+
+// Asked within the click (Firefox requires that): the API's address, and in Firefox the optional
+// data category for sending what you listen to (manifest data_collection_permissions.optional).
+function requestLastfmPermissions() {
+  const wanted = { origins: Scrobble.ORIGINS };
+  if (!Platform.isChrome) wanted.data_collection = Scrobble.DATA_COLLECTION;
+  return browser.permissions.request(wanted)
+    .catch(() => browser.permissions.request({ origins: Scrobble.ORIGINS })) // a Firefox without data consent
+    .catch(() => false);
+}
+
+async function connectLastfm() {
+  if (connecting) return;
+  const granted = await requestLastfmPermissions();
+  if (!granted) return showLastfm("Not connected: sending your plays to Last.fm needs the permission Firefox asked for.", true);
+  showLastfm("Asking Last.fm…");
+  let token;
+  try {
+    ({ token } = await Scrobble.call("auth.getToken"));
+  } catch (err) {
+    return showLastfm(`Couldn't reach Last.fm: ${err.message}`, true);
+  }
+  const tab = await browser.tabs.create({ url: Scrobble.authUrl(token) });
+  connecting = { tabId: tab.id, token, until: Date.now() + 55 * 60 * 1000, timer: null, closed: false };
+  showLastfm();
+  connecting.timer = setTimeout(pollSession, 3000);
+}
+
+function stopConnecting(message = null, error = false) {
+  if (connecting) clearTimeout(connecting.timer);
+  connecting = null;
+  showLastfm(message, error);
+}
+
+async function pollSession() {
+  const asking = connecting;
+  if (!asking) return;
+  try {
+    const { session } = await Scrobble.call("auth.getSession", { token: asking.token });
+    if (connecting !== asking) return; // cancelled meanwhile
+    connecting = null;
+    await browser.storage.local.set({ [Scrobble.SESSION_KEY]: { key: session.key, name: session.name } });
+    await browser.storage.local.remove(Scrobble.STATUS_KEY);
+    settings.scrobbling.enabled = true;
+    show(el("scrobbling-card"));
+    await Toolkit.update("scrobbling", { enabled: true });
+    if (!asking.closed) browser.tabs.remove(asking.tabId).catch(() => {});
+    showLastfm();
+  } catch (err) {
+    if (connecting !== asking) return;
+    // 14: not allowed yet. Asked again until the page is closed or the token runs out.
+    if (err.code === 14 && !asking.closed && Date.now() < asking.until) {
+      asking.timer = setTimeout(pollSession, 3000);
+      return;
+    }
+    stopConnecting(err.code === 14 || err.code === 15 ? "Not connected: access wasn't allowed on Last.fm's page." : `Couldn't connect: ${err.message}`, true);
+  }
+}
+
+// Last.fm's page closed: ask once more (you may have allowed access and closed it at once).
+browser.tabs.onRemoved.addListener((tabId) => {
+  if (connecting?.tabId !== tabId) return;
+  connecting.closed = true;
+  clearTimeout(connecting.timer);
+  pollSession();
+});
+
+async function disconnectLastfm() {
+  const { [Scrobble.QUEUE_KEY]: queue = [] } = await browser.storage.local.get(Scrobble.QUEUE_KEY);
+  const waiting = queue.length ? ` The ${plural(queue.length, "scrobble")} waiting to be sent will be discarded.` : "";
+  if (!confirm(`Disconnect Last.fm? This browser forgets your Last.fm session and stops scrobbling.${waiting} (To cut it off on Last.fm's side too: Settings → Applications on last.fm.)`)) return;
+  await browser.storage.local.remove(LFM_KEYS);
+  settings.scrobbling.enabled = false;
+  show(el("scrobbling-card"));
+  await Toolkit.update("scrobbling", { enabled: false });
+  showLastfm();
+}
+
+// Turning the switch on without an account connects one (the click is the request). Firefox
+// asks for permissions only straight from a click, before anything is awaited: hence
+// lfmConnected rather than reading storage here.
+lfmSwitch.addEventListener("change", () => {
+  if (lfmSwitch.checked && !lfmConnected && !connecting) connectLastfm();
+  else showLastfm();
+});
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && (LFM_KEYS.some((key) => key in changes) || changes.features)) showLastfm();
+});
+showLastfm();
+
 // ---- Access to Bandcamp ----------------------------------------------------------------------
 
 async function checkPermission() {

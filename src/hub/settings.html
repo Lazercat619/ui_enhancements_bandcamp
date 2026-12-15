@@ -73,6 +73,19 @@
       </fieldset>
     </form>
 
+    <form class="card" data-feature="scrobbling" id="scrobbling-card">
+      <h3><label><input type="checkbox" name="enabled"> Scrobble to Last.fm</label></h3>
+      <p class="muted">Sends the tracks you play with the persistent music player to your Last.fm account. Web Scrobbler can't see this player, so its plays need this instead.</p>
+      <ul class="muted">
+        <li>A track is scrobbled once you've listened to half of it or 4 minutes, whichever comes first, if it's longer than 30 seconds (Last.fm's rule). Skipping ahead doesn't count as listening.</li>
+        <li>Your Last.fm password never passes through this extension: connecting opens Last.fm's own page, where you allow access. You can take it back there at any time, under Settings → Applications.</li>
+        <li>Scrobbles that can't be sent (offline, or Last.fm is down) are kept and sent later, for up to 14 days.</li>
+      </ul>
+      <fieldset hidden></fieldset>
+      <!-- The account, and what waits to be sent. hub.js draws it. -->
+      <p class="pl-login" id="lfm-account" aria-live="polite"></p>
+    </form>
+
     <form class="card" data-feature="playlists" id="playlists-card">
       <h3><label><input type="checkbox" name="enabled"> Edit and create playlists</label></h3>
       <p class="muted">Adds support for creating and editing playlists on Bandcamp's website through the Subsonic API.</p>
@@ -233,6 +246,9 @@
 <script src="../features/settings.js"></script>
 <script src="../shared/cache-kinds.js"></script>
 <script src="../shared/disliked.js"></script>
+<script src="../shared/md5.js"></script>
+<script src="../shared/lastfm-keys.js"></script>
+<script src="../shared/scrobble.js"></script>
 <script type="module" src="hub.js"></script>
 </body>
 </html>

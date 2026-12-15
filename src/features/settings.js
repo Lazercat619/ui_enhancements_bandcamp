@@ -63,6 +63,12 @@
       enabled: true, // the bar at the bottom of Bandcamp's pages and the play buttons
       continueQueue: true, // go on to the next release in the queue
     },
+    // Not a page feature: scrobbling the player's plays to Last.fm (docs/plan-scrobbling.md,
+    // background/scrobble.js), off until you connect an account in the hub. The account's session
+    // key is kept apart, in storage.local "lastfmSession".
+    scrobbling: {
+      enabled: false,
+    },
     // Not a page feature: how long cached "other data" (shared/cache-kinds.js: other fans,
     // artists you don't follow, releases that aren't yours) is kept since it was last used
     // (background/cache-expiry.js), set under Cached data in the hub. One setting since

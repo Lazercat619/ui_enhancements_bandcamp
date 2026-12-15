@@ -14,6 +14,17 @@
   // Play counts (PlayerData.addPlay): time listened to the current track, not counting seeks.
   const listen = { seconds: 0, last: 0, counted: false };
   let counting = Promise.resolve();
+  // Scrobbling (docs/plan-scrobbling.md, shared/scrobble.js): only while it's on in the hub; the
+  // background sends them, and checks that you're connected. `startedAt`: when the track began
+  // (the scrobble's timestamp); now playing is said once per track, at its first "playing".
+  let scrobbling = false;
+  const scrobble = { startedAt: 0, announced: false, sent: false };
+  const trackLength = () => (Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : track()?.d ?? 0);
+  function sendScrobble(type) {
+    if (!scrobbling) return;
+    const play = Scrobble.playOf(release(), track(), scrobble.startedAt, trackLength());
+    if (play) browser.runtime.sendMessage({ type, play }).catch(() => {});
+  }
 
   function countPlay(key) {
     counting = counting.then(async () => {
@@ -141,6 +152,7 @@
     audio.src = r.tracks[t].file;
     audio.currentTime = pos;
     Object.assign(listen, { seconds: 0, last: pos, counted: false });
+    Object.assign(scrobble, { startedAt: Date.now(), announced: false, sent: false });
     showMetadata();
     fillPicked();
     try {
@@ -318,6 +330,15 @@
       listen.counted = true;
       countPlay(key);
     }
+    if (!scrobble.sent && Scrobble.shouldScrobble(listen.seconds, trackLength())) {
+      scrobble.sent = true;
+      sendScrobble("scrobble:add");
+    }
+  });
+  audio.addEventListener("playing", () => {
+    if (scrobble.announced) return;
+    scrobble.announced = true;
+    sendScrobble("scrobble:nowPlaying");
   });
   audio.addEventListener("ended", async () => {
     const at = PlayerData.next(state.queue, state.at, continueQueue);
@@ -389,7 +410,11 @@
   const loaded = (async () => {
     const all = await Toolkit.load();
     continueQueue = all.player?.continueQueue !== false;
-    Toolkit.watch((next) => { continueQueue = next.player?.continueQueue !== false; });
+    scrobbling = all.scrobbling?.enabled === true;
+    Toolkit.watch((next) => {
+      continueQueue = next.player?.continueQueue !== false;
+      scrobbling = next.scrobbling?.enabled === true;
+    });
     ({ [KEY]: state = null } = await browser.storage.local.get(KEY));
     if (state) {
       state.playing = false;

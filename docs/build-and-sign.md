@@ -21,6 +21,12 @@ sh scripts/build-xpi.sh --help     # the options, from the top of the script
 - **Node.js.** The script installs `web-ext` (`npm ci`) the first time if it's missing.
 - **The bundled tesseract.js files** (OCR for Yum Code Tester) in `src/vendor/tesseract/`. If the
   script says they're missing, run `npm run vendor` (`scripts/fetch-vendor.sh`).
+- **The Last.fm API key and shared secret**, for scrobbling: `LASTFM_API_KEY` and
+  `LASTFM_API_SECRET` in `.env` (git-ignored). `scripts/build.mjs` writes them into the built
+  `shared/lastfm-keys.js` (in `src/` it stays empty). Without them the build still works, prints a
+  warning, and the hub shows scrobbling as unavailable: don't publish a release built that way.
+  They aren't secret from users (anyone can unpack the extension), but they're kept out of the
+  public repository.
 - **For `--test`:** Python and Firefox (`test/run.py`, `test/smoke.py`).
 - **For `--sign`:** AMO API credentials (see [Signing](#signing-for-yourself---sign)).
 
