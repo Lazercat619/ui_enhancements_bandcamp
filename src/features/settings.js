@@ -68,6 +68,7 @@
     // key is kept apart, in storage.local "lastfmSession".
     scrobbling: {
       enabled: false,
+      percent: 50, // how much of a track to listen to before it scrobbles (shared/scrobble.js)
     },
     // Not a page feature: how long cached "other data" (shared/cache-kinds.js: other fans,
     // artists you don't follow, releases that aren't yours) is kept since it was last used

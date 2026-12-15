@@ -172,7 +172,7 @@ counts as other data.
 | `playlistBackup:<playlist id>` | user data | each playlist as it was before the extension's latest change to it (one per playlist), restored from the hub |
 | `subsonicLogin` (storage.session) | secret | your Subsonic login, in memory only (gone when Firefox closes; content scripts can't read storage.session) |
 | `lastfmSession` | secret | your Last.fm session key and user name (`{ key, name }`), from the hub's Connect; never logged or synced, sent only to ws.audioscrobbler.com; removed by Disconnect or when Last.fm says it was revoked |
-| `scrobbleQueue`, `lastfmStatus` | state | scrobbles not sent yet (at most 14 days old, 2,000); the last problem and how many were sent, for the hub |
+| `scrobbleQueue`, `lastfmStatus` | state | scrobbles not sent yet (at most a day old, 2,000); the last problem and how many were sent, for the hub |
 | `scanLock` (storage.session) | state | the tab holding the scan lock (`background/scan-lock.js`) |
 | `…State` (e.g. `collectionViewState`) | state | remembered sorts and filters |
 

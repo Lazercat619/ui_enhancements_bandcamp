@@ -31,7 +31,7 @@ function show(form) {
     else if (input.type === "radio") input.checked = input.value === value;
     else input.value = value;
     if (input.type === "range") {
-      input.closest(".size").querySelector("output").textContent = input.dataset.unit === "ms" ? `${value / 1000} s` : input.dataset.unit === "days" ? `${value} days` : input.dataset.unit === "months" ? `${value} month${value === 1 ? "" : "s"}` : `${value} px`;
+      input.closest(".size").querySelector("output").textContent = input.dataset.unit === "ms" ? `${value / 1000} s` : input.dataset.unit === "%" ? `${value}%` : input.dataset.unit === "days" ? `${value} days` : input.dataset.unit === "months" ? `${value} month${value === 1 ? "" : "s"}` : `${value} px`;
     }
   }
   const options = form.querySelector("fieldset"); // a feature's own options, if it has any
@@ -340,7 +340,6 @@ async function showLastfm(message = null, error = false) {
     profile.textContent = session.name;
     parts.push("Connected as ", profile, ". ", lfmButton("Disconnect", disconnectLastfm));
     if (!settings.scrobbling.enabled) parts.push(" Scrobbling is off.");
-    if (status.sent) parts.push(` ${plural(status.sent, "track")} scrobbled from this browser.`);
     if (queue.length) {
       parts.push(` ${plural(queue.length, "scrobble")} waiting to be sent. `,
         lfmButton("Send now", () => browser.runtime.sendMessage({ type: "scrobble:flush" }).catch(() => {})));

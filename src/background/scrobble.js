@@ -81,7 +81,7 @@
   async function flush() {
     let queue = Scrobble.prune(await readQueue());
     const s = await session();
-    if (!s) return writeQueue(queue); // kept until you're connected again (or 14 days pass)
+    if (!s) return writeQueue(queue); // kept until you're connected again (or a day passes)
     let sent = 0;
     while (queue.length) {
       const batch = queue.slice(0, Scrobble.BATCH);

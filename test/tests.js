@@ -1388,6 +1388,14 @@ await test("scrobble: Last.fm's rule, longer than 30 s and half the track or 4 m
   eq([ok(239, 1200), ok(240, 1200)], [false, true]); // a long track: 4 minutes, not half
   eq([ok(100, 0), ok(100, NaN)], [false, false]); // length unknown
 });
+await test("scrobble: the hub's percent setting, still capped at 4 minutes", () => {
+  const ok = Scrobble.shouldScrobble;
+  eq([ok(17, 200, 10), ok(20, 200, 10)], [false, true]);
+  eq([ok(179, 200, 90), ok(180, 200, 90)], [false, true]);
+  eq([ok(199, 200, 100), ok(200, 200, 100)], [false, true]);
+  eq([ok(239, 600, 90), ok(240, 600, 90)], [false, true]); // 90% of 10 minutes: 4 minutes first
+  eq(ok(20, 30, 10), false); // still not for 30 s tracks
+});
 await test("scrobble: a play from the player's release and track", () => {
   const album = { key: "a1", title: "Album ", artist: "Band", tracks: [] };
   const started = Date.UTC(2026, 11, 14, 12, 0, 0) + 700;
@@ -1416,16 +1424,16 @@ await test("scrobble: a batch's parameters are numbered", () => {
   eq(Scrobble.batchParams([{ artist: "A", track: "1", timestamp: 10 }, { artist: "B", track: "2", album: "", timestamp: 20 }]),
     { "artist[0]": "A", "track[0]": "1", "timestamp[0]": "10", "artist[1]": "B", "track[1]": "2", "timestamp[1]": "20" });
 });
-await test("scrobble: the queue drops repeats, plays older than 14 days, and keeps the newest", () => {
+await test("scrobble: the queue drops repeats, plays older than a day, and keeps the newest", () => {
   const now = Date.UTC(2026, 11, 14);
-  const at = (daysAgo) => Math.floor(now / 1000) - daysAgo * 86400;
-  const p = (track, daysAgo) => ({ artist: "A", track, timestamp: at(daysAgo) });
+  const at = (hoursAgo) => Math.floor(now / 1000) - hoursAgo * 3600;
+  const p = (track, hoursAgo) => ({ artist: "A", track, timestamp: at(hoursAgo) });
   let q = Scrobble.enqueue([], p("x", 1), now);
   q = Scrobble.enqueue(q, p("x", 1), now); // the same play twice
   eq(q.length, 1);
-  q = Scrobble.enqueue([p("old", 15), p("y", 13)], p("z", 0), now);
+  q = Scrobble.enqueue([p("old", 24), p("y", 23)], p("z", 0), now);
   eq(q.map((e) => e.track), ["y", "z"]);
-  const many = Array.from({ length: Scrobble.MAX_QUEUE + 5 }, (_, i) => ({ artist: "A", track: String(i), timestamp: at(1) + i }));
+  const many = Array.from({ length: Scrobble.MAX_QUEUE + 5 }, (_, i) => ({ artist: "A", track: String(i), timestamp: at(12) + i }));
   const kept = Scrobble.prune(many, now);
   eq([kept.length, kept[0].track], [Scrobble.MAX_QUEUE, "5"]);
 });

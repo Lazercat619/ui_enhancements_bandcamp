@@ -18,6 +18,7 @@
   // background sends them, and checks that you're connected. `startedAt`: when the track began
   // (the scrobble's timestamp); now playing is said once per track, at its first "playing".
   let scrobbling = false;
+  let scrobblePercent = 50; // the hub's scrobbling.percent
   const scrobble = { startedAt: 0, announced: false, sent: false };
   const trackLength = () => (Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : track()?.d ?? 0);
   function sendScrobble(type) {
@@ -330,7 +331,7 @@
       listen.counted = true;
       countPlay(key);
     }
-    if (!scrobble.sent && Scrobble.shouldScrobble(listen.seconds, trackLength())) {
+    if (!scrobble.sent && Scrobble.shouldScrobble(listen.seconds, trackLength(), scrobblePercent)) {
       scrobble.sent = true;
       sendScrobble("scrobble:add");
     }
@@ -411,9 +412,11 @@
     const all = await Toolkit.load();
     continueQueue = all.player?.continueQueue !== false;
     scrobbling = all.scrobbling?.enabled === true;
+    scrobblePercent = all.scrobbling?.percent ?? 50;
     Toolkit.watch((next) => {
       continueQueue = next.player?.continueQueue !== false;
       scrobbling = next.scrobbling?.enabled === true;
+      scrobblePercent = next.scrobbling?.percent ?? 50;
     });
     ({ [KEY]: state = null } = await browser.storage.local.get(KEY));
     if (state) {

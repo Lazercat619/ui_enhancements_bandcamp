@@ -21,12 +21,14 @@
   const STATUS_KEY = "lastfmStatus"; // storage.local { error, kind, at, sent }: for the hub
 
   // Last.fm's rules (https://www.last.fm/api/scrobbling, checked 2026-12-14): a track longer than
-  // 30 s, listened to for half its length or 4 minutes, whichever comes first. Seeks don't count
-  // as listening (player.js counts the seconds). Play counts have their own rule
-  // (PlayerData.playedEnough).
+  // 30 s, listened to for half its length or 4 minutes, whichever comes first. The share of the
+  // track is the hub's setting (scrobbling.percent, 10 to 100, 50 by default); the 4 minutes and
+  // 30 s stay, as in Web Scrobbler. Seeks don't count as listening (player.js counts the
+  // seconds). Play counts have their own rule (PlayerData.playedEnough).
   const MIN_LENGTH = 30;
   const MAX_WAIT = 240;
-  const shouldScrobble = (listened, duration) => duration > MIN_LENGTH && listened >= Math.min(duration / 2, MAX_WAIT);
+  const shouldScrobble = (listened, duration, percent = 50) =>
+    duration > MIN_LENGTH && listened >= Math.min((duration * percent) / 100, MAX_WAIT);
 
   // A play from the player's queue entry (PlayerData) and track. A compilation's track has its own
   // artist (Bandcamp's trackinfo `artist`): it's the track's artist, the release's the album
@@ -112,15 +114,15 @@
   // ---- The queue ------------------------------------------------------------------------------
 
   // Scrobbles that couldn't be sent yet wait in storage.local, oldest first, and go 50 to a
-  // request (Last.fm's limit). Last.fm ignores scrobbles older than 14 days, so those are dropped;
-  // and the queue keeps at most MAX_QUEUE, the newest.
+  // request (Last.fm's limit). They're kept for a day (the owner's choice, 2026-12-14; Last.fm
+  // itself takes them for 14 days), and the queue keeps at most MAX_QUEUE, the newest.
   const BATCH = 50;
-  const MAX_AGE = 14 * 24 * 60 * 60;
+  const MAX_AGE = 24 * 60 * 60;
   const MAX_QUEUE = 2000;
   const samePlay = (a, b) => a.timestamp === b.timestamp && a.artist === b.artist && a.track === b.track;
 
   function prune(queue, now = Date.now()) {
-    const oldest = Math.floor(now / 1000) - MAX_AGE + 60 * 60; // an hour's margin
+    const oldest = Math.floor(now / 1000) - MAX_AGE;
     return (queue ?? []).filter((p) => p?.timestamp > oldest).slice(-MAX_QUEUE);
   }
   function enqueue(queue, play, now = Date.now()) {
