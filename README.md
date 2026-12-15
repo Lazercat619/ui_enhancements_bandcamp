@@ -12,6 +12,7 @@ Provides a suite of tools and page customization to make it easier to browse mus
 - Adds new filter options when browsing your Music Feed or Bandcamp's Discover page
 - Adds a tool for checking Yum code text lists or images to more easily find an available one to use
 - Adds support for using Dark mode UI for most pages on Bandcamp
+- Supports scrobbling listened tracks to your last.fm account
 
 Each of these features may be disabled individually if you prefer not to use them.
 
