@@ -76,8 +76,8 @@
     const height = menu.offsetHeight;
     menu.style.left = `${Math.max(8, Math.min(box.left, innerWidth - width - 8))}px`;
     const below = box.bottom + 6;
-    // Not under the player bar (48px, html[data-bct-player] while it's shown).
-    const floor = innerHeight - (document.documentElement.hasAttribute("data-bct-player") ? 56 : 8);
+    // Not under the player bar (60px, html[data-bct-player] while it's shown).
+    const floor = innerHeight - (document.documentElement.hasAttribute("data-bct-player") ? 68 : 8);
     menu.style.top = `${below + height > floor ? Math.max(8, box.top - height - 6) : below}px`;
   }
 
