@@ -1,4 +1,4 @@
-# Builds the .xpi and .crx and publishes them as a GitHub release when a version tag is pushed.
+# Builds the .xpi and the Chrome .zip and publishes them as a GitHub release when a version tag is pushed.
 # The tag must point at a commit on main and match the version in src/manifest.json.
 # See docs/build-and-sign.md, "Releases on GitHub".
 name: Release
@@ -55,28 +55,17 @@ jobs:
       - name: Lint, build and check the package
         run: sh scripts/build-xpi.sh
 
-      - name: Build signed Chrome package
-        env:
-          CHROME_EXTENSION_PRIVATE_KEY: ${{ secrets.CHROME_EXTENSION_PRIVATE_KEY }}
-        run: |
-          if [ -z "$CHROME_EXTENSION_PRIVATE_KEY" ]; then
-            echo "::error::Set the CHROME_EXTENSION_PRIVATE_KEY repository secret to the persistent Chrome extension PEM key."
-            exit 1
-          fi
-          key="$RUNNER_TEMP/chrome-extension.pem"
-          trap 'rm -f "$key"' EXIT
-          printf '%s\n' "$CHROME_EXTENSION_PRIVATE_KEY" > "$key"
-          chmod 600 "$key"
-          sh scripts/build-crx.sh --key "$key"
+      - name: Build and check the Chrome package
+        run: sh scripts/build-crx.sh --zip-only
 
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           xpi="dist/ui-enhancements-for-bandcamp-${GITHUB_REF_NAME#v}.xpi"
-          crx="dist/ui-enhancements-for-bandcamp-${GITHUB_REF_NAME#v}.crx"
+          zip="dist/ui-enhancements-for-bandcamp-${GITHUB_REF_NAME#v}-chrome.zip"
           git log -1 --format=%B "$GITHUB_SHA" > release-notes.md
-          gh release create "$GITHUB_REF_NAME" "$xpi" "$crx" \
+          gh release create "$GITHUB_REF_NAME" "$xpi" "$zip" \
             --title "$GITHUB_REF_NAME" \
             --notes-file release-notes.md \
             --verify-tag

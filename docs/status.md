@@ -9,7 +9,8 @@ Last updated 2026-12-14. Read this first when resuming, after `architecture.md`.
   tesseract.js `eval` warnings were explained in the notes to reviewers, not patched
   (`build-and-sign.md`).
 - Releases are tagged on `main` (`v0.4.9` the latest); work goes on in `develop`, which has
-  `main` merged in. GitHub releases attach the `.xpi` and a signed `.crx`.
+  `main` merged in. GitHub releases attach the `.xpi` and the Chrome `.zip` (for the Chrome Web Store; no `.crx`
+  since 2026-12-15).
 - Every feature is on by default (since 2026-12-11). Most are checked live on desktop Firefox;
   `features.md` lists each one with what was tested and what wasn't. Several features built
   2026-12-12 to 2026-12-14 are not checked live yet (listed there).

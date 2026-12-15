@@ -56,6 +56,7 @@ It stops at the first problem with an `ERROR:` line saying what to fix.
 ```sh
 sh scripts/build-crx.sh                  # stage dist/chrome/ and pack the .crx
 sh scripts/build-crx.sh --test           # the same, with the unit and smoke tests first
+sh scripts/build-crx.sh --zip-only       # stop at the checked .zip (Chrome Web Store, releases; no Chrome or key)
 sh scripts/build-crx.sh --key PATH       # sign with an existing .pem key
 sh scripts/build-crx.sh --chrome PATH    # Chrome, Chromium or Edge to pack with (found if left out)
 ```
@@ -70,6 +71,14 @@ Chrome's manifest differs from Firefox's (`scripts/build.mjs`): a service worker
 (`background/worker.js`, written by the build, `importScripts` the background scripts in the
 manifest's order) in place of the event page, no `browser_specific_settings`, the PNG icons, and
 the `offscreen` and `unlimitedStorage` permissions.
+
+The Chrome copy of tesseract.js is also patched (`CHROME_VENDOR_PATCHES` in `scripts/build.mjs`):
+the Chrome Web Store rejected 0.4.x for remotely hosted code (violation "Blue Argon",
+2026-12-15) because of tesseract's built-in `cdn.jsdelivr.net` defaults for its worker, core
+and language data. `lib/ocr.js` always passes local paths, so those defaults were never used;
+the build replaces them with empty strings and fails if any pattern doesn't match exactly once
+(after a tesseract update) or if a CDN URL is left anywhere in `dist/chrome/`. Firefox keeps the
+unmodified npm files, as accepted by AMO.
 
 Without `--key` and without `dist/ui-enhancements-for-bandcamp.pem`, Chrome makes a new key and
 the script keeps it there. The key decides the extension's ID: keep it private and reuse it (see
@@ -96,27 +105,28 @@ The workflow:
 
 1. Checks that the tag is `v` + the version in `src/manifest.json`, and that the tagged commit
    is on `main` (push `main` before or with the tag, never after).
-2. Runs `sh scripts/build-xpi.sh` and `sh scripts/build-crx.sh --key <key>` to build the Firefox
-   `.xpi` and Chrome `.crx`. The run fails if the `CHROME_EXTENSION_PRIVATE_KEY`,
-   `LASTFM_API_KEY` or `LASTFM_API_SECRET` secret isn't set (the Last.fm ones are passed to
+2. Runs `sh scripts/build-xpi.sh` and `sh scripts/build-crx.sh --zip-only` to build the Firefox
+   `.xpi` and the Chrome `.zip` (the package the Chrome Web Store takes; no `.crx` since
+   2026-12-15). The run fails if the `LASTFM_API_KEY` or `LASTFM_API_SECRET` secret isn't set (the Last.fm ones are passed to
    `scripts/build.mjs` as environment variables, in place of `.env`). The tests aren't run: they need Firefox. Run `--test` locally before tagging.
 3. Creates the release named after the tag, with the tagged commit's message as its notes and
-   `ui-enhancements-for-bandcamp-<version>.xpi` and `ui-enhancements-for-bandcamp-<version>.crx`
-   attached.
+   `ui-enhancements-for-bandcamp-<version>.xpi` and
+   `ui-enhancements-for-bandcamp-<version>-chrome.zip` attached.
 
 The `.xpi` is **unsigned**: release Firefox loads it only temporarily. For a permanent install,
-sign it with `--sign` (below) or install it from AMO. The `.crx` is signed with the persistent
-Chrome key stored in the repository's `CHROME_EXTENSION_PRIVATE_KEY` Actions secret.
+sign it with `--sign` (below) or install it from AMO. The Chrome `.zip` is unsigned: upload it to
+the Chrome Web Store, which signs it, or load `dist/chrome/` unpacked (chrome://extensions,
+Developer mode, Load unpacked).
 
 ### Chrome release key
 
-Generate the key once with `sh scripts/build-crx.sh`; without `--key`, the script creates
+Only for a `.crx` built locally with `sh scripts/build-crx.sh`; releases no longer use it, and
+the `CHROME_EXTENSION_PRIVATE_KEY` secret can be deleted. Generate the key once with
+`sh scripts/build-crx.sh`; without `--key`, the script creates
 `dist/ui-enhancements-for-bandcamp.pem`. Set the repository Actions secret
 `CHROME_EXTENSION_PRIVATE_KEY` to the contents of that PEM file. Back up this key securely and
 keep using the same key for every release: Chrome derives the extension ID from it, so replacing
-it changes the ID and prevents existing installs from receiving updates. The workflow writes the
-secret to a temporary file, uses it to build the `.crx`, and removes the file when the build step
-finishes.
+it changes the ID and prevents existing installs from receiving updates.
 
 If a run fails, fix the problem, then move the tag (`git tag -f v0.4.9 <commit>`,
 `git push -f origin v0.4.9`); if the release was already created, delete it on GitHub first.

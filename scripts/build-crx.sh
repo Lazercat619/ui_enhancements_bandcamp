@@ -2,6 +2,7 @@
 # Builds the Chrome .crx package from src/ (via dist/chrome/).
 #
 #   sh scripts/build-crx.sh                stage dist/chrome/, then pack dist/ui-enhancements-for-bandcamp-<version>.crx
+#   sh scripts/build-crx.sh --zip-only     stop after the checked .zip (for the Chrome Web Store; no Chrome or key needed)
 #   sh scripts/build-crx.sh --test         also run the unit and smoke tests first (needs Python and Firefox)
 #   sh scripts/build-crx.sh --key PATH     sign with an existing .pem private key (default: dist/ui-enhancements-for-bandcamp.pem)
 #   sh scripts/build-crx.sh --chrome PATH  path to Chrome, Chromium, or Edge (auto-detected if omitted)
@@ -16,11 +17,13 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
 run_tests=no
+zip_only=no
 key_path=""
 chrome_bin=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --test) run_tests=yes ;;
+    --zip-only) zip_only=yes ;;
     --key)
       [ $# -ge 2 ] || { echo "Missing argument for --key" >&2; exit 2; }
       key_path="$2"
@@ -31,7 +34,7 @@ while [ $# -gt 0 ]; do
       chrome_bin="$2"
       shift
       ;;
-    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1 (try --help)" >&2; exit 2 ;;
   esac
   shift
@@ -86,8 +89,10 @@ find_chrome() {
 
 step "Checking tools"
 command -v node >/dev/null || fail "Node.js is needed (https://nodejs.org)."
-find_chrome
-echo "Using browser: $chrome_bin"
+if [ "$zip_only" = no ]; then
+  find_chrome
+  echo "Using browser: $chrome_bin"
+fi
 
 step "Checking versions"
 version=$(node -p "require('./src/manifest.json').version")
@@ -130,6 +135,17 @@ node -e '
   if (bad.length) { console.error("Files that should not ship:\n  " + bad.join("\n  ")); process.exit(1); }
   console.log(names.length + " files, manifest.json at the top, nothing unexpected.");
 ' "$zip_pkg"
+
+if [ "$zip_only" = yes ]; then
+  step "Done"
+  size=$(wc -c < "$zip_pkg" | tr -d ' ')
+  echo "Package: $root/$zip_pkg"
+  echo "Size:    $((size / 1024)) KB"
+  if command -v sha256sum >/dev/null 2>&1; then
+    echo "SHA-256: $(sha256sum "$zip_pkg" | cut -d' ' -f1)"
+  fi
+  exit 0
+fi
 
 step "Packing .crx"
 default_key="$root/dist/ui-enhancements-for-bandcamp.pem"
