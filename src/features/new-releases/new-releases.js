@@ -592,7 +592,10 @@
     const shown = [...ui.grid.querySelectorAll("li[data-key]")].map((li) => state.store.items[li.dataset.key]).filter((x) => x?.u);
     const at = shown.findIndex((x) => x.k === item.k);
     if (at < 0) return;
-    const list = shown.map((x) => ({ url: x.u, key: x.k, title: x.t, artist: x.a, art: x.art ? artUrl(x.art) : null, pick: "featured" }));
+    const list = shown.map((x) => ({
+      url: x.u, key: x.k, title: x.t, artist: x.a, art: x.art ? artUrl(x.art) : null, pick: "featured",
+      from: "new-releases", // not offered for Save as playlist (player-bar.js)
+    }));
     document.dispatchEvent(new CustomEvent("bct-player-list", { detail: { list, at } }));
   }
 

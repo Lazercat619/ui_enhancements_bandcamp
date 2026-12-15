@@ -259,8 +259,9 @@
       });
       tools.append(shuffle);
     }
-    // Not for a queue all from the music feed, discography pages or Discover: not your releases.
-    if (root.hasAttribute("data-bct-playlists") && state.queue.length && !state.queue.every((r) => r.from === "feed" || r.from === "discography" || r.from === "discover" || r.from === "unowned")) {
+    // Not for a queue all from the music feed, discography pages, Discover or the new releases
+    // tab: not your releases.
+    if (root.hasAttribute("data-bct-playlists") && state.queue.length && !state.queue.every((r) => r.from === "feed" || r.from === "discography" || r.from === "discover" || r.from === "unowned" || r.from === "new-releases")) {
       const save = button("", "Save the queue as a playlist, or add it to one (tracks you own)", "Save as playlist", () => saveQueue(save));
       tools.append(save);
     }
