@@ -22,7 +22,7 @@ Last updated 2026-12-14. Read this first when resuming, after `architecture.md`.
 | --- | --- |
 | Edit playlists | built 2026-12-09 (Subsonic; generating a login from the extension itself not checked live yet) |
 | Discover filters | built 2026-12-09 (with disliked artists and labels, also on the feed); album prices under results 2026-12-13 |
-| Collection cache | built; Refresh reads only new items, item details are a separate scan, genre search and tags, favorite track and comment editing (2026-12-12 to 2026-12-14); syncing order, folders, favorites and Listened between devices is later |
+| Collection cache | built; Refresh reads only new items, item details are a separate scan, genre search and tags, favorite track and comment editing (2026-12-12 to 2026-12-14); hiding items from your public profile with the eye on each cover (2026-12-14; the owner's first hide worked, the unhide straight after was refused with HTTP 429, so frame posts are now paced, the frame and its crumb kept and reused, and a 429 waited out twice: needs another live try); syncing order, folders, favorites and Listened between devices is later |
 | Collection cache browser and saved lists (hub tools) | built 2026-12-13 and 2026-12-14; not opened live with real data yet |
 | Discography details | built; Refresh table and Scan missing 2026-12-13 |
 | Feed filters | built; "Hide what I own" and genre filters are later |
@@ -40,7 +40,9 @@ Last updated 2026-12-14. Read this first when resuming, after `architecture.md`.
 
 1. Live checks of what was built 2026-12-12 to 2026-12-14 (the "Not tested yet" column of
    `features.md`), and of Chrome on real Bandcamp pages — first a discography scan in Chrome,
-   to see whether the 2026-12-14 pacing ends the 429s.
+   to see whether the 2026-12-14 pacing ends the 429s. The eye that hides an item from your
+   public profile has had no live check at all: hiding one item and showing it again is the
+   check, and it changes the real account, so the owner does it.
 2. The owner brings new features one at a time; each gets a row in `features.md`.
 3. Phone testing (Firefox for Android) waits until everything is tested on desktop (decided
    2026-12-07).

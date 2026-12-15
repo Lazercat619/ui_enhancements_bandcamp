@@ -15,6 +15,10 @@
 // filter. Stored with Listened in the shared marks (shared/marks.js), so the stars match the
 // artist pages' discography table; in the export file too.
 //
+// Hiding (your own collection, 2026-12-14): an eye in each cover's top-right corner hides the
+// release from everyone who visits your profile, or shows it again, as Bandcamp's own "hide
+// album" menu item does (api/collectionowner/1/hide_unhide_item).
+//
 // Cache: storage.local "collection:<fanId>" = { fanId, fetched, pageCounts, items }.
 // Items, newest purchase first: { k: "a123", type: "a"|"t", t: title, a: artist, u: url,
 // art: art id, b: bought (ms), h: true if hidden, s: sale item key }.
@@ -213,10 +217,19 @@
       star.setAttribute("aria-label", `Favorite: ${item.t}`);
       star.title = "Favorite";
       cover.append(star);
+      // Your own collection: an eye in the top-right corner hides the release from visitors to
+      // your profile, or shows it again (toggleHidden). Drawn by the stylesheet, by aria-pressed.
+      if (state.own && !WISH) {
+        const eye = el("button", "bct-cv-eye");
+        eye.type = "button";
+        eye.setAttribute("aria-pressed", String(Boolean(item.h)));
+        eye.setAttribute("aria-label", `Hide from your public profile: ${item.t}`);
+        cover.append(eye);
+      }
       // Your collection, with Edit playlists on: a ＋ in the bottom-left corner adds the release to
       // a playlist (the playlists feature opens its menu: "bct-playlist-add"). Hidden by CSS otherwise.
       if (state.own && !WISH) {
-        const plist = el("button", "bct-cv-plist", "＋");
+        const plist = el("button", "bct-cv-plist"); // the cross is drawn by the stylesheet
         plist.type = "button";
         plist.title = "Add to playlist";
         plist.setAttribute("aria-label", `Add to playlist: ${item.t}`);
@@ -261,7 +274,7 @@
       moreLink.tabIndex = -1; // the first link already leads there
       const more = el("div", "bct-cv-text bct-cv-moretext");
       moreLink.append(more);
-      if (item.h) more.append(el("span", "bct-cv-mark", "hidden"));
+      more.append(el("span", "bct-cv-mark bct-cv-hiddenmark", "hidden"));
       // Another fan's collection: how many collections it appears in, as on Bandcamp's own grid.
       if (!state.own && item.ac) more.append(el("div", "bct-cv-collected", `appears in ${item.ac.toLocaleString()} collection${item.ac === 1 ? "" : "s"}`));
       // Another fan's collection: tracks and total length, and the price under them, once read
@@ -436,6 +449,10 @@
       const dl = e.li.querySelector(".bct-cv-dlmark");
       dl.hidden = !done;
       if (done) dl.title = `Downloaded as ${BulkDownload.label(done.f)} on ${new Date(done.at).toLocaleDateString()}`;
+      const eye = e.li.querySelector(".bct-cv-eye");
+      if (eye) paintEye(eye, e.item);
+      const hiddenMark = e.li.querySelector(".bct-cv-hiddenmark");
+      if (hiddenMark) hiddenMark.hidden = !e.item.h;
       const on = isFavorite(e.item.k);
       const star = e.li.querySelector(".bct-cv-star");
       star.setAttribute("aria-pressed", String(on));
@@ -1592,6 +1609,79 @@
       }
     }
 
+    // ---- Hiding items from your public profile -------------------------------------------------
+    // The eye on each cover does what Bandcamp's own "hide album" menu item does: hidden items stay
+    // in your collection and in this view, but nobody visiting your profile sees them. Sent as
+    // Bandcamp's grid sends it (api/collectionowner/1/hide_unhide_item, as JSON with a crumb, from
+    // a hidden bandcamp.com frame like the favorite track's save: shared/bandcamp-frame.js).
+    // Your own collection only: a wishlist has no hidden items (one privacy setting for the whole
+    // list), and another fan's collection isn't yours to change.
+
+    function paintEye(eye, item) {
+      const on = Boolean(item.h);
+      eye.setAttribute("aria-pressed", String(on));
+      eye.title = on ? "Hidden from your public profile (click to show it again)" : "Hide from your public profile";
+      eye.setAttribute("aria-label", `${on ? "Show on" : "Hide from"} your public profile: ${item.t}`);
+    }
+
+    // The item keeps its place in the view, dimmed and marked "hidden", instead of disappearing
+    // under the pointer (the owner's choice, 2026-12-14), so a click by mistake is undone with
+    // another click; it leaves the view at the next sort, search or filter.
+    async function toggleHidden(eye) {
+      const li = eye.closest("li");
+      const item = state.cache?.items.find((i) => i.k === li.dataset.key);
+      if (!item || eye.disabled) return;
+      const on = !item.h; // on: hide it
+      const show = (value) => {
+        item.h = value;
+        li.classList.toggle("bct-cv-hidden", value);
+        paintEye(eye, item);
+        const mark = li.querySelector(".bct-cv-hiddenmark");
+        if (mark) mark.hidden = !value;
+        // Bandcamp's own counts move with it (visible one fewer, hidden one more), in the cache as
+        // well, so Refresh still sees the cache as matching the page and reads only new items.
+        for (const counts of [state.pageCounts, state.cache?.pageCounts]) {
+          if (!counts) continue;
+          if (typeof counts.visible === "number") counts.visible += value ? -1 : 1;
+          if (typeof counts.hidden === "number") counts.hidden += value ? 1 : -1;
+        }
+        showStatus();
+      };
+      show(on);
+      eye.disabled = true;
+      try {
+        const fields = {
+          fan_id: Number(state.fanId),
+          // Bandcamp's words here ("album" / "track"), not the "a" / "t" of the item keys.
+          item_type: item.type === "t" ? "track" : "album",
+          item_id: Number(item.k.slice(1)),
+          action: on ? "hide" : "unhide",
+          // Where it lands in the grid it moves to; Bandcamp's grid sends null unless that grid is
+          // drawn, and nothing in the toolkit view depends on it.
+          collection_index: null,
+        };
+        const answer = await BandcampFrame.post({ key: item.k, path: "api/collectionowner/1/hide_unhide_item", json: true, fields });
+        if (answer?.ok !== true) {
+          console.warn("Hide item: Bandcamp refused it:", answer);
+          const reason = BandcampFrame.reason(answer);
+          throw new Error(reason ? `Bandcamp answered “${reason}”` : "Bandcamp didn't accept it");
+        }
+        // Kept in the cached copy too, so the view and the counts agree on the next visit.
+        browser.storage.local.set({ [cacheKey()]: state.cache }).catch(() => {});
+        // Nothing is said when it worked (the owner's choice, 2026-12-14): the eye and the item's
+        // own mark show the new state. Only a refusal is reported (below).
+      } catch (err) {
+        show(!on); // Bandcamp has it as it was: so does the view
+        // Still throttled after the waits in the frame post: nothing is wrong with the request, so
+        // say what it is and what to do, rather than "HTTP 429".
+        showMessage(ScanPace.isThrottled(err)
+          ? `Bandcamp asked to slow down, so “${item.t}” is still ${on ? "shown on" : "hidden from"} your public profile. Wait a few seconds and click the eye again.`
+          : `Couldn't ${on ? "hide" : "show"} “${item.t}”: ${err.message}`);
+      } finally {
+        eye.disabled = false;
+      }
+    }
+
     // Your wishlist (and what you own) from the stored library when it's yours; otherwise your
     // wishlist is read from Bandcamp, 500 items a request, 1 s apart.
     async function loadWishlist() {
@@ -1651,6 +1741,13 @@
         event.stopPropagation();
         const item = state.cache?.items?.find((x) => x.k === plist.closest("li").dataset.key);
         if (item) addToPlaylist(plist, [item]);
+        return;
+      }
+      const eye = event.target.closest(".bct-cv-eye");
+      if (eye) {
+        event.preventDefault();
+        event.stopPropagation();
+        toggleHidden(eye);
         return;
       }
       const star = event.target.closest(".bct-cv-star");
@@ -1751,7 +1848,7 @@
     function onPointerDown(event) {
       if (!state.arranging || event.button !== 0 || event.pointerType === "touch") return;
       const li = event.target.closest("li.bct-cv-item");
-      if (!li || event.target.closest(".bct-cv-tools, .bct-cv-star, .bct-cv-plist, .bct-cv-review :is(a, button, select, textarea)")) return;
+      if (!li || event.target.closest(".bct-cv-tools, .bct-cv-star, .bct-cv-eye, .bct-cv-plist, .bct-cv-review :is(a, button, select, textarea)")) return;
       event.preventDefault(); // no text selection
       press = { li, x: event.clientX, y: event.clientY, id: event.pointerId };
       document.addEventListener("pointermove", onPointerMove, true);

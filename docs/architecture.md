@@ -120,8 +120,12 @@ in memory; everything lasting is in `storage.local`.
 - **Release keys** are `a<id>` (album) or `t<id>` (track) everywhere: storage, marks, the queue.
 - **Requests that must come from bandcamp.com**: some endpoints refuse an artist's domain and the
   extension's own origin (adding to your wishlist from another artist's site, editing a collection
-  item). `BandcampFrame` loads a bandcamp.com embedded player in a hidden frame and runs the
-  request there (`frame:post`).
+  item, hiding one from your public profile). `BandcampFrame` loads a bandcamp.com embedded player
+  in a hidden frame and runs the request there (`frame:post`). Since 2026-12-14 these posts go one
+  at a time with a 0.5 s pause after each, the frame is kept 20 s and used again (with the crumb
+  that worked, so a second post is one request, not two), and a 429 or 503 is waited out twice
+  (2 s, then 5 s, or a short `Retry-After`): two clicks in a row were a burst of six requests and
+  Bandcamp refused the second one.
 - **Wishlist** changes use the page's crumbs (security tokens), from the current page or the
   release's page (`shared/wishlist.js`), as Bandcamp's own heart button does.
 - **Scans** (item details and genres in the collection view, release details in the discography

@@ -144,7 +144,11 @@ html[data-bct-wview-ready] #wishlist-grid > :not(.bct-cv) { display: none !impor
   color: #667;
   font-size: 11px;
 }
-.bct-cv-hidden .bct-cv-cover { opacity: 0.75; }
+/* Hidden from your public profile: the cover's picture is faded well back (0.35, from 0.75 on
+   2026-12-14, to tell hidden items apart at a glance), the buttons on it left as they are. Faded
+   rather than greyed: in dark mode every picture carries its own filter to turn the layer's
+   inversion back (dark-mode.css), which a filter here would override; opacity doesn't. */
+.bct-cv-hidden .bct-cv-cover img { opacity: 0.35; }
 
 @media (max-width: 600px) {
   .bct-cv-search { width: 100%; }
@@ -267,7 +271,7 @@ html.bct-cv-dragging-now, html.bct-cv-dragging-now * { cursor: grabbing !importa
 .bct-cv-folder.bct-cv-folder-drop { background: #1da0c3; border-color: #1da0c3; color: #fff; transform: scale(1.06); }
 .bct-cv-foldermark { background: #e7f4f8; color: #1a7d98; }
 .bct-cv-foldermark[hidden] { display: none; }
-.bct-cv-playsmark[hidden], .bct-cv-releasedmark[hidden] { display: none; } /* the marks' inline-block would show it anyway */
+.bct-cv-playsmark[hidden], .bct-cv-releasedmark[hidden], .bct-cv-hiddenmark[hidden] { display: none; } /* the marks' inline-block would show it anyway */
 /* The folder's name under an item only while arranging (Arrange items). */
 .bct-cv:not(.bct-cv-arranging) .bct-cv-foldermark { display: none; }
 
@@ -339,9 +343,55 @@ html.bct-cv-dragging-now, html.bct-cv-dragging-now * { cursor: grabbing !importa
 .bct-cv-star:focus-visible,
 .bct-cv-star[aria-pressed="true"] { opacity: 1; }
 .bct-cv-star[aria-pressed="true"] { color: #e0a800; }
-/* The heart and the star: a thin ring and a soft shadow, so the circle shows on a cover of the
-   same colour (a white cover; in dark mode, whose inversion makes the circle dark, a black one). */
-.bct-cv-heart, .bct-cv-star { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.3); }
+/* Hiding: an eye in the cover's top-right corner, the same circle as the star, on your own
+   collection. Shown on hover or focus, and always on an item hidden from your public profile
+   (aria-pressed), where it's an eye with a line through it. Above the pre-order ribbon, which
+   shares that corner. */
+.bct-cv-eye {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  color: #555;
+  padding: 0;
+  cursor: pointer;
+  opacity: 0;
+  z-index: 1;
+}
+.bct-cv-eye::before {
+  content: ""; width: 18px; height: 18px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.6-6.6 10-6.6S22 12 22 12s-3.6 6.6-10 6.6S2 12 2 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.6-6.6 10-6.6S22 12 22 12s-3.6 6.6-10 6.6S2 12 2 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+}
+.bct-cv-eye[aria-pressed="true"]::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.6-6.6 10-6.6S22 12 22 12s-3.6 6.6-10 6.6S2 12 2 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3Cpath d='M3.6 20.4 20.4 3.6'/%3E%3C/g%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.6-6.6 10-6.6S22 12 22 12s-3.6 6.6-10 6.6S2 12 2 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3Cpath d='M3.6 20.4 20.4 3.6'/%3E%3C/g%3E%3C/svg%3E");
+}
+.bct-cv-item:hover .bct-cv-eye,
+.bct-cv-eye:focus-visible,
+.bct-cv-eye[aria-pressed="true"] { opacity: 1; }
+.bct-cv-eye[aria-pressed="true"] { color: #333; }
+.bct-cv-eye:hover { color: #1da0c3; }
+.bct-cv-eye:disabled { cursor: progress; }
+@media (hover: none) { .bct-cv-eye { opacity: 1; } }
+/* Another fan's collection, and the wishlist tab: no eye (it isn't yours to hide, and a wishlist
+   has no hidden items), so nothing is drawn even if an older page kept the button. */
+.bct-cv-readonly .bct-cv-eye, .bct-cv-wish .bct-cv-eye { display: none !important; }
+
+/* The heart, the star and the eye: a thin ring and a soft shadow, so the circle shows on a cover of
+   the same colour (a white cover; in dark mode, whose inversion makes the circle dark, a black one). */
+.bct-cv-heart, .bct-cv-star, .bct-cv-eye { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.3); }
 /* While the cached items are read: the toolbar is shown; Arrange, Queue albums, Bulk download and
    Refresh now wait for them. */
 .bct-cv-loading :is(.bct-cv-modes, .bct-cv-bar .bct-cv-button) { pointer-events: none; opacity: 0.5; }
@@ -459,22 +509,32 @@ html[data-bct-cview] .collection-grid .collection-item-art-container:is(:hover, 
 .bct-cv-plist, .bct-cv-plist-sel { display: none; }
 html[data-bct-playlists] .bct-cv-plist-sel { display: inline-block; }
 html[data-bct-playlists] .bct-cv-plist {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   position: absolute;
   left: 4px;
   bottom: 4px;
   width: 28px;
   height: 28px;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
   border: 0;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.9);
   color: #555;
-  font-size: 17px;
-  line-height: 28px;
   padding: 0;
   cursor: pointer;
   opacity: 0;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+/* The cross itself: drawn like the star and the eye, so no font decides where it sits. */
+html[data-bct-playlists] .bct-cv-plist::before {
+  content: ""; width: 16px; height: 16px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' d='M12 5v14M5 12h14'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' d='M12 5v14M5 12h14'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 html[data-bct-playlists] .bct-cv-item:hover .bct-cv-plist,
 html[data-bct-playlists] .bct-cv-plist:focus-visible { opacity: 1; }

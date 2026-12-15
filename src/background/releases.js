@@ -225,11 +225,19 @@
   // There's no crumb to start with: with a placeholder shaped like a crumb ("|path|time|hash"),
   // the first answer is invalid_crumb with a fresh one, as for Dismiss on the new releases tab.
   // With none, or one not shaped like a crumb ("x"), Bandcamp just refuses ("old or no crumb").
-  const FRAME_PATHS = new Set(["collect_item_cb", "uncollect_item_cb", "api/collectionowner/1/edit_collection_item"]);
+  // The crumb that worked is kept on the frame's own window, so a second post from the same frame
+  // (one kept for a few seconds: shared/bandcamp-frame.js) is one request, not two.
+  // Bandcamp answering "too many requests" (429) or "unavailable" (503): wait and try again, twice
+  // (2 s then 5 s, or its Retry-After if it gives one and it's short). Hiding an album and showing
+  // it again straight after was refused that way (2026-12-14). Short waits, not the scans' backoff
+  // (shared/scan-pace.js, 10 s to 2 min): someone is waiting for the click to take effect.
+  const FRAME_PATHS = new Set(["collect_item_cb", "uncollect_item_cb", "api/collectionowner/1/edit_collection_item", "api/collectionowner/1/hide_unhide_item"]);
   async function framePost({ frame, path, fields, json }, sender) {
     if (!FRAME_PATHS.has(path)) throw new Error("not a request the extension sends");
     if (!/^bct-frame-\w+$/.test(frame ?? "") || sender?.tab?.id == null) throw new Error("no frame to send it from");
-    const plain = Object.entries(fields ?? {}).every(([k, v]) => /^\w+$/.test(k) && ["string", "number"].includes(typeof v));
+    // null is allowed for a JSON request only (form fields would be sent as the word "null"):
+    // hide_unhide_item's collection_index, which Bandcamp's own grid sends as null too.
+    const plain = Object.entries(fields ?? {}).every(([k, v]) => /^\w+$/.test(k) && (["string", "number"].includes(typeof v) || (v === null && json)));
     if (!plain) throw new Error("bad fields");
     const results = await browser.scripting.executeScript({
       target: { tabId: sender.tab.id, allFrames: true },
@@ -237,8 +245,11 @@
       args: [frame, path, fields, Boolean(json)],
       func: async (marker, path, fields, json) => {
         if (location.origin !== "https://bandcamp.com" || !location.hash.includes(marker)) return null;
-        let crumb = `|${path}|0|placeholder`;
-        for (let attempt = 0; attempt < 3; attempt++) {
+        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+        const WAITS = [2000, 5000]; // when Bandcamp asks to slow down
+        const kept = (window.__bctCrumbs ??= {}); // crumbs that worked, while this frame lives
+        let crumb = kept[path] ?? `|${path}|0|placeholder`;
+        for (let crumbTries = 0, waits = 0; crumbTries < 3; ) {
           const response = await fetch(`/${path}`, {
             method: "POST",
             credentials: "include",
@@ -248,8 +259,15 @@
             },
             body: json ? JSON.stringify({ ...fields, crumb }) : new URLSearchParams({ ...fields, crumb }).toString(),
           });
+          if ((response.status === 429 || response.status === 503) && waits < WAITS.length) {
+            const after = Number(response.headers.get("Retry-After"));
+            await sleep(after > 0 && after <= 10 ? after * 1000 : WAITS[waits]);
+            waits++;
+            continue;
+          }
           const answer = await response.json().catch(() => ({ ok: false, error: `HTTP ${response.status}, not JSON` }));
-          if (answer.error === "invalid_crumb" && answer.crumb) { crumb = answer.crumb; continue; }
+          if (answer.error === "invalid_crumb" && answer.crumb) { crumb = answer.crumb; crumbTries++; continue; }
+          if (answer.ok) kept[path] = crumb; else delete kept[path];
           return answer;
         }
         return { ok: false, error_message: "Bandcamp kept asking for a fresh security token" };
