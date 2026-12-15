@@ -621,12 +621,18 @@
       pick: li.dataset.trackid || null,
     };
   }
-  // A list of releases from another script (the new releases tab): { list, at } as for playList;
-  // replace: clear the queue and play, without asking (the collection view's Play selected).
+  // A list of releases from another script (the new releases tab, the discography table, the
+  // collection view): { list, at } as for playList; replace: clear the queue and play, without
+  // asking (the collection view's Play selected). growTail/growList: as growQueue, for releases
+  // the other script loads later (the new releases tab's "look further back").
   document.addEventListener("bct-player-list", (event) => {
-    const { list, at, replace = false } = event.detail ?? {};
-    if (enabled && list?.[at]) playList(list, at, replace);
+    const { list, at, replace = false, growTail = null, growList = null } = event.detail ?? {};
+    if (!enabled || !list?.[at]) return;
+    playList(list, at, replace);
+    if (growTail && growList) growQueue(growTail, growList);
   });
+  // The other script's list may have grown (the new releases tab, past a queue's growTail).
+  document.addEventListener("bct-player-grow", () => growSoon());
   function playList(list, at, force = false) {
     const play = () => send("playList", { list, at });
     if (force) return play();

@@ -588,15 +588,20 @@
   }, { rootMargin: "300px 0px" });
 
   // The releases shown, in order, each to play its featured track (PlayerData.pickedStub).
-  function playFeatured(item) {
-    const shown = [...ui.grid.querySelectorAll("li[data-key]")].map((li) => state.store.items[li.dataset.key]).filter((x) => x?.u);
-    const at = shown.findIndex((x) => x.k === item.k);
-    if (at < 0) return;
-    const list = shown.map((x) => ({
+  function shownQueueList() {
+    return [...ui.grid.querySelectorAll("li[data-key]")].map((li) => state.store.items[li.dataset.key]).filter((x) => x?.u).map((x) => ({
       url: x.u, key: x.k, title: x.t, artist: x.a, art: x.art ? artUrl(x.art) : null, pick: "featured",
       from: "new-releases", // not offered for Save as playlist (player-bar.js)
     }));
-    document.dispatchEvent(new CustomEvent("bct-player-list", { detail: { list, at } }));
+  }
+  function playFeatured(item) {
+    const list = shownQueueList();
+    const at = list.findIndex((x) => x.key === item.k);
+    if (at < 0) return;
+    // More releases loaded later (scrolling to the bottom) go to the end of the queue this
+    // started, as player-bar.js does for the feed and Discover (growQueue): the last item sent
+    // now, and a fresh list to find what's new past it.
+    document.dispatchEvent(new CustomEvent("bct-player-list", { detail: { list, at, growTail: list.at(-1), growList: shownQueueList } }));
   }
 
   function releaseElement(item) {
@@ -741,6 +746,8 @@
     ui.empty.hidden = list.length > 0 || state.fetching;
     showStatus();
     showMore();
+    // Lets player-bar.js check whether more releases were just added past a queue's growTail.
+    document.dispatchEvent(new CustomEvent("bct-player-grow"));
   }
 
   // ---- The tab ----
