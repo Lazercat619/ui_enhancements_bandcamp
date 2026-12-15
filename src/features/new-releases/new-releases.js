@@ -355,37 +355,6 @@
     throw new Error("Bandcamp didn't accept it");
   }
 
-  // Dismiss all: every release the list shows now (so the checkbox and artist filter choose
-  // which), one at a time, half a second apart. Asks first; the button stops it.
-  let dismissingAll = null;
-  async function dismissAll() {
-    if (dismissingAll) {
-      dismissingAll.stop = true;
-      return;
-    }
-    const list = shown();
-    if (!list.length) return;
-    const which = list.length === Object.keys(state.store.items).length ? "all" : "the";
-    if (!confirm(`Dismiss ${which} ${list.length.toLocaleString()} release${list.length === 1 ? "" : "s"} shown? This can't be undone.`)) return;
-    dismissingAll = { stop: false };
-    const button = ui.dismissAll;
-    let done = 0;
-    try {
-      for (const item of list) {
-        if (dismissingAll.stop) break;
-        button.textContent = `Stop (${done.toLocaleString()} of ${list.length.toLocaleString()} dismissed)`;
-        const close = ui.grid.querySelector(`.bct-nr-item[data-key="${item.k}"] .bct-nr-dismiss`);
-        if (!(await dismiss(item, close))) break;
-        done++;
-        await sleep(PAUSE);
-      }
-      showMessage(done === list.length ? "" : `Dismissed ${done.toLocaleString()} of ${list.length.toLocaleString()}.`);
-    } finally {
-      dismissingAll = null;
-      button.textContent = "Dismiss all";
-    }
-  }
-
   // Returns whether it worked.
   async function dismiss(item, button) {
     if (button) button.disabled = true;
@@ -767,7 +736,6 @@
     }
     ui.count.textContent = `${list.length.toLocaleString()} of ${Object.keys(state.store.items).length.toLocaleString()}`;
     ui.empty.hidden = list.length > 0 || state.fetching;
-    ui.dismissAll.hidden = !list.length && !dismissingAll;
     showStatus();
     showMore();
   }
@@ -851,11 +819,7 @@
     const refreshButton = el("button", "bct-nr-button", "Refresh");
     refreshButton.type = "button";
     refreshButton.addEventListener("click", () => refresh(0));
-    const dismissAllButton = el("button", "bct-nr-button bct-nr-dismissall", "Dismiss all");
-    dismissAllButton.type = "button";
-    dismissAllButton.title = "Dismisses every release item currently shown.";
-    dismissAllButton.addEventListener("click", () => dismissAll());
-    bar.append(status, refreshButton, dismissAllButton);
+    bar.append(status, refreshButton);
 
     const controls = el("div", "bct-nr-controls");
     {
@@ -929,7 +893,7 @@
     }, { rootMargin: "400px 0px" }).observe(moreRow);
     box.append(bar, controls, message, empty, grid, moreRow);
     grids.append(box);
-    ui = { tabs, tab, tabCount, tabNew, status, refresh: refreshButton, dismissAll: dismissAllButton, count, message, empty, grid, artist, more, moreButton, favsLabel: favWrap, ...ui0 };
+    ui = { tabs, tab, tabCount, tabNew, status, refresh: refreshButton, count, message, empty, grid, artist, more, moreButton, favsLabel: favWrap, ...ui0 };
     return true;
   }
 
