@@ -59,22 +59,21 @@
 
     <form class="card" data-feature="player">
       <h3><label><input type="checkbox" name="enabled"> Persistent music player</label></h3>
-      <p class="muted">Displays a slim player at the bottom of all Bandcamp's pages so that music playback is not interrupted if you navigate to a different page in Bandcamp.</p>
+      <p class="muted">Displays a music player at the bottom of all Bandcamp's pages so playback is not interrupted if you navigate to a different page.</p>
       <ul class="muted">
-        <li>Owned albums may be queued on it from your collection page or from their album page.</li>
-        <li>Supports shuffling tracks from one more queued albums.</li>
+        <li>Owned albums may be queued from your collection page or from their own page.</li>
+        <li>Supports shuffling tracks from one more queued albums or playlists.</li>
         <li>Supports continuous listening of the featured tracks that appear in Music Feed, wishlist, and artist discography pages.</li>
         <li>Queued tracks may be exported to a new Bandcamp playlist.</li>
-        <li>When you being playback this extension will open and pin a tab on your browser to handle music streaming from Bandcamp in the background.</li>
       </ul>
       <fieldset>
         <legend class="visually-hidden">Player settings</legend>
-        <p><label><input type="checkbox" name="continueQueue"> Play the next featured track automatically when listening to albums on discography, wishlist, or music feed pages </label></p>
-        <p><label><input type="checkbox" name="seamless" data-on-with="crossfade"> Seamless playback: load the next track ahead so that it starts as soon as the one playing ends <span class="muted on-with" hidden>(always on while crossfade is on)</span></label></p>
+        <p><label><input type="checkbox" name="seamless" data-on-with="crossfade"> Seamless playback: loads the next track ahead so that it starts as soon as the current one ends. <span class="muted on-with" hidden>(always on while crossfade is on)</span></label></p>
         <p><label><input type="checkbox" name="crossfade"> Crossfade between tracks</label></p>
         <p class="size"><label>Transition period <input type="range" name="crossfadeSeconds" min="1" max="12" step="1" data-unit="s" data-needs="crossfade"></label> <output></output></p>
         <p><label><input type="checkbox" name="crossfadeSkipAlbum" data-needs="crossfade"> Don't crossfade between tracks of the same album</label></p>
         <p><label><input type="checkbox" name="sameTabLinks"> Always open Bandcamp links in the current tab (Ctrl or middle click still opens a new tab).</label></p>
+        <p><label><input type="checkbox" name="continueQueue"> Play the next featured track automatically when listening to albums on discography, wishlist, or music feed pages </label></p>
       </fieldset>
     </form>
 
