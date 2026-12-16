@@ -369,7 +369,39 @@
     return { ...plays, [key]: { n: (plays?.[key]?.n ?? 0) + 1, at: now } };
   }
 
+  // Seamless playback and crossfade (docs/plan-seamless-playback.md). The Player tab loads the next
+  // track in a second <audio> once the one playing has PREPARE_AHEAD seconds (plus the crossfade)
+  // left. `prepared`: { release (the queue entry object itself), t }; it's still what comes next
+  // only while that same entry is next in the queue, so any change to the queue (remove, shuffle,
+  // a new queue: new objects) makes it not match, and the track change is made as without it.
+  const PREPARE_AHEAD = 30;
+  const CROSSFADE_DEFAULT = 4; // seconds, as in settings.js (player.crossfadeSeconds)
+  const shouldPrepare = (timeLeft, fadeSeconds = 0) => Number.isFinite(timeLeft) && timeLeft <= PREPARE_AHEAD + fadeSeconds;
+  function preparedMatches(queue, at, continueQueue, prepared) {
+    if (!prepared || !queue?.length || !at) return false;
+    const n = next(queue, at, continueQueue);
+    return Boolean(n) && queue[n.r] === prepared.release && firstPlayable(queue[n.r], n.t) === prepared.t;
+  }
+  // The crossfade's length in seconds for one track change, 0 for none: when it's off, between
+  // tracks of the same release with crossfadeSkipAlbum, or when either track is shorter than
+  // twice the period (or its length isn't known).
+  function crossfadeLength(options, currentLength, nextLength, sameRelease) {
+    if (!options?.crossfade) return 0;
+    const seconds = Math.min(12, Math.max(1, Math.round(Number(options.crossfadeSeconds)) || CROSSFADE_DEFAULT));
+    if (options.crossfadeSkipAlbum && sameRelease) return 0;
+    if (!(currentLength >= 2 * seconds) || !(nextLength >= 2 * seconds)) return 0;
+    return seconds;
+  }
+  // Equal-power volumes at `progress` (0 to 1) through a crossfade: the loudness doesn't dip in
+  // the middle as with straight lines.
+  function fadeVolumes(progress, volume = 1) {
+    const p = Math.min(1, Math.max(0, progress));
+    const round = (x) => Math.min(1, Math.max(0, Math.round(x * 1e6) / 1e6));
+    return { from: round(Math.cos((p * Math.PI) / 2) * volume), to: round(Math.sin((p * Math.PI) / 2) * volume) };
+  }
+
   globalThis.PlayerData = {
+    PREPARE_AHEAD, CROSSFADE_DEFAULT, shouldPrepare, preparedMatches, crossfadeLength, fadeVolumes,
     releaseFromHtml, releaseFromTralbum, releaseFromPlayerData, readTracklist, withOwnedTracks, artistMusicUrl, next, previous, firstPlayable, positionNow, time, pickedStub, onlyPicked, PLAYS_KEY, playedEnough, addPlay,
     samePage, isRead, entryFor, appendNew, shuffleTracks, readAll, playDecision, withFrom,
   };

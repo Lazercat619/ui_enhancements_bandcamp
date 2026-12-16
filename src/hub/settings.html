@@ -70,6 +70,10 @@
       <fieldset>
         <legend class="visually-hidden">Player settings</legend>
         <p><label><input type="checkbox" name="continueQueue"> Play the next featured track automatically when listening to albums on discography, wishlist, or music feed pages </label></p>
+        <p><label><input type="checkbox" name="seamless" data-on-with="crossfade"> Seamless playback: load the next track ahead so that it starts as soon as the one playing ends <span class="muted on-with" hidden>(always on while crossfade is on)</span></label></p>
+        <p><label><input type="checkbox" name="crossfade"> Crossfade between tracks</label></p>
+        <p class="size"><label>Transition period <input type="range" name="crossfadeSeconds" min="1" max="12" step="1" data-unit="s" data-needs="crossfade"></label> <output></output></p>
+        <p><label><input type="checkbox" name="crossfadeSkipAlbum" data-needs="crossfade"> Don't crossfade between tracks of the same album</label></p>
         <p><label><input type="checkbox" name="sameTabLinks"> Always open Bandcamp links in the current tab (Ctrl or middle click still opens a new tab).</label></p>
       </fieldset>
     </form>

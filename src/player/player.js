@@ -5,11 +5,22 @@
 (() => {
   const KEY = "player:state";
   const STALE = 10 * 60 * 1000; // stream addresses older than this are read again
-  const audio = document.getElementById("audio");
+  // Two <audio> (docs/plan-seamless-playback.md): `audio` is the current one, the one the bars show
+  // and control; the other is the spare, where the next track is loaded ahead (`prepared`), and
+  // the track fading out during a crossfade (`fade.old`). Events from the spare are ignored.
+  const elements = [document.getElementById("audio"), document.getElementById("audio2")];
+  let audio = elements[0];
+  const spare = () => (audio === elements[0] ? elements[1] : elements[0]);
   const now = document.getElementById("now");
   let state = null; // { queue, at, playing, pos, posAt, volume, error }
   let fileTimes = new Map(); // release key -> when its stream addresses were read
   let continueQueue = true;
+  let options = {}; // the hub's player settings: seamless, crossfade, crossfadeSeconds, crossfadeSkipAlbum
+  let prepared = null; // { release, t }: the next track, loaded in the spare (PlayerData.preparedMatches)
+  let preparing = null; // a token while the next track is being prepared
+  let trackSerial = 0; // counts track starts, so the next track is prepared once per track
+  let preparedFor = -1; // the trackSerial preparing was last tried for
+  let fade = null; // { old, timer } while a crossfade runs
   let saving = Promise.resolve();
   // Play counts (PlayerData.addPlay): time listened to the current track, not counting seeks.
   const listen = { seconds: 0, last: 0, counted: false };
@@ -72,11 +83,16 @@
 
   // The release at queue index r with fresh stream addresses.
   async function fresh(r) {
-    const old = state.queue[r];
+    const read = await freshEntry(state.queue[r]);
+    state.queue[r] = read;
+    return read;
+  }
+  // The same for a queue entry, without putting it in the queue: `old` itself while its addresses
+  // are new enough.
+  async function freshEntry(old) {
     if (old.tracks.some((t) => t.file) && Date.now() - (fileTimes.get(old.key) ?? 0) < STALE) return old;
     const read = PlayerData.onlyPicked(await readRelease(old.url, old.key), old.pick, old.from);
     fileTimes.set(read.key, Date.now());
-    state.queue[r] = read;
     return read;
   }
 
@@ -139,7 +155,125 @@
     }
   }
 
+  // What every track start does once the track's element is the current one.
+  function trackStarted(pos) {
+    trackSerial += 1;
+    Object.assign(listen, { seconds: 0, last: pos, counted: false });
+    Object.assign(scrobble, { startedAt: Date.now(), announced: false, sent: false });
+    showMetadata();
+    fillPicked();
+  }
+  async function startPlaying() {
+    try {
+      await audio.play();
+    } catch (err) {
+      state.error = `Couldn't play: ${err.message}`;
+      markPosition();
+      await save();
+    }
+  }
+
+  // Empties an element that's no longer used, so it stops downloading.
+  function unload(element) {
+    element.pause();
+    element.removeAttribute("src");
+    element.load();
+  }
+  function dropPrepared() {
+    if (prepared) unload(prepared.el);
+    prepared = null;
+    preparing = null;
+    preparedFor = -1;
+  }
+
+  // Loads the track that comes next in the spare, once per track (trackSerial). A release not
+  // read yet, or with old stream addresses, is read first. If anything fails, nothing is
+  // prepared and the track change is made as without it (playAt).
+  async function prepareNext() {
+    if (fade || preparing || preparedFor === trackSerial || !state?.queue?.length) return;
+    if (!options.seamless && !options.crossfade) return;
+    preparedFor = trackSerial;
+    const n = PlayerData.next(state.queue, state.at, continueQueue);
+    if (!n) return;
+    const token = {};
+    preparing = token;
+    try {
+      const entry = state.queue[n.r];
+      const read = await freshEntry(entry);
+      if (preparing !== token || !state?.queue) return;
+      const i = state.queue.indexOf(entry);
+      if (i < 0) return; // removed meanwhile
+      state.queue[i] = read;
+      const t = PlayerData.firstPlayable(read, n.t);
+      if (t == null) return; // nothing to stream in it: playAt skips it when it gets there
+      const candidate = { release: read, t };
+      if (!PlayerData.preparedMatches(state.queue, state.at, continueQueue, candidate)) return;
+      const el = spare();
+      el.volume = state.volume ?? 1;
+      el.src = read.tracks[t].file;
+      prepared = { ...candidate, el };
+      if (read !== entry) {
+        markPosition();
+        save(); // the queue panel shows the release as read
+      }
+    } catch {
+      // left to playAt
+    } finally {
+      if (preparing === token) preparing = null;
+    }
+  }
+
+  // The prepared track becomes the current one, at once or with a crossfade of `fadeSeconds`.
+  async function startPrepared(fadeSeconds = 0) {
+    const p = prepared;
+    prepared = null;
+    const r = state.queue.indexOf(p.release);
+    const old = audio;
+    audio = p.el;
+    delete audio.dataset.retried;
+    state.at = { r, t: p.t };
+    state.error = null;
+    audio.volume = fadeSeconds ? 0 : state.volume ?? 1;
+    if (audio.currentTime) audio.currentTime = 0;
+    trackStarted(0);
+    const playing = startPlaying();
+    if (fadeSeconds) startFade(old, fadeSeconds);
+    else unload(old);
+    await playing;
+  }
+
+  // The crossfade: computed from the clock at each step, so a late step (the Player tab is in the
+  // background) makes it coarser, never longer.
+  function startFade(old, seconds) {
+    const start = performance.now();
+    const step = () => {
+      const progress = (performance.now() - start) / (seconds * 1000);
+      if (progress >= 1) return finishFade();
+      const { from, to } = PlayerData.fadeVolumes(progress, state?.volume ?? 1);
+      old.volume = from;
+      audio.volume = to;
+    };
+    fade = { old, timer: setInterval(step, 50) };
+    step();
+  }
+  function finishFade() {
+    if (!fade) return;
+    clearInterval(fade.timer);
+    unload(fade.old);
+    fade = null;
+    audio.volume = state?.volume ?? 1;
+  }
+
+  // The prepared track is used when it's the one asked for from the start (Next, a click in the
+  // queue), so that change is instant too.
+  function preparedIs(at) {
+    return Boolean(prepared) && state.queue[at.r] === prepared.release && PlayerData.firstPlayable(prepared.release, at.t) === prepared.t;
+  }
+
   async function playAt(at, pos = 0) {
+    finishFade();
+    if (pos === 0 && preparedIs(at)) return startPrepared();
+    dropPrepared(); // not what plays now: prepared again near this track's end
     state.at = at;
     state.error = null;
     let r = await fresh(at.r);
@@ -152,17 +286,9 @@
     state.at = { r: at.r, t };
     audio.src = r.tracks[t].file;
     audio.currentTime = pos;
-    Object.assign(listen, { seconds: 0, last: pos, counted: false });
-    Object.assign(scrobble, { startedAt: Date.now(), announced: false, sent: false });
-    showMetadata();
-    fillPicked();
-    try {
-      await audio.play();
-    } catch (err) {
-      state.error = `Couldn't play: ${err.message}`;
-      markPosition();
-      await save();
-    }
+    audio.volume = state.volume ?? 1;
+    trackStarted(pos);
+    await startPlaying();
   }
 
   function stopAtEnd(message = null) {
@@ -237,6 +363,7 @@
     async toggle() {
       if (!state?.queue?.length) return;
       if (audio.paused) return commands.resume();
+      finishFade();
       audio.pause();
     },
     async resume() {
@@ -249,6 +376,7 @@
       }
     },
     async pause() {
+      finishFade();
       audio.pause();
     },
     async next() {
@@ -258,6 +386,7 @@
     async prev() {
       if (!state) return;
       if (audio.currentTime > 3) {
+        finishFade();
         audio.currentTime = 0;
         return;
       }
@@ -267,12 +396,15 @@
     async seek({ pos }) {
       if (!state) return;
       if (!audio.src) return playAt(state.at, pos);
+      finishFade();
       audio.currentTime = Math.max(0, pos);
     },
     async volume({ volume }) {
-      audio.volume = Math.min(1, Math.max(0, volume));
+      const v = Math.min(1, Math.max(0, volume));
+      if (!fade) audio.volume = v; // during a crossfade its next step uses the new volume
+      if (prepared) prepared.el.volume = v;
       if (state) {
-        state.volume = audio.volume;
+        state.volume = v;
         await save();
       }
     },
@@ -307,6 +439,8 @@
       await save();
     },
     async stop() {
+      finishFade();
+      dropPrepared();
       audio.pause();
       audio.removeAttribute("src");
       state = null;
@@ -315,14 +449,39 @@
     },
   };
 
+  // The listeners are on both elements; only the current one's events count (`on`), except an
+  // error in the spare while it holds the prepared track, which drops it.
+  const on = (type, fn) => {
+    for (const el of elements) el.addEventListener(type, (event) => (event.target === audio ? fn(event) : undefined));
+  };
+  for (const el of elements) {
+    el.addEventListener("error", () => {
+      if (prepared?.el === el && el !== audio) dropPrepared();
+    });
+  }
+
+  // Near the end of a track: the next one is prepared, and a crossfade starts when it's due.
+  function nearTheEnd() {
+    const left = audio.duration - audio.currentTime;
+    if (!state || fade || !Number.isFinite(left)) return;
+    if (prepared && !PlayerData.preparedMatches(state.queue, state.at, continueQueue, prepared)) dropPrepared(); // the queue changed
+    const current = release();
+    const nextLength = prepared?.release.tracks[prepared.t]?.d ?? 0;
+    const seconds = PlayerData.crossfadeLength(options, trackLength(), nextLength, prepared?.release === current);
+    if (!PlayerData.shouldPrepare(left, options.crossfade ? options.crossfadeSeconds ?? PlayerData.CROSSFADE_DEFAULT : 0)) return;
+    if (!prepared) return void prepareNext();
+    if (seconds && left <= seconds && !audio.paused) startPrepared(seconds);
+  }
+
   for (const type of ["play", "pause", "seeked", "loadedmetadata", "waiting", "playing"]) {
-    audio.addEventListener(type, () => {
+    on(type, () => {
       markPosition();
       if (type === "play" || type === "pause") showMetadata();
       save();
     });
   }
-  audio.addEventListener("timeupdate", () => {
+  on("timeupdate", () => {
+    nearTheEnd();
     const step = audio.currentTime - listen.last;
     listen.last = audio.currentTime;
     if (step > 0 && step < 2) listen.seconds += step; // a jump (seek) isn't listening
@@ -336,17 +495,18 @@
       sendScrobble("scrobble:add");
     }
   });
-  audio.addEventListener("playing", () => {
+  on("playing", () => {
     if (scrobble.announced) return;
     scrobble.announced = true;
     sendScrobble("scrobble:nowPlaying");
   });
-  audio.addEventListener("ended", async () => {
+  on("ended", async () => {
+    if (PlayerData.preparedMatches(state.queue, state.at, continueQueue, prepared)) return startPrepared();
     const at = PlayerData.next(state.queue, state.at, continueQueue);
     if (at) await playAt(at);
     else await stopAtEnd();
   });
-  audio.addEventListener("error", async () => {
+  on("error", async () => {
     if (!state || !audio.src) return;
     // Most likely an expired stream address: read the release again once, then skip the track.
     const key = release()?.key;
@@ -361,7 +521,7 @@
     if (at) await playAt(at);
     else await stopAtEnd("Couldn't play this track.");
   });
-  audio.addEventListener("playing", () => delete audio.dataset.retried);
+  on("playing", () => delete audio.dataset.retried);
 
   if (navigator.mediaSession) {
     const on = (action, fn) => {
@@ -411,10 +571,12 @@
   const loaded = (async () => {
     const all = await Toolkit.load();
     continueQueue = all.player?.continueQueue !== false;
+    options = { ...all.player };
     scrobbling = all.scrobbling?.enabled === true;
     scrobblePercent = all.scrobbling?.percent ?? 50;
     Toolkit.watch((next) => {
       continueQueue = next.player?.continueQueue !== false;
+      options = { ...next.player };
       scrobbling = next.scrobbling?.enabled === true;
       scrobblePercent = next.scrobbling?.percent ?? 50;
     });

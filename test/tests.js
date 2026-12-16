@@ -671,6 +671,44 @@ await test("player: counts a play after 30 s, or half of a short track", () => {
   eq(PlayerData.addPlay(once, "t2", 3000), { a1: { n: 1, at: 1000 }, t2: { n: 1, at: 3000 } });
 });
 
+await test("player: a prepared next track matches only while that same entry comes next", () => {
+  const album = { key: "a1", tracks: [{ file: "x", d: 200 }, { file: null, d: 100 }, { file: "y", d: 180 }] };
+  const other = { key: "a2", tracks: [{ file: "z", d: 240 }] };
+  const queue = [album, other];
+  // Track 1 can't stream: after track 0 comes track 2.
+  eq(PlayerData.preparedMatches(queue, { r: 0, t: 0 }, true, { release: album, t: 2 }), true);
+  eq(PlayerData.preparedMatches(queue, { r: 0, t: 0 }, true, { release: album, t: 1 }), false);
+  eq(PlayerData.preparedMatches(queue, { r: 0, t: 2 }, true, { release: other, t: 0 }), true);
+  // Not across releases with continueQueue off; nothing after the last track.
+  eq(PlayerData.preparedMatches(queue, { r: 0, t: 2 }, false, { release: other, t: 0 }), false);
+  eq(PlayerData.preparedMatches(queue, { r: 1, t: 0 }, true, { release: other, t: 0 }), false);
+  // The same release read again (a new object, as after a shuffle or a new queue): no match.
+  eq(PlayerData.preparedMatches([album, { ...other }], { r: 0, t: 2 }, true, { release: other, t: 0 }), false);
+  eq(PlayerData.preparedMatches(queue, { r: 0, t: 0 }, true, null), false);
+});
+
+await test("player: when to prepare, how long to crossfade, and the fade's volumes", () => {
+  eq(PlayerData.shouldPrepare(31, 0), false);
+  eq(PlayerData.shouldPrepare(30, 0), true);
+  eq(PlayerData.shouldPrepare(32, 2), true); // the crossfade's seconds earlier
+  eq(PlayerData.shouldPrepare(NaN, 0), false); // length not known yet
+  const on = { crossfade: true, crossfadeSeconds: 2 };
+  eq(PlayerData.crossfadeLength({ crossfade: false, crossfadeSeconds: 2 }, 200, 200, false), 0);
+  eq(PlayerData.crossfadeLength(on, 200, 200, false), 2);
+  eq(PlayerData.crossfadeLength(on, 200, 200, true), 2); // same album: crossfades unless skipped
+  eq(PlayerData.crossfadeLength({ ...on, crossfadeSkipAlbum: true }, 200, 200, true), 0);
+  eq(PlayerData.crossfadeLength({ ...on, crossfadeSkipAlbum: true }, 200, 200, false), 2);
+  eq(PlayerData.crossfadeLength(on, 3.9, 200, false), 0); // shorter than twice the period
+  eq(PlayerData.crossfadeLength(on, 200, 4, false), 2);
+  eq(PlayerData.crossfadeLength(on, 200, 0, false), 0); // next length not known
+  eq(PlayerData.crossfadeLength({ crossfade: true, crossfadeSeconds: 40 }, 600, 600, false), 12); // at most 12
+  eq(PlayerData.crossfadeLength({ crossfade: true }, 200, 200, false), 4); // 4 s by default
+  eq(PlayerData.fadeVolumes(0, 1), { from: 1, to: 0 });
+  eq(PlayerData.fadeVolumes(1, 0.5), { from: 0, to: 0.5 });
+  eq(PlayerData.fadeVolumes(0.5, 1), { from: 0.707107, to: 0.707107 }); // equal power: no dip
+  eq(PlayerData.fadeVolumes(2, 1), { from: 0, to: 1 });
+});
+
 await test("player: moves through the queue, skipping tracks that can't stream", () => {
   const rel = (files) => ({ tracks: files.map((f) => ({ file: f })) });
   const queue = [rel(["a", null, "c"]), rel([null, "e"]), { tracks: [{ title: "not read yet" }] }];

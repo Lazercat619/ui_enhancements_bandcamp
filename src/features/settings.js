@@ -62,6 +62,12 @@
     player: {
       enabled: true, // the bar at the bottom of Bandcamp's pages and the play buttons
       continueQueue: true, // go on to the next release in the queue
+      // docs/plan-seamless-playback.md (2026-12-16): the next track loaded ahead in a second
+      // <audio>, started as soon as one ends; and an optional crossfade between tracks.
+      seamless: true,
+      crossfade: false,
+      crossfadeSeconds: 4, // 1 to 12 (4 since 2026-12-16; was 2)
+      crossfadeSkipAlbum: false, // no crossfade between tracks of the same release
       // Bandcamp's links open in the same tab: those Bandcamp opens in a new one, and (Firefox)
       // those clicked in a pinned tab (features/same-tab-links/same-tab-links.js, 2026-12-15).
       sameTabLinks: true,

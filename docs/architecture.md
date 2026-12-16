@@ -202,6 +202,11 @@ counts as other data.
 - **Play buttons** go through one decision, `PlayerData.playDecision`: the release playing
   toggles; one already queued is jumped to; otherwise it replaces a queue of one release, or asks
   (Clear queue and play / Add to end) when more are queued. Covered by unit tests.
+- **Seamless playback** (`docs/plan-seamless-playback.md`): the Player tab has two `<audio>`; the
+  current one plays and the spare holds the next track, loaded 30 s before the end (`prepareNext`),
+  which starts the moment the current one ends, or earlier with a crossfade (`startPrepared`,
+  `startFade`). The prepared track is kept as the queue entry object itself, so it's used only while
+  that entry is still next (`PlayerData.preparedMatches`); otherwise `playAt` works as before.
 - **Scrobbling** (`shared/scrobble.js`, `background/scrobble.js`): the Player tab tells the
   background what starts playing and what has been listened to enough (Last.fm's rule: longer than
   30 s, half the track or 4 minutes), only while `scrobbling.enabled`. The Last.fm API key and

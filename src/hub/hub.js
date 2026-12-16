@@ -30,8 +30,19 @@ function show(form) {
     if (input.type === "checkbox") input.checked = Boolean(value);
     else if (input.type === "radio") input.checked = input.value === value;
     else input.value = value;
+    // An option that only matters while another of the card's is on (data-needs: its name).
+    if (input.dataset.needs) input.disabled = !settings[featureOf(input, form)][input.dataset.needs];
+    // An option that another one makes always on (data-on-with: its name): shown ticked and greyed
+    // out while that one is on, with its note (.on-with); its own saved value is kept for after.
+    if (input.dataset.onWith) {
+      const forced = Boolean(settings[featureOf(input, form)][input.dataset.onWith]);
+      input.disabled = forced;
+      if (forced) input.checked = true;
+      const note = input.closest("label")?.querySelector(".on-with");
+      if (note) note.hidden = !forced;
+    }
     if (input.type === "range") {
-      input.closest(".size").querySelector("output").textContent = input.dataset.unit === "ms" ? `${value / 1000} s` : input.dataset.unit === "%" ? `${value}%` : input.dataset.unit === "days" ? `${value} days` : input.dataset.unit === "months" ? `${value} month${value === 1 ? "" : "s"}` : `${value} px`;
+      input.closest(".size").querySelector("output").textContent = input.dataset.unit === "ms" ? `${value / 1000} s` : input.dataset.unit === "%" ? `${value}%` : input.dataset.unit === "s" ? `${value} s` : input.dataset.unit === "days" ? `${value} days` : input.dataset.unit === "months" ? `${value} month${value === 1 ? "" : "s"}` : `${value} px`;
     }
   }
   const options = form.querySelector("fieldset"); // a feature's own options, if it has any
