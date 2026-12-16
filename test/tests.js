@@ -479,6 +479,12 @@ await test("content scripts: only the features that are on are registered", asyn
   const R = ContentScripts.registrations;
   const off = Object.fromEntries(Object.keys(ContentScripts.FEATURES).map((id) => [id, { enabled: false }]));
   eq(R(off), []);
+  // Links opened in the same tab: the player's option, on both sites, only with the player on.
+  const SAME_TAB = "features/same-tab-links/same-tab-links.js";
+  const withSameTab = (player) => R({ ...off, player }).filter((r) => r.js.includes(SAME_TAB)).map((r) => r.id);
+  eq(withSameTab({ enabled: true, sameTabLinks: true }), ["bct-bandcamp", "bct-artists"]);
+  eq(withSameTab({ enabled: true, sameTabLinks: false }), []);
+  eq(withSameTab({ enabled: false, sameTabLinks: true }), []);
   const some = { ...off, collectionView: { enabled: true }, player: { enabled: true }, supporterCards: { enabled: true } };
   const regs = R(some);
   eq(regs.map((r) => r.id), ["bct-bandcamp", "bct-bandcamp-main-idle", "bct-artists"]);

@@ -62,6 +62,9 @@
     player: {
       enabled: true, // the bar at the bottom of Bandcamp's pages and the play buttons
       continueQueue: true, // go on to the next release in the queue
+      // Bandcamp's links open in the same tab: those Bandcamp opens in a new one, and (Firefox)
+      // those clicked in a pinned tab (features/same-tab-links/same-tab-links.js, 2026-12-15).
+      sameTabLinks: true,
     },
     // Not a page feature: scrobbling the player's plays to Last.fm (docs/plan-scrobbling.md,
     // background/scrobble.js), off until you connect an account in the hub. The account's session

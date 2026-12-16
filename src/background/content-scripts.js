@@ -44,6 +44,12 @@
       when: (s) => Boolean(s.discoverFilters?.enabled || s.feedFilters?.enabled),
       sites: [ARTISTS], lib: ["shared/disliked.js"], js: ["features/artist-star/artist-star.js"], css: ["features/artist-star/artist-star.css"],
     },
+    // Bandcamp's links opened in the same tab (same-tab-links.js): an option of the player's card
+    // in the hub (player.sameTabLinks).
+    sameTabLinks: {
+      when: (s) => Boolean(s.player?.enabled && s.player?.sameTabLinks),
+      sites: [BANDCAMP, ARTISTS], js: ["features/same-tab-links/same-tab-links.js"],
+    },
     newReleasesTab: {
       sites: [BANDCAMP],
       lib: ["shared/marks.js", "shared/release-format.js", "shared/bandcamp-frame.js", "shared/wishlist.js", "features/new-releases/new-releases-data.js"],

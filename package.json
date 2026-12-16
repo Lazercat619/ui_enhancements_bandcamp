@@ -4,7 +4,7 @@
   "license": "MIT",
   "private": true,
   "scripts": {
-    "start": "node scripts/build.mjs --target firefox && web-ext run",
+    "start": "node scripts/start.mjs",
     "start:fresh": "node scripts/build.mjs --target firefox && web-ext run --no-config-discovery --source-dir dist/firefox",
     "start:android": "node scripts/build.mjs --target firefox && web-ext run --source-dir dist/firefox --target firefox-android",
     "lint": "node scripts/build.mjs --target firefox && web-ext lint --source-dir dist/firefox",

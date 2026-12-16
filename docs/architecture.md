@@ -264,7 +264,8 @@ Needs Firefox and, for the npm scripts, Node.js; the tests need Python 3.
 
 ```sh
 npm install
-npm start               # Firefox with dist/firefox/ loaded (profile kept in .firefox-profile/)
+npm start               # Firefox with dist/firefox/ loaded (profile kept in .firefox-profile/);
+                        # rebuilt on every change in src/, and the extension reloads (scripts/start.mjs)
 npm run start:fresh     # the same in a throwaway profile
 npm run start:android   # on a phone over USB (adb)
 npm run build:chrome    # builds dist/chrome/ and dist/<name>-<version>-chrome.zip
