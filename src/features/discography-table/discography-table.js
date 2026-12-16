@@ -165,6 +165,7 @@
     plays: {}, // play counts from the extension's player: { key: { n, at } }
     libraryState: "", // "", "refreshing", "logged-out", "failed"
     libraryRefresh: null, // the promise while the library is being read, so a scan can wait for it
+    libraryRun: null, // { stopped }: the read in progress, so a scan can cancel it
     libraryProgress: 0,
     libraryError: "",
     fanId: null,
@@ -468,9 +469,24 @@
     // Your collection and wishlist are read in batches of their own (refreshLibrary, about a
     // dozen requests a second apart). Scanning on top of that was two streams of requests at
     // once, which Bandcamp answered with 429s, so the scan waits for it (2026-12-14).
+    // With a stored library that's only out of date, the read is cancelled instead and the scan
+    // starts now; the library is read again once the scan is over (2026-12-15: waiting a minute
+    // or more for a big collection looked stuck). Owned and wishlisted come from the stored copy
+    // meanwhile.
+    if (state.libraryRefresh && state.library) {
+      cancelLibrary();
+      run.readLibraryAfter = true;
+    }
+    // No library stored yet: the scan waits for it, in 500 ms steps, so Stop ends the wait and the
+    // line shows how far the read has got.
     if (state.libraryRefresh) {
-      ui.progressText.textContent = "Waiting for your collection and wishlist…";
-      await untilGone(state.libraryRefresh).catch(() => {});
+      let over = false;
+      const refresh = state.libraryRefresh.catch(() => {}).then(() => { over = true; });
+      while (!over && !run.stop) {
+        const read = state.libraryProgress ? ` ${state.libraryProgress.toLocaleString()} items read` : "";
+        ui.progressText.textContent = `Waiting for your collection and wishlist…${read}`;
+        await untilGone(Promise.race([refresh, sleep(500)])).catch(() => {});
+      }
     }
     // One scan at a time across tabs (background/scan-lock.js): another tab scanning a
     // discography or a collection, and this one doesn't start (Bandcamp throttles two at once).
@@ -534,6 +550,10 @@
       if (network && queue.length && !run.stop) await sleep((await Toolkit.load()).scanSettings?.delay ?? 1000);
     }
     lock.release();
+    // Cancelled when the scan started: read now, unless another tab has read it meanwhile.
+    if (run.readLibraryAfter && !run.interrupted) {
+      send({ type: "library:state", fanId: state.fanId }).then((answer) => { if (answer?.state === "stale") readLibrary(); }).catch(() => {});
+    }
     // Without a value the bar is hidden by the stylesheet when not scanning.
     ui.progress.removeAttribute("value");
     state.scanning = null;
@@ -855,7 +875,7 @@
     if (answer.state === "stale") {
       // Kept so a scan started while this runs waits for it instead of adding a second stream
       // of requests (Bandcamp answers those with 429s).
-      state.libraryRefresh = refreshLibrary().finally(() => { state.libraryRefresh = null; });
+      readLibrary();
     }
   }
 
@@ -863,8 +883,12 @@
   // scan delay apart. Takes the scan lock for the same reason a scan does: one stream of
   // requests at a time, or Bandcamp answers 429 (2026-12-14).
   async function refreshLibrary() {
+    // Kept before asking for the lock, so a scan cancels it while it asks as well.
+    const run = state.libraryRun = { stopped: false };
     const lock = await ScanLock.acquire({ what: "library", title: "your collection and wishlist" });
+    if (run.stopped) return lock.busy ? undefined : lock.release();
     if (lock.busy) {
+      if (state.libraryRun === run) state.libraryRun = null;
       // Another tab is reading its own releases or collection; this is picked up again on the
       // next page load, and that tab's save arrives here by storage anyway.
       state.libraryState = state.library ? "" : "waiting";
@@ -873,6 +897,7 @@
       return;
     }
     if (!state.library) state.libraryState = "refreshing";
+    state.libraryProgress = 0;
     const lists = { owned: [], wishlist: [] };
     const delay = (await Toolkit.load()).scanSettings?.delay ?? 1000;
     let hiddenIncluded = true;
@@ -882,6 +907,7 @@
         let token = null;
         for (;;) {
           let page;
+          if (run.stopped) return;
           try {
             page = await send({ type: "library:page", kind, fanId: state.fanId, token });
           } catch (err) {
@@ -889,26 +915,42 @@
             hiddenIncluded = false; // needs the owner's login
             break;
           }
+          if (run.stopped) return; // the batch in flight when it was cancelled
           lists[list].push(...page.keys);
           loaded += page.keys.length;
-          if (!state.library) {
-            state.libraryProgress = loaded;
-            showLibraryState();
-          }
+          state.libraryProgress = loaded; // also shown by a scan waiting for this
+          if (!state.library) showLibraryState();
           send({ type: "library:progress", fanId: state.fanId }).catch(() => {});
           if (!page.more) break;
           token = page.token;
           await sleep(delay);
         }
       }
+      if (run.stopped) return;
       await send({ type: "library:save", fanId: state.fanId, hiddenIncluded, ...lists });
     } catch (err) {
+      if (run.stopped) return;
       state.libraryState = state.library ? "" : "failed";
       state.libraryError = err.message;
       showLibraryState();
     } finally {
+      if (state.libraryRun === run) state.libraryRun = null;
       lock.release();
     }
+  }
+
+  // Gives up the read in progress: the batch in flight is still answered, and dropped.
+  function cancelLibrary() {
+    if (state.libraryRun) state.libraryRun.stopped = true;
+    state.libraryRun = null;
+    state.libraryRefresh = null;
+    send({ type: "library:cancel", fanId: state.fanId }).catch(() => {});
+  }
+
+  function readLibrary() {
+    if (state.libraryRefresh || !state.fanId) return;
+    // A cancelled read that ends later must not clear a newer one.
+    const read = state.libraryRefresh = refreshLibrary().finally(() => { if (state.libraryRefresh === read) state.libraryRefresh = null; });
   }
 
   function render() {

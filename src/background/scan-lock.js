@@ -5,7 +5,8 @@
 // The holder is kept in storage.session (this event page is unloaded when idle): { tabId, what,
 // title, url, at }. Its tab renews it every few seconds ("scan:alive", shared/scan-lock.js), so a
 // tab that reloads, leaves or crashes without saying so frees it once `at` is STALE old; closing
-// the tab frees it at once.
+// the tab frees it at once. In its own tab a newer page takes it over (the page before is gone), and
+// each holder has an id, so the page before's late "scan:end" doesn't free the newer one's lock.
 (() => {
   const KEY = "scanLock";
   const STALE = 30 * 1000;
@@ -23,24 +24,27 @@
     return inTurn(async () => {
       const h = await holder();
       if (live(h) && h.tabId !== tabId) return { busy: { what: h.what, title: h.title, url: h.url } };
-      await browser.storage.session.set({ [KEY]: { tabId, what: message.what ?? "", title: message.title ?? "", url: message.url ?? "", at: Date.now() } });
+      await browser.storage.session.set({ [KEY]: { tabId, id: message.id ?? null, what: message.what ?? "", title: message.title ?? "", url: message.url ?? "", at: Date.now() } });
       return { ok: true };
     });
   }
 
-  function alive(tabId) {
+  const holds = (h, tabId, id) => Boolean(h && h.tabId === tabId && (id == null || h.id == null || h.id === id));
+
+  function alive(tabId, id) {
     return inTurn(async () => {
       const h = await holder();
-      if (!h || h.tabId !== tabId) return { ok: false };
+      if (!holds(h, tabId, id)) return { ok: false };
       await browser.storage.session.set({ [KEY]: { ...h, at: Date.now() } });
       return { ok: true };
     });
   }
 
-  function end(tabId) {
+  // id: the holder's own (shared/scan-lock.js); none for a closed tab, which frees whatever it held.
+  function end(tabId, id = null) {
     return inTurn(async () => {
       const h = await holder();
-      if (h && (tabId == null || h.tabId === tabId)) await browser.storage.session.remove(KEY);
+      if (holds(h, tabId, id)) await browser.storage.session.remove(KEY);
       return { ok: true };
     });
   }
@@ -49,8 +53,8 @@
     const tabId = sender?.tab?.id;
     if (tabId == null) return undefined;
     if (message?.type === "scan:begin") return begin(message, tabId);
-    if (message?.type === "scan:alive") return alive(tabId);
-    if (message?.type === "scan:end") return end(tabId);
+    if (message?.type === "scan:alive") return alive(tabId, message.id);
+    if (message?.type === "scan:end") return end(tabId, message.id);
     return undefined;
   });
 

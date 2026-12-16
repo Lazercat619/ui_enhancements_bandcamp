@@ -201,6 +201,13 @@
     return { ok: true };
   }
 
+  // A read given up (a scan started on a stale library): other tabs no longer wait on it.
+  async function libraryCancel({ fanId }) {
+    const { libraryRefresh } = await browser.storage.local.get("libraryRefresh");
+    if (libraryRefresh?.fanId === fanId) await browser.storage.local.set({ libraryRefresh: null });
+    return { ok: true };
+  }
+
   // A release's band ID, read from its page: for pages on another address (an artist's own
   // subdomain), which a page on bandcamp.com may not read (CORS) but the extension may.
   async function releaseBandId({ url }) {
@@ -374,6 +381,7 @@
       case "library:page": return libraryPage(message);
       case "library:progress": return libraryProgress(message);
       case "library:save": return saveLibrary(message);
+      case "library:cancel": return libraryCancel(message);
       case "library:wishlisted": return setWishlisted(message);
       case "library:wishlistOnce": return wishlistOnce(message);
       case "frame:post": return framePost(message, sender);

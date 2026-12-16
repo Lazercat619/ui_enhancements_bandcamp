@@ -1102,9 +1102,16 @@
     }
 
     // The scan stops as the page goes into the back-forward cache and starts again on coming
-    // back to it (Back), from the items not read yet.
+    // back to it (Back), from the items not read yet. Refresh (reading the collection itself)
+    // stops too, and isn't started again: the lock went with the page, so a scan on the next page
+    // starts at once instead of following a read still going on here (2026-12-15).
     window.addEventListener("pagehide", (event) => {
-      if (!event.persisted || !scanning) return;
+      if (!event.persisted) return;
+      if (refreshing) {
+        refreshing.stopped = true;
+        refreshing.controller?.abort();
+      }
+      if (!scanning) return;
       scanning.interrupted = scanning.stopped = true;
       scanning.leave();
     });

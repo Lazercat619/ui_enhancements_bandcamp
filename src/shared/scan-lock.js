@@ -9,10 +9,13 @@
   const send = (message) => browser.runtime.sendMessage(message).catch(() => null);
 
   async function acquire({ what = "", title = "" } = {}) {
-    const answer = await send({ type: "scan:begin", what, title: title || document.title, url: location.href });
+    // Each holder has an id of its own, so a release that arrives late (the page before, in the
+    // same tab, or a read this page cancelled) can't free the lock a newer scan holds.
+    const id = crypto.randomUUID();
+    const answer = await send({ type: "scan:begin", id, what, title: title || document.title, url: location.href });
     // No answer (the extension reloaded): scan anyway rather than never.
     if (answer?.busy) return { busy: answer.busy };
-    const timer = setInterval(() => send({ type: "scan:alive" }), RENEW);
+    const timer = setInterval(() => send({ type: "scan:alive", id }), RENEW);
     const onHide = () => release();
     let released = false;
     function release() {
@@ -20,7 +23,7 @@
       released = true;
       clearInterval(timer);
       removeEventListener("pagehide", onHide);
-      send({ type: "scan:end" });
+      send({ type: "scan:end", id });
     }
     addEventListener("pagehide", onHide);
     return { busy: null, release };
