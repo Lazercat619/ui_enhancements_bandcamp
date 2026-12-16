@@ -280,15 +280,8 @@
     if (floating?.link === found.link) hideFloating();
   }
 
-  // Album pages: clicking a fan's icon opens their profile in this tab (set as the click
-  // happens, so icons shown later by "more" are covered too). Ctrl/middle click still opens a tab.
-  if (!FEED) {
-    document.addEventListener("click", (event) => {
-      if (!enabled) return;
-      const found = fanLink(event.target);
-      if (found) found.link.removeAttribute("target");
-    }, true);
-  }
+  // Album pages: a fan's icon opens their profile in this tab only with the player's "same tab"
+  // option on (same-tab-links.js, 2026-12-15), as every Bandcamp link.
 
   document.addEventListener("mouseover", onEnter);
   document.addEventListener("mouseout", onLeave);

@@ -161,8 +161,8 @@
   // Adds the empty blocks to a story and waits for it to come near the screen.
   function prepare(li) {
     if (seen.has(li)) return;
-    const albumTitle = li.querySelector("a.item-link[href]");
-    if (albumTitle) albumTitle.target = "_self";
+    // The album title opens in this tab only with the player's "same tab" option on
+    // (same-tab-links.js), as every Bandcamp link.
     const wrapper = li.querySelector(".tralbum-wrapper");
     const key = li.dataset.storyTralbumKey;
     if (!wrapper || !/^[at]\d+$/.test(key ?? "")) return;

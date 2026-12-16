@@ -163,13 +163,8 @@
     }).observe(root, { attributes: true, attributeFilter: ["data-bct-cview"] });
   }
 
-  // A wishlist item's title (Bandcamp's link opens a new tab) opens the release in this tab, while
-  // the view is on. Ctrl / Shift / middle click still open a new one.
-  document.addEventListener("click", (event) => {
-    if (!on() || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    const link = event.target.closest?.("#wishlist-items a.item-link[href]");
-    if (link?.target === "_blank") link.removeAttribute("target");
-  }, true);
+  // A wishlist item's title (Bandcamp's link opens a new tab) opens in this tab only with the
+  // player's "same tab" option on (same-tab-links.js, 2026-12-15), as every Bandcamp link.
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
   else start();

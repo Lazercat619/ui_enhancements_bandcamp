@@ -13,7 +13,7 @@
 // (the browser keeps those in the tab already); anything that isn't a Bandcamp address.
 // The script is loaded only while the option is on, with the player on
 // (background/content-scripts.js); it follows the setting here, so turning it off brings back
-// Bandcamp's own behaviour at once, and turning it on works from the page's next load. Read with
+// Bandcamp's own behaviour at once, and turning it on adds it to open tabs at once. Read with
 // Toolkit.load and watch, not follow: follow would mark the player as loaded on this page, and
 // the background would then not add the player bar to it.
 (() => {

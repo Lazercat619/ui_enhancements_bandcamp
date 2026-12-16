@@ -1,8 +1,8 @@
 // Loads each feature's scripts on Bandcamp's pages only while that feature is on, so pages don't
 // parse (about 190 KB on bandcamp.com) code for features that are off: the scripts are
 // registered with the browser (scripting.registerContentScripts) from the settings, and again
-// whenever they change. A feature turned on in the hub is also added to the Bandcamp tabs
-// already open, so it shows without a reload; one turned off is undone by its own script
+// whenever they change. A feature turned on in the hub (or a script another feature's setting
+// loads) is also added to the Bandcamp tabs already open, so it shows without a reload; one turned off is undone by its own script
 // (Toolkit.follow) and stops loading on new pages.
 // Yum Code Tester's scripts for the redeem page stay in the manifest.
 (() => {
@@ -146,11 +146,12 @@
     // With the saved values' rules (Toolkit.withDefaults: the new releases tab is on with the
     // profile layout, which a change to that switch alone doesn't save).
     const all = Toolkit.withDefaults(after);
-    const was = (id) => Toolkit.withDefaults(before)[id].enabled;
+    const was = Toolkit.withDefaults(before);
     sync(all).then(() => {
-      // Scripts loaded by other features' settings (`when`) aren't added to open tabs: they come
-      // with the tab's next load.
-      for (const id of Object.keys(FEATURES)) if (!FEATURES[id].when && all[id].enabled && !was(id)) addToOpenTabs(id);
+      // Scripts loaded by other features' settings (`when`, such as the player's same-tab option)
+      // too (2026-12-15: that option waited for a reload): their scripts skip a second run
+      // themselves (a global set on the first), so a tab that has them already is left as it is.
+      for (const id of Object.keys(FEATURES)) if (isOn(id, all) && !isOn(id, was)) addToOpenTabs(id);
     });
   });
 

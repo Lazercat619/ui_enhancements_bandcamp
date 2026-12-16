@@ -195,13 +195,12 @@
     results.setAttribute("role", "list");
     keepOwn(results);
     inner.prepend(bar, results);
-    // Bandcamp's native list can also open artist names in a new tab. Point those
-    // names at the discography and keep navigation in this tab, including as items load.
+    // Bandcamp's native list: point artist names at the discography, including as items load.
+    // Whether they open in this tab is the player's "same tab" option (same-tab-links.js).
     const fixNames = (root) => {
       for (const link of root.querySelectorAll?.("a.fan-username") ?? []) {
         if (!link.href) continue;
         try { link.href = `${new URL(link.href).origin}/music`; } catch {}
-        link.target = "_self";
       }
     };
     fixNames(box);

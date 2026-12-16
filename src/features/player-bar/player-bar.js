@@ -1205,37 +1205,30 @@
     showDiscoverPlaying();
   }
 
-  // Discover's links open in this tab while the bar is on, so what plays keeps playing and
-  // Back returns to the results: a release's link, and an artist's picture, which goes to the
-  // artist's discography (<artist>/music) instead of their home page. Only an artist's home page
-  // is changed (a subdomain of bandcamp.com, or the artist's own domain, at "/"): a fan's profile
-  // (bandcamp.com/<name>), Bandcamp Daily and any other link stay as they are. What was there
-  // first is kept on the link (data-bct-href, data-bct-target), and put back when the bar is
-  // turned off (restoreDiscoverLinks).
-  const DISCOVER_RELEASE_LINK = /\/(album|track)\//;
+  // Discover's artist pictures go to the artist's discography (<artist>/music) instead of their
+  // home page while the bar is on. Only an artist's home page is changed (a subdomain of
+  // bandcamp.com, or the artist's own domain, at "/"): a fan's profile (bandcamp.com/<name>),
+  // Bandcamp Daily and any other link stay as they are. Whether links open in this tab is the
+  // player's "same tab" option (same-tab-links.js), not decided here. The page's own address is
+  // kept on the link (data-bct-href) and put back when the bar is turned off
+  // (restoreDiscoverLinks).
   const discoverArtistMusic = (link) => (link.querySelector("img") ? PlayerData.artistMusicUrl(link.href) : null);
   function fixDiscoverLink(link) {
     if (!link.matches?.("a[href]")) return;
     const changedByPage = link.hasAttribute("data-bct-href") && link.href !== link.dataset.bctSet;
     // Ours, as we left it: nothing to do (our own changes come back here through the observer).
     if (link.hasAttribute("data-bct-href") && !changedByPage) return;
-    const release = DISCOVER_RELEASE_LINK.test(link.pathname ?? "");
-    const music = release ? null : discoverArtistMusic(link);
-    if (!release && !music) {
-      // The page reused a link of ours for something else: its own target again.
+    const music = discoverArtistMusic(link);
+    if (!music) {
+      // The page reused a link of ours for something else: it's the page's again.
       if (changedByPage) {
-        if (link.dataset.bctTarget) link.target = link.dataset.bctTarget;
-        else link.removeAttribute("target");
         delete link.dataset.bctHref;
-        delete link.dataset.bctTarget;
         delete link.dataset.bctSet;
       }
       return;
     }
-    if (!link.hasAttribute("data-bct-href")) link.dataset.bctTarget = link.getAttribute("target") ?? "";
     link.dataset.bctHref = link.getAttribute("href"); // the page's own (again, if it changed it)
-    if (music && link.href !== music) link.href = music;
-    if (link.target !== "_self") link.target = "_self";
+    if (link.href !== music) link.href = music;
     link.dataset.bctSet = link.href;
   }
   function fixDiscoverLinks(node) {
@@ -1245,8 +1238,11 @@
   function restoreDiscoverLinks() {
     for (const link of document.querySelectorAll("#DiscoverApp a[data-bct-href]")) {
       link.setAttribute("href", link.dataset.bctHref);
-      if (link.dataset.bctTarget) link.target = link.dataset.bctTarget;
-      else link.removeAttribute("target");
+      // Before 2026-12-15 the target was changed too, and kept here: put back on pages open since.
+      if (link.hasAttribute("data-bct-target")) {
+        if (link.dataset.bctTarget) link.target = link.dataset.bctTarget;
+        else link.removeAttribute("target");
+      }
       delete link.dataset.bctHref;
       delete link.dataset.bctTarget;
       delete link.dataset.bctSet;
