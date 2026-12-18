@@ -203,6 +203,7 @@
       state.fetching = false;
       ui.refresh.disabled = false;
       draw();
+      if (state.open) inTurn(dismissOwned); // after this load, in the same queue
       if (bottomInView()) lookFurtherBack();
     }
   }
@@ -379,6 +380,19 @@
       if (button) button.disabled = false;
       showMessage(`Couldn't dismiss “${item.t}”: ${err.message}`);
       return false;
+    }
+  }
+
+  // Releases you own are dismissed (here and on Bandcamp, as the ×) each time the tab opens and
+  // after each refresh (owned: loadLibrary, from the collection cache and the library list;
+  // wanted 2026-12-17). One at a time, PAUSE apart; the first failure stops the rest until next time.
+  async function dismissOwned() {
+    if (!state.open) return;
+    const owned = Object.values(state.store.items ?? {}).filter((item) => state.owned.has(item.k) && !state.dismissed[item.k]);
+    for (const [i, item] of owned.entries()) {
+      if (!state.open) return;
+      if (i) await sleep(PAUSE);
+      if (!await dismiss(item)) return;
     }
   }
 
@@ -801,7 +815,7 @@
       dismiss(item, close);
     });
     cover.append(close);
-    li.append(coverLink, el("div", "bct-nr-genres"), link, meta, duration, price, marks);
+    li.append(coverLink, link, meta, duration, price, el("div", "bct-nr-genres"), marks); // genre tags under the price
     return li;
   }
 
@@ -1103,6 +1117,7 @@
     await loadLibrary();
     if (!state.wishlistKnown) loadWishlist().catch(() => {});
     draw();
+    inTurn(dismissOwned);
     refresh(REFRESH_ON_OPEN);
     requestAnimationFrame(() => { if (!state.fetching && bottomInView()) lookFurtherBack(); });
   }

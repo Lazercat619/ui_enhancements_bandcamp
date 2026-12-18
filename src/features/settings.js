@@ -20,6 +20,9 @@
       // They were checkboxes in the toolkit view's filter row until 2026-12-14.
       showGenreTags: false,
       showFavoriteTrack: false,
+      // "appears in N collections" under each item, in any fan's collection or wishlist (2026-12-17;
+      // until then only in another fan's collection, always).
+      showCollectedCount: true,
     },
     newReleasesTab: {
       enabled: false, // a "new releases" tab on your profile page: always as collectionView

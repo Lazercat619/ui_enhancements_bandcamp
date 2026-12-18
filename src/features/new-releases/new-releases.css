@@ -303,5 +303,5 @@ html[data-bct-following-search] .bct-fs-searching .expand-container { display: n
 .bct-nr .bct-nr-genre-option:hover, .bct-nr .bct-nr-genre-option:focus-visible { background: #eef4f6; text-decoration: none; }
 .bct-nr-genre-option[aria-selected="true"] { font-weight: bold; background: #e7f1f4; }
 .bct-nr-genres { display: none; }
-html[data-bct-nr-genres] .bct-nr-genres:not(:empty) { display: flex; flex-wrap: wrap; gap: 3px; margin: 0 0 5px; }
+html[data-bct-nr-genres] .bct-nr-genres:not(:empty) { display: flex; flex-wrap: wrap; gap: 3px; margin: 4px 0 2px; }
 .bct-nr-genre { padding: 1px 5px; border-radius: 3px; background: #eceff1; color: #667; font-size: 10px; line-height: 1.4; }

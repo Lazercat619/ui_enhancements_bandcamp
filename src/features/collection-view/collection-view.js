@@ -261,32 +261,37 @@
       play.setAttribute("aria-hidden", "true");
       cover.append(play);
       const text = el("div", "bct-cv-text");
-      const genreTags = el("div", "bct-cv-item-genres");
-      genreTags.hidden = true;
       // The favorite track and your comment, as Bandcamp's grid shows them (paintReview), right
       // under the artist. Outside the release's link, as it holds links and the editor; what
       // follows it (marks, counts) is in a second link to the same release.
       const review = el("div", "bct-cv-review");
       review.hidden = true;
-      text.append(genreTags, el("div", "bct-cv-title", item.t), el("div", "bct-cv-artist", item.a));
+      text.append(el("div", "bct-cv-title", item.t), el("div", "bct-cv-artist", item.a));
       const moreLink = el("a", "bct-cv-morelink");
       moreLink.href = item.u;
       moreLink.tabIndex = -1; // the first link already leads there
       const more = el("div", "bct-cv-text bct-cv-moretext");
       moreLink.append(more);
       more.append(el("span", "bct-cv-mark bct-cv-hiddenmark", "hidden"));
-      // Another fan's collection: how many collections it appears in, as on Bandcamp's own grid.
-      if (!state.own && item.ac) more.append(el("div", "bct-cv-collected", `appears in ${item.ac.toLocaleString()} collection${item.ac === 1 ? "" : "s"}`));
+      // How many collections it appears in, as on Bandcamp's own grid (collectionView.showCollectedCount).
+      if (state.settings.showCollectedCount && item.ac) more.append(el("div", "bct-cv-collected", `appears in ${item.ac.toLocaleString()} collection${item.ac === 1 ? "" : "s"}`));
+      // Its genre tags, under that count, or under the price where there is one (your wishlist,
+      // other fans' collections) (collectionView.showGenreTags; filled in by updateItem).
+      const genreTags = el("div", "bct-cv-item-genres");
+      genreTags.hidden = true;
+      const hasPrice = !state.own || WISH;
+      if (!hasPrice) more.append(genreTags);
       // Another fan's collection: tracks and total length, and the price under them, once read
       // with the genres.
       // And on your wishlist.
       // Another fan's collection: "you own this" to the right of the price, for what's yours.
-      if (!state.own || WISH) {
+      if (hasPrice) {
         const priceRow = el("div", "bct-cv-facts bct-cv-pricerow");
         priceRow.append(el("span", "bct-cv-price"));
         if (!state.own) priceRow.append(el("span", "bct-cv-owned", "you own this"));
         more.append(el("div", "bct-cv-facts bct-cv-length"), priceRow);
       }
+      if (hasPrice) more.append(genreTags);
       more.append(el("span", "bct-cv-mark bct-cv-foldermark"));
       more.append(el("span", "bct-cv-mark bct-cv-dlmark", "downloaded"));
       more.append(el("span", "bct-cv-mark bct-cv-playsmark"));

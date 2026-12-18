@@ -73,6 +73,7 @@ await test("settings: features are on until turned off; the item extras are off"
   const ids = ["collectionView", "newReleasesTab", "feedFilters", "discoverFilters", "playlists", "player", "darkMode", "supporterCards", "discographyTable"];
   eq(ids.map((id) => all[id].enabled), ids.map(() => true));
   eq([all.collectionView.showGenreTags, all.collectionView.showFavoriteTrack], [false, false]);
+  eq(all.collectionView.showCollectedCount, true);
   // One turned off in the hub stays off; the new releases tab follows the profile layout.
   fakeStorage({ features: { darkMode: { enabled: false }, collectionView: { enabled: false } } });
   const off = await Toolkit.load();
