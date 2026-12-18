@@ -21,7 +21,7 @@
 (() => {
   const root = document.documentElement;
   const FAVORITES_KEY = "favoriteArtists"; // written by favorite-artists.js
-  const STATE_KEY = "newReleasesState"; // remembered checkboxes (NYP only, favorites, hide listened, hide singles, hide preorders)
+  const STATE_KEY = "newReleasesState"; // remembered checkboxes (NYP only, favorites, hide listened, hide singles, hide preorders) and the genre menu's order
   // Refreshing reads your feed back to where the last refresh read it, so it's usually one or
   // two requests: it starts when your profile page loads (if the last one is over 10 minutes
   // old), so the list is ready when you click the tab, and again on clicking the tab (if over a
@@ -74,7 +74,9 @@
     store: null, // { rev, fetched, opened, storiesTo, back, items }
     dismissed: {}, // { key: time }, kept apart (newReleasesDismissed:<fanId>)
     newSince: null, // releases first seen after this are marked New
-    filters: { nyp: false, favs: false, listened: false, singles: false, preorders: false, artist: "" },
+    filters: { nyp: false, favs: false, listened: false, singles: false, preorders: false, artist: "", genre: "", genreText: "" },
+    showGenres: false, // genre tags under each release (collectionView.showGenreTags, the hub)
+    genreOrder: "name", // the genre menu: "name" (A–Z) or "count" (most releases first)
     marks: {}, // your Listened and favorite marks (shared/marks.js)
     plays: {}, // play counts in the extension's player: owned and played counts as listened
     favorites: {}, // favorite artists (favorite-artists.js): { "<band id>": { name, at } }
@@ -488,7 +490,20 @@
       (!f.listened || !isListened(item.k)) &&
       (!f.singles || !isSingle(item)) &&
       (!f.preorders || !isPreorder(item)) &&
+      passesGenre(item) &&
       (!needle || item.a.toLowerCase().includes(needle));
+  }
+
+  // The Genre menu: a genre picked (its lower-case id), or text typed in its search and Enter (any
+  // tag containing it). A release whose tags aren't known yet doesn't pass until they are.
+  function passesGenre(item) {
+    const f = state.filters;
+    if (!f.genre && !f.genreText) return true;
+    const tags = details.get(item.k)?.genres;
+    if (!tags) return false;
+    if (f.genre) return tags.some((g) => g.toLowerCase() === f.genre);
+    const needle = f.genreText.toLowerCase();
+    return tags.some((g) => g.toLowerCase().includes(needle));
   }
 
   function shown() {
@@ -515,16 +530,26 @@
   // days, shared with the discography table and the feed layout). Asked for as releases come
   // into view, one at a time; a network request is followed by a pause.
 
-  const details = new Map(); // key -> { seconds, tracks, price } once known, or null if it failed
+  const details = new Map(); // key -> { seconds, tracks, release, price, genres } once known, or null if it failed
   const detailQueue = [];
   const queued = new Set();
   let detailsRunning = false;
-  const fromSummary = (d) => ({ seconds: d.s, tracks: d.n, release: d.r, price: d.pr ? { free: d.pr.f, preorder: d.pr.p } : null });
+  const fromSummary = (d) => ({ seconds: d.s, tracks: d.n, release: d.r, price: d.pr ? { free: d.pr.f, preorder: d.pr.p } : null, genres: d.g });
+
+  // Genre tags are wanted when they're shown under each release, a genre is picked or the menu is
+  // open. Summaries kept from before tags were read have none (genres undefined): read again then.
+  const wantGenres = () => Boolean(state.showGenres || state.filters.genre || state.filters.genreText || (ui && !ui.genreMenu.hidden));
+  function needsDetails(key) {
+    const known = details.get(key);
+    return known === undefined || Boolean(known && known.genres === undefined && wantGenres());
+  }
+  // Checkboxes and the genre filter that need every release's details, not only those in view.
+  const filtersNeedDetails = () => Boolean(state.filters.singles || state.filters.preorders || state.filters.genre || state.filters.genreText || (ui && !ui.genreMenu.hidden));
 
   // The summaries kept on the stored releases (NewReleasesData.detailsSummary), known at once.
   function seedDetails() {
     for (const item of Object.values(state.store?.items ?? {})) {
-      if (item.d && !details.get(item.k)) details.set(item.k, fromSummary(item.d));
+      if (item.d && (!details.get(item.k) || (item.d.g && !details.get(item.k).genres))) details.set(item.k, fromSummary(item.d));
     }
   }
 
@@ -550,10 +575,12 @@
   //   without scrolling to them;
   // - Hide preorders: every release the feed flagged as a preorder (hidden), whose release day
   //   from the details says whether it's out by now (a preorder stays in the list for months).
+  // - a genre picked, or the genre menu open: every release (its tags; the menu counts them all).
   function detailsWanted() {
     const f = state.filters;
-    if (!f.singles && !f.preorders) return [];
+    if (!filtersNeedDetails()) return [];
     const all = NewReleasesData.sorted(state.store.items);
+    if (f.genre || f.genreText || (ui && !ui.genreMenu.hidden)) return all;
     return all.filter((item) => (f.singles && passes(item)) || (f.preorders && item.price.preorder));
   }
 
@@ -562,23 +589,28 @@
   // shows; a flagged preorder stays hidden).
   const lookedInStorage = new Set();
   async function wantFilterDetails(list = detailsWanted()) {
-    const keys = list.map((item) => item.k).filter((k) => !details.has(k) && !lookedInStorage.has(k));
+    const keys = list.map((item) => item.k).filter((k) => needsDetails(k) && !lookedInStorage.has(k));
     if (keys.length) {
       for (const k of keys) lookedInStorage.add(k);
       const stored = await browser.storage.local.get(keys.map((k) => `release:${k}`));
       const used = [];
       for (const k of keys) {
         const entry = stored[`release:${k}`];
-        if (entry?.v !== ReleaseFormat.DETAILS_VERSION || !Array.isArray(entry.tracks) || details.has(k)) continue;
+        if (entry?.v !== ReleaseFormat.DETAILS_VERSION || !Array.isArray(entry.tracks) || !needsDetails(k)) continue;
+        if (wantGenres() && !Array.isArray(entry.tags)) continue; // kept before tags were read: asked for below
         remember(k, entry);
         used.push(k);
       }
       // Used now: kept longer by the cleanup (background/releases.js).
       if (used.length) send({ type: "release:seen", keys: used }).catch(() => {});
-      if (used.length && (state.filters.singles || state.filters.preorders)) draw();
+      if (used.length) {
+        if (filtersNeedDetails()) draw();
+        else if (wantGenres()) for (const k of used) if (state.store.items[k]) showDetails(state.store.items[k]);
+        genresChanged();
+      }
     }
     if (!state.open) return;
-    for (const item of list) if (!details.has(item.k)) wantDetails(item);
+    for (const item of list) if (needsDetails(item.k)) wantDetails(item);
   }
 
   // Details just came in that change whether a release passes the filters (a single, a preorder,
@@ -596,7 +628,7 @@
   }
 
   function wantDetails(item) {
-    if (details.has(item.k) || queued.has(item.k)) return;
+    if (!needsDetails(item.k) || queued.has(item.k)) return;
     queued.add(item.k);
     detailQueue.push(item);
     runDetails();
@@ -615,9 +647,11 @@
           network = true;
           if (state.store.items[item.k] && item.bid) state.store.items[item.k].bid = item.bid;
         }
-        const answer = await send({ type: "release:get", key: item.k, bandId: item.bid });
+        // tags: details kept from before tags were read are read again (background/releases.js).
+        const answer = await send({ type: "release:get", key: item.k, bandId: item.bid, tags: true });
         network ||= answer.network;
-        remember(item.k, answer.entry);
+        remember(item.k, { ...answer.entry, tags: answer.entry.tags ?? [] }); // not asked for again
+        genresChanged();
       } catch {
         details.set(item.k, null);
       }
@@ -644,6 +678,7 @@
     if (!li) return;
     li.bctShown = known; // drawing again skips it while these details stay the same
     li.querySelector(".bct-nr-preorder").hidden = !isPreorder(item);
+    li.querySelector(".bct-nr-genres").replaceChildren(...(known?.genres ?? []).map((tag) => el("span", "bct-nr-genre", tag)));
     const cell = li.querySelector(".bct-nr-duration");
     if (known === undefined) {
       cell.textContent = "";
@@ -767,7 +802,7 @@
       dismiss(item, close);
     });
     cover.append(close);
-    li.append(coverLink, link, meta, duration, price, marks);
+    li.append(coverLink, el("div", "bct-nr-genres"), link, meta, duration, price, marks);
     return li;
   }
 
@@ -872,22 +907,184 @@
     }
     for (const li of ui.grid.children) {
       const item = state.store.items[li.dataset.key];
-      if (!details.has(li.dataset.key)) detailWatcher.observe(li);
-      else if (li.bctShown !== details.get(li.dataset.key)) showDetails(item, li);
+      if (li.bctShown !== details.get(li.dataset.key)) showDetails(item, li);
+      if (needsDetails(li.dataset.key)) detailWatcher.observe(li);
     }
     showCount(list.length);
-    if (state.filters.singles || state.filters.preorders) wantFilterDetails().catch(() => {});
+    if (filtersNeedDetails()) wantFilterDetails().catch(() => {});
     showStatus();
     showMore();
     // Lets player-bar.js check whether more releases were just added past a queue's growTail.
     document.dispatchEvent(new CustomEvent("bct-player-grow"));
   }
 
+  // ---- Genres ----
+  // A menu of the genre tags known so far (from the release details), with how many releases have
+  // each, as in the toolkit view's Genre menu (collection-view.js). Opening it reads the tags of
+  // every release (storage first, then one request at a time), so it fills in as they come. The
+  // genre picked lasts for the page visit; the menu's order is remembered.
+
+  const GENRE_PAGE = 150; // options made into buttons at a time, more as the list is scrolled
+  let genreRows = [];    // [value, text, lower-case text], "All genres" first
+  let genreMatches = []; // the rows the search text matches
+  let genreShown = 0;    // how many of them are buttons
+
+  // [lower-case id, { name, n }], A–Z (accents ignored) or most releases first.
+  function genreCounts() {
+    const counts = new Map();
+    for (const key of Object.keys(state.store?.items ?? {})) {
+      for (const name of new Set(details.get(key)?.genres ?? [])) {
+        const id = name.toLowerCase();
+        const c = counts.get(id) ?? counts.set(id, { name, n: 0 }).get(id);
+        c.n += 1;
+      }
+    }
+    const plain = (text) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const rows = [...counts.entries()].map((entry) => ({ entry, key: plain(entry[0]) }));
+    const byName = (a, b) => a.key.localeCompare(b.key) || a.entry[0].localeCompare(b.entry[0]);
+    const byCount = (a, b) => b.entry[1].n - a.entry[1].n || byName(a, b);
+    return rows.sort(state.genreOrder === "count" ? byCount : byName).map((row) => row.entry);
+  }
+
+  function genreLabel() {
+    const f = state.filters;
+    if (f.genreText) return f.genreText;
+    if (!f.genre) return "All genres";
+    for (const d of details.values()) {
+      const name = d?.genres?.find((g) => g.toLowerCase() === f.genre);
+      if (name) return name;
+    }
+    return f.genre;
+  }
+
+  function fillGenreOptions(keep = false) {
+    const current = state.filters.genre;
+    const list = genreCounts();
+    const options = [["", "All genres"]];
+    for (const [id, { name, n }] of list) options.push([id, `${name} (${n.toLocaleString()})`]);
+    if (current && !list.some(([id]) => id === current)) options.push([current, current]);
+    genreRows = options.map(([value, text]) => [value, text, text.toLowerCase()]);
+    ui.genre.textContent = genreLabel();
+    filterGenreOptions(keep);
+  }
+
+  // keep: tags came in under the open menu; as many options stay shown, scrolled where they were.
+  function filterGenreOptions(keep = false) {
+    const needle = ui.genreSearch.value.trim().toLowerCase();
+    genreMatches = needle ? genreRows.filter(([value, , lower]) => !value || lower.includes(needle)) : genreRows;
+    const scroll = keep ? ui.genreOptions.scrollTop : 0;
+    const count = keep ? Math.max(genreShown, GENRE_PAGE) : GENRE_PAGE;
+    genreShown = 0;
+    ui.genreOptions.replaceChildren();
+    moreGenreOptions(count);
+    ui.genreOptions.scrollTop = scroll;
+  }
+
+  function moreGenreOptions(count = GENRE_PAGE) {
+    const current = state.filters.genre;
+    const next = genreMatches.slice(genreShown, genreShown + count);
+    genreShown += next.length;
+    ui.genreOptions.append(...next.map(([value, text]) => {
+      const option = el("button", "bct-nr-genre-option", text);
+      option.type = "button";
+      option.dataset.value = value;
+      option.setAttribute("role", "option");
+      option.setAttribute("aria-selected", String(value === current));
+      return option;
+    }));
+  }
+
+  function openGenreMenu(open) {
+    if (open === !ui.genreMenu.hidden) return;
+    ui.genreMenu.hidden = !open;
+    ui.genre.setAttribute("aria-expanded", String(open));
+    if (!open) return;
+    fillGenreOptions();
+    ui.genreSearch.focus();
+    wantFilterDetails().catch(() => {}); // every release's tags, for the counts
+  }
+
+  function pickGenre(value, text = "") {
+    state.filters.genre = value;
+    state.filters.genreText = text;
+    ui.genreSearch.value = "";
+    openGenreMenu(false);
+    ui.genre.textContent = genreLabel();
+    draw();
+  }
+
+  // Tags just came in: the open menu's counts follow (a moment later, once for a run of them).
+  let genresTimer = null;
+  function genresChanged() {
+    if (!ui || ui.genreMenu.hidden) return;
+    clearTimeout(genresTimer);
+    genresTimer = setTimeout(() => { if (!ui.genreMenu.hidden) fillGenreOptions(true); }, 300);
+  }
+
+  function showGenreOrder() {
+    const byCount = state.genreOrder === "count";
+    ui.genreOrder.textContent = byCount ? "⇅ Count" : "⇅ A–Z";
+    ui.genreOrder.title = byCount ? "Order of the Genre menu: most releases first (click for A–Z)" : "Order of the Genre menu: A–Z (click for most releases first)";
+    ui.genreOrder.setAttribute("aria-label", byCount ? "Genre order: most releases first" : "Genre order: A to Z");
+  }
+
+  function genreControl() {
+    const group = el("span", "bct-nr-genregroup");
+    const label = el("span", "bct-nr-genrelbl", "Genre ");
+    const genre = el("button", "bct-nr-button bct-nr-genre-trigger", genreLabel());
+    genre.type = "button";
+    genre.setAttribute("aria-haspopup", "listbox");
+    genre.setAttribute("aria-expanded", "false");
+    genre.addEventListener("click", () => openGenreMenu(ui.genreMenu.hidden));
+    const menu = el("div", "bct-nr-genre-menu");
+    menu.hidden = true;
+    const search = el("input", "bct-nr-genre-search");
+    search.type = "search";
+    search.placeholder = "Search genres…";
+    search.setAttribute("aria-label", "Search genre tags");
+    search.addEventListener("input", () => { if (!menu.hidden) filterGenreOptions(); });
+    search.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        openGenreMenu(false);
+        genre.focus();
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        const text = search.value.trim();
+        pickGenre("", text);
+      }
+    });
+    const options = el("div", "bct-nr-genre-options");
+    options.setAttribute("role", "listbox");
+    options.addEventListener("click", (event) => {
+      const option = event.target.closest(".bct-nr-genre-option");
+      if (option) pickGenre(option.dataset.value);
+    });
+    options.addEventListener("scroll", () => {
+      if (genreShown < genreMatches.length && options.scrollTop + options.clientHeight > options.scrollHeight - 300) moreGenreOptions();
+    });
+    menu.append(search, options);
+    label.append(genre, menu);
+    const order = el("button", "bct-nr-button bct-nr-genreorder");
+    order.type = "button";
+    order.addEventListener("click", () => {
+      state.genreOrder = state.genreOrder === "count" ? "name" : "count";
+      saveFilters();
+      showGenreOrder();
+      if (!menu.hidden) fillGenreOptions();
+    });
+    // A click outside the menu closes it.
+    document.addEventListener("pointerdown", (event) => {
+      if (!menu.hidden && !label.contains(event.target)) openGenreMenu(false);
+    });
+    group.append(label, order);
+    return { group, genre, genreMenu: menu, genreSearch: search, genreOptions: options, genreOrder: order };
+  }
+
   // ---- The tab ----
 
   function saveFilters() {
     const { nyp, favs, listened, singles, preorders } = state.filters;
-    browser.storage.local.set({ [STATE_KEY]: { nyp, favs, listened, singles, preorders } });
+    browser.storage.local.set({ [STATE_KEY]: { nyp, favs, listened, singles, preorders, genreOrder: state.genreOrder } });
   }
 
   let previousTab = null; // Bandcamp's tab that was active before ours
@@ -915,6 +1112,7 @@
     if (!state.open) return;
     state.open = false;
     ui.tab.classList.remove("active");
+    openGenreMenu(false);
     root.removeAttribute("data-bct-nr");
     // Bandcamp ignores a click on the tab it thinks is still active: show it again ourselves.
     if (clicked === previousTab) previousTab.classList.add("active");
@@ -1036,6 +1234,9 @@
     preordersWrap.append(hidePreorders, " Hide preorders");
     controls.append(preordersWrap);
 
+    const genres = genreControl();
+    controls.append(genres.group);
+
     const artist = el("input", "bct-nr-artistfilter");
     artist.type = "search";
     artist.placeholder = "Filter by artist…";
@@ -1065,7 +1266,9 @@
     }, { rootMargin: "400px 0px" }).observe(moreRow);
     box.append(bar, controls, message, empty, grid, moreRow);
     grids.append(box);
-    ui = { tabs, tab, tabCount, tabNew, status, refresh: refreshButton, count, message, empty, grid, artist, more, moreButton, favsLabel: favWrap, ...ui0 };
+    ui = { tabs, tab, tabCount, tabNew, status, refresh: refreshButton, count, message, empty, grid, artist, more, moreButton, favsLabel: favWrap, ...ui0,
+      genre: genres.genre, genreMenu: genres.genreMenu, genreSearch: genres.genreSearch, genreOptions: genres.genreOptions, genreOrder: genres.genreOrder };
+    showGenreOrder();
     return true;
   }
 
@@ -1093,6 +1296,7 @@
     state.filters.listened = Boolean(stored[STATE_KEY]?.listened);
     state.filters.singles = Boolean(stored[STATE_KEY]?.singles);
     state.filters.preorders = Boolean(stored[STATE_KEY]?.preorders);
+    if (stored[STATE_KEY]?.genreOrder === "count") state.genreOrder = "count";
     state.plays = stored.plays ?? {};
     state.marks = await Marks.load();
     // Owned (for "owned and played counts as listened") is loaded each time the tab opens; before
@@ -1105,7 +1309,7 @@
     state.newSince = state.store.opened ?? null;
     tabLabel();
     // With Hide singles or Hide preorders on, the tab's count goes by the details already kept.
-    if (state.filters.singles || state.filters.preorders) wantFilterDetails().then(tabLabel, () => {});
+    if (filtersNeedDetails()) wantFilterDetails().then(tabLabel, () => {});
     // Listened marks set here, in another tab or by another feature; plays from the player.
     // With Hide listened off, the boxes are repainted in place (the list stays, and the box
     // just clicked keeps its focus); with it on, the list is drawn again.
@@ -1155,8 +1359,15 @@
 
   // Covers at the custom profile layout's cover size (the hub's slider, as in the toolkit view):
   // a CSS variable, so moving the slider redraws nothing.
+  // Genre tags under each release follow its "Show genre tags under each item" (an attribute: the
+  // tags are always filled in once known, and shown by the stylesheet).
   Toolkit.follow("collectionView", (settings) => {
     document.documentElement.style.setProperty("--bct-nr-size", `${settings.gridSize}px`);
+    const showGenres = Boolean(settings.enabled && settings.showGenreTags);
+    root.toggleAttribute("data-bct-nr-genres", showGenres);
+    if (showGenres === state.showGenres) return;
+    state.showGenres = showGenres;
+    if (showGenres && ui && state.open) draw(); // the releases in view without tags are read
   });
 
   Toolkit.follow("newReleasesTab", (settings) => {

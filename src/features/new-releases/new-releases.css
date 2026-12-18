@@ -260,3 +260,22 @@ html[data-bct-following-search] .bct-fs-searching .expand-container { display: n
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 .bct-nr .bct-nr-dismiss { z-index: 1; }
+
+/* Genre menu (as the toolkit view's, collection-view.css), and the genre tags under each release,
+   shown with "Show genre tags under each item" (data-bct-nr-genres, new-releases.js). */
+.bct-nr-genregroup { display: inline-flex; align-items: center; }
+.bct-nr-genrelbl { position: relative; display: inline-flex; align-items: center; gap: 4px; }
+.bct-nr-genregroup .bct-nr-button { height: 26px; box-sizing: border-box; }
+.bct-nr-genre-trigger { min-width: 105px; text-align: left; white-space: nowrap; border-radius: 4px 0 0 4px; }
+.bct-nr-genreorder { min-width: 76px; margin-left: -1px; border-radius: 0 4px 4px 0; background: #f4f6f7; white-space: nowrap; }
+.bct-nr .bct-nr-genreorder:hover { background: #e8ecee; }
+.bct-nr-genre-menu { position: absolute; z-index: 20; top: calc(100% + 3px); left: 0; width: 300px; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 6px; border: 1px solid #bbb; border-radius: 4px; background: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, .18); }
+.bct-nr-genre-menu[hidden] { display: none; }
+.bct-nr-genre-search { box-sizing: border-box; width: 100%; margin-bottom: 5px; padding: 4px 8px; border: 1px solid #ccc; border-radius: 4px; }
+.bct-nr-genre-options { max-height: 240px; overflow-y: auto; }
+.bct-nr .bct-nr-genre-option { display: block; width: 100%; padding: 5px 7px; border: 0; border-radius: 3px; background: #fff; text-align: left; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
+.bct-nr .bct-nr-genre-option:hover, .bct-nr .bct-nr-genre-option:focus-visible { background: #eef4f6; text-decoration: none; }
+.bct-nr-genre-option[aria-selected="true"] { font-weight: bold; background: #e7f1f4; }
+.bct-nr-genres { display: none; }
+html[data-bct-nr-genres] .bct-nr-genres:not(:empty) { display: flex; flex-wrap: wrap; gap: 3px; margin: 0 0 5px; }
+.bct-nr-genre { padding: 1px 5px; border-radius: 3px; background: #eceff1; color: #667; font-size: 10px; line-height: 1.4; }

@@ -55,16 +55,19 @@
   // What the tab needs from a release's details (background/releases.js "release:<key>", ~10 KB),
   // kept on the release in the stored list (d) so the durations and the Hide singles and Hide
   // preorders checkboxes don't read the details again: track count, seconds, release day, and
-  // free / preorder from the price (null without one).
+  // free / preorder from the price (null without one), and the genre tags (g, only when the details
+  // have them: details kept from before tags were read don't).
   function detailsSummary(entry) {
     const tracks = entry?.tracks ?? [];
     const price = entry?.price;
-    return {
+    const d = {
       n: tracks.length,
       s: tracks.reduce((sum, t) => sum + (t.d || 0), 0),
       r: entry?.release ?? null,
       pr: price ? { f: Boolean(price.free), p: Boolean(price.preorder) } : null,
     };
+    if (Array.isArray(entry?.tags)) d.g = entry.tags;
+    return d;
   }
 
   const DAY = 24 * 60 * 60 * 1000;

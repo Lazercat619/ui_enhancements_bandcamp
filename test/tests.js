@@ -780,6 +780,7 @@ await test("new releases: the details summary is kept when the feed lists a rele
   const d = N.detailsSummary({ tracks: [{ d: 100 }, { d: 50.5 }], release: 5, price: { free: true, preorder: false, min: 0 } });
   eq(d, { n: 2, s: 150.5, r: 5, pr: { f: true, p: false } });
   eq(N.detailsSummary({ tracks: [] }), { n: 0, s: 0, r: null, pr: null });
+  eq(N.detailsSummary({ tracks: [], tags: ["ambient", "drone"] }).g, ["ambient", "drone"]);
   const stored = { a1: { k: "a1", t: "old", bid: "7", d, seen: 3 } };
   eq(N.merge(stored, [{ k: "a1", t: "new", bid: "" }], 9).a1, { k: "a1", t: "new", bid: "7", d, seen: 3 });
 });
