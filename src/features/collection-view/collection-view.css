@@ -154,6 +154,12 @@ html[data-bct-wview-ready] #wishlist-grid > :not(.bct-cv) { display: none !impor
    inversion back (dark-mode.css), which a filter here would override; opacity doesn't. */
 .bct-cv-hidden .bct-cv-cover img { opacity: 0.35; }
 
+/* Bandcamp's phone layout (the only one with a viewport meta tag): at least two covers a row; at
+   the default 180 px, two don't fit a phone's ~360 px, which left one cover as wide as the screen. */
+html:has(meta[name="viewport"]) .bct-cv-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--bct-cv-size), calc(50% - 9px)), 1fr));
+}
+
 @media (max-width: 600px) {
   .bct-cv-search { width: 100%; }
   .bct-cv-rightgroup { margin-left: 0; }

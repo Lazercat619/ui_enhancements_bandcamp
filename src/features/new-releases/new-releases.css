@@ -45,6 +45,15 @@ html:not([data-bct-cview-wide]) .bct-nr { max-width: calc(986px - 49px); margin-
   /* The custom profile layout's cover size (collectionView.gridSize, set by new-releases.js). */
   grid-template-columns: repeat(auto-fill, minmax(min(var(--bct-nr-size, 180px), 100%), 1fr));
 }
+/* Bandcamp's phone layout (the only one with a viewport meta tag; desktop unchanged):
+   - at least two covers a row (two 180 px covers don't fit a phone's ~360 px);
+   - the profile's tabs on two rows of three: Bandcamp gives each a quarter of the row, so with
+     this tab added (six) they were squeezed into each other. */
+html:has(meta[name="viewport"]) .bct-nr-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--bct-nr-size, 180px), calc(50% - 9px)), 1fr));
+}
+html:has(meta[name="viewport"]) .grids ol#grid-tabs:has(> .bct-nr-tab:not([hidden])) { flex-wrap: wrap; }
+html:has(meta[name="viewport"]) .grids ol#grid-tabs:has(> .bct-nr-tab:not([hidden])) > li { width: 33.33%; }
 .bct-nr-item { margin: 0; line-height: 1.3; }
 .bct-nr-link, .bct-nr-coverlink { display: block; color: inherit; text-decoration: none; }
 /* Bandcamp underlines every link on hover (a:hover): the cover isn't, the text is below. */

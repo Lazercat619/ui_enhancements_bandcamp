@@ -10,14 +10,16 @@ html[data-bct-dtable="table"] ol#music-grid { display: none !important; }
 /* The big covers of featured releases above the grid (label pages); they're in the table too. */
 html[data-bct-dtable="table"] ol.featured-grid.featured-music { display: none !important; }
 
-/* Full width: Bandcamp's music column is about 750 px. */
-html[data-bct-dtable="table"] #centerWrapper:has(ol#music-grid) { width: auto !important; }
-html[data-bct-dtable="table"] #pgBd:has(ol#music-grid) {
+/* Full width: Bandcamp's music column is about 750 px. Desktop only: Bandcamp's phone layout
+   (the only one with a viewport meta tag) is already full width with the sidebar below, and
+   reserving 150 px for it there left the table about 210 px wide. */
+html[data-bct-dtable="table"]:not(:has(meta[name="viewport"])) #centerWrapper:has(ol#music-grid) { width: auto !important; }
+html[data-bct-dtable="table"]:not(:has(meta[name="viewport"])) #pgBd:has(ol#music-grid) {
   width: auto !important;
   margin-left: 24px !important;
   margin-right: 24px !important;
 }
-html[data-bct-dtable="table"] .leftMiddleColumns:has(ol#music-grid) { width: calc(100% - 150px) !important; }
+html[data-bct-dtable="table"]:not(:has(meta[name="viewport"])) .leftMiddleColumns:has(ol#music-grid) { width: calc(100% - 150px) !important; }
 
 /* Colours from the artist's page design (discography-table.js sets --bct-fg and --bct-bg):
    the text in their text colour, lines and greys as shades of it, over their background. */
