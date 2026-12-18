@@ -1,6 +1,8 @@
 main { max-width: none; width: 100%; }
 .search-label { display: block; margin-top: 1rem; }
-#search { display: block; width: 100%; font: inherit; color: inherit; background: Field; border: 1px solid var(--line); border-radius: 6px; padding: 0.5rem; }
+.filters { display: flex; gap: 0.5rem; }
+#year { font: inherit; color: inherit; background: Field; border: 1px solid var(--line); border-radius: 6px; padding: 0.5rem; }
+#search { display: block; flex: 1; min-width: 0; font: inherit; color: inherit; background: Field; border: 1px solid var(--line); border-radius: 6px; padding: 0.5rem; }
 .status { color: var(--muted); }
 .pagination { display: flex; align-items: center; justify-content: flex-end; gap: 0.65rem; margin: 0.5rem 0; }
 .pagination span { color: var(--muted); font-variant-numeric: tabular-nums; }

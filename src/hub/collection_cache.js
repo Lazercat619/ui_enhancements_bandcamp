@@ -1,5 +1,6 @@
 const search = document.getElementById("search");
 const status = document.getElementById("status");
+const yearSelect = document.getElementById("year");
 const tableBody = document.getElementById("albums");
 const pageSize = 100;
 let items = [];
@@ -32,9 +33,16 @@ function cell(text, className = "") {
   return td;
 }
 
-function draw() {
+// The items the search and the year let through, on every page.
+function filteredItems() {
   const query = search.value.trim().toLocaleLowerCase();
-  const filtered = items.filter((item) => `${item.t ?? ""} ${item.a ?? ""}`.toLocaleLowerCase().includes(query));
+  const year = yearSelect.value;
+  return items.filter((item) => `${item.t ?? ""} ${item.a ?? ""}`.toLocaleLowerCase().includes(query)
+    && (!year || (item.b && String(new Date(item.b).getFullYear()) === year)));
+}
+
+function draw() {
+  const filtered = filteredItems();
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   page = Math.min(page, pageCount - 1);
   const shown = filtered.slice(page * pageSize, (page + 1) * pageSize);
@@ -96,7 +104,7 @@ function draw() {
   status.textContent = items.length
     ? `${filtered.length.toLocaleString()} of ${items.length.toLocaleString()} cached items`
     : "No collection cache found. Open your collection on Bandcamp and use Scan collection first.";
-  if (items.length && !filtered.length) status.textContent = "No cached items match that search.";
+  if (items.length && !filtered.length) status.textContent = "No cached items match.";
   for (const nav of document.querySelectorAll(".pagination")) {
     nav.hidden = filtered.length <= pageSize;
     const pageLabel = nav.querySelector("span");
@@ -120,12 +128,14 @@ function csvField(value) {
 }
 
 function exportCsv() {
-  if (items.some((item) => !releaseDetails[item.k])) {
+  const shown = filteredItems();
+  if (!shown.length) return;
+  if (shown.some((item) => !releaseDetails[item.k])) {
     const proceed = window.confirm("Some release details have not been scanned. Scan item details first to export all fields. Export the cached data now anyway?");
     if (!proceed) return;
   }
   const headers = ["Release", "Artist", "Purchased", "Release date", "Favorite track", "Track count", "Total duration", "Price", "Currency", "Genres", "Preorder", "Collections"];
-  const rows = items.map((item) => {
+  const rows = shown.map((item) => {
     const details = releaseDetails[item.k];
     const price = details?.price;
     const priceText = price ? (!price.purchasable || !price.digital
@@ -167,10 +177,25 @@ async function load() {
   items = (cache?.items ?? []).slice().sort((a, b) => (b.b ?? 0) - (a.b ?? 0));
   releaseDates = all.released ?? {};
   releaseDetails = Object.fromEntries(items.map((item) => [item.k, all[`release:${item.k}`]]).filter(([, value]) => value));
+  fillYears();
   draw();
 }
 
+// Every year from the newest purchase back to the oldest.
+function fillYears() {
+  const years = items.filter((item) => item.b).map((item) => new Date(item.b).getFullYear());
+  const selected = yearSelect.value;
+  yearSelect.replaceChildren(new Option("All", ""));
+  if (!years.length) return;
+  for (let year = Math.max(...years); year >= Math.min(...years); year--) {
+    yearSelect.append(new Option(String(year), String(year)));
+  }
+  yearSelect.value = selected;
+  if (yearSelect.value !== selected) yearSelect.value = "";
+}
+
 search.addEventListener("input", () => { page = 0; draw(); });
+yearSelect.addEventListener("change", () => { page = 0; draw(); });
 for (const button of document.querySelectorAll(".pagination [data-page], #previous-page, #next-page")) {
   button.addEventListener("click", () => {
     page += button.matches('[data-page="previous"], #previous-page') ? -1 : 1;

@@ -13,10 +13,15 @@
   <header>
     <h1>Browse collection cache</h1>
     <p>Album details saved from your Bandcamp collection.</p>
-    <button id="export-csv" type="button">Export all as CSV</button>
+    <button id="export-csv" type="button">Export as CSV</button>
   </header>
   <label class="search-label" for="search">Search cached albums</label>
-  <input id="search" type="search" autocomplete="off" placeholder="Album or artist">
+  <div class="filters">
+    <input id="search" type="search" autocomplete="off" placeholder="Album or artist">
+    <select id="year" aria-label="Purchase year">
+      <option value="">All</option>
+    </select>
+  </div>
   <p id="status" class="status" role="status" aria-live="polite"></p>
   <nav id="pagination" class="pagination" aria-label="Collection cache pages" hidden>
     <button id="previous-page" type="button">Previous</button>
