@@ -25,12 +25,12 @@
     <h2 id="h-tools">Tools</h2>
     <div class="card">
       <h3>Yum Code Tester</h3>
-      <p class="muted">Use OCR to extract a list of Yum codes from an uploaded image or paste text containing the code list, you can then test the Yum code list to find an unused one. If an available code was found you may preview the album it is for and add it to your collection. </p>
+      <p class="muted">Use OCR to extract a list of Yum codes from an uploaded image or from pasted text with the codes, you can then test the given list to find an unused one. If an available code was found you may preview the album it is for and add it to your collection. </p>
       <button id="open-sifter" type="button">Open Yum Code Tester</button>
     </div>
     <div class="card">
       <h3>Browse collection cache</h3>
-      <p class="muted">Browse the album details saved from your collection.</p>
+      <p class="muted">Browse the album details read from your collection and export them as a CSV file.</p>
       <button id="open-collection-cache" type="button">Browse collection cache</button>
     </div>
     <div class="card">
@@ -62,10 +62,10 @@
       <p class="desktop-only" hidden>Not available on Firefox for Android.</p>
       <p class="muted">Displays a music player at the bottom of all Bandcamp's pages so playback is not interrupted if you navigate to a different page.</p>
       <ul class="muted">
-        <li>Owned albums may be queued from your collection page or from their own page.</li>
+        <li>Owned albums may be queued from your collection page or from their respective page.</li>
         <li>Supports shuffling tracks from one more queued albums or playlists.</li>
-        <li>Supports continuous listening of the featured tracks that appear in Music Feed, wishlist, and artist discography pages.</li>
-        <li>Queued tracks may be exported to a new Bandcamp playlist.</li>
+        <li>Supports continuous listening of the featured tracks that appear in Music Feed, wishlist, Discover, or artist discography pages.</li>
+        <li>Owned tracks in the queue may be exported to a new Bandcamp playlist.</li>
       </ul>
       <fieldset>
         <legend class="visually-hidden">Player settings</legend>
@@ -86,7 +86,7 @@
         <li>Click the Edit Playlist button on your playlist pages to re-arrange tracks or change the playlist title and description. </li>
         <li>Editing playlists will automatically save a backup copy to your browser storage. </li>
         <li>In your playlist tab, click the "..." button under each playlist thumbnail to make a copy.</li>
-        <li>After starting a playlist its track will be added to the queue on the persistent music player.</li>
+        <li>After starting a playlist its tracks will be placed in the queue of the persistent music player.</li>
       </ul>
       <fieldset hidden></fieldset>
       <!-- Outside the fieldset: the login state, and the backups (restorable with the feature off). hub.js draws them. -->
@@ -102,12 +102,12 @@
       <h3><label><input type="checkbox" name="enabled"> Album page customization</label></h3>
       <p class="muted">Makes these changes to album pages:</p>
       <ul class="muted">
-        <li><b>Genre tags</b> appear on top of the page.</li>
-        <li><b>Track list</b> appear under the play button.</li>
+        <li>Genre tags appear on top of the page.</li>
+        <li>Track list appear under the play button.</li>
         <li>Shows the total album duration under the track list.</li>
         <li>Adds a <b>Download album</b> button under the track list. </li>
         <li>Adds support for setting your favorite track and leaving a review message from the album page. </li>
-        <li>If you hover the mouse over the pfp in the "supported by" section you can see information about them.</li>
+        <li>If you hover the mouse over a user pfp in the "supported by" section you can see information about them.</li>
         <li>Shows a ☆ on the album covers and artist profile picture so you may add them to your favorites list.</li>
         <li>Shows a 🚫 on the artist's profile picture, marking them as disliked so you don't see their releases on your Music Feed or the Discover page.</li>
       </ul>
