@@ -435,7 +435,6 @@
     const on = state.wishlist.has(item.k);
     if (heart.bctOn === on) return; // painted already: a drawing repaints every kept heart
     heart.bctOn = on;
-    heart.textContent = on ? "♥" : "♡";
     heart.classList.toggle("bct-nr-heart-on", on);
     heart.setAttribute("aria-pressed", String(on));
     heart.title = on ? "On your wishlist: click to remove" : "Add to your wishlist";

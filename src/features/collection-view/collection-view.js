@@ -238,7 +238,7 @@
       // Another fan's collection, logged in: a heart in the same corner adds it to your wishlist.
       // Your wishlist: the same heart, filled, to remove it.
       if ((!state.own || WISH) && state.me) {
-        const heart = el("button", "bct-cv-heart", "♡");
+        const heart = el("button", "bct-cv-heart"); // drawn in CSS
         heart.type = "button";
         heart.hidden = true; // until your wishlist is known
         cover.append(heart);
@@ -394,7 +394,6 @@
     function paintHeart(heart, item) {
       const on = Boolean(state.wishlist?.has(item.k));
       heart.hidden = !state.wishlist || state.mine.has(item.k);
-      heart.textContent = on ? "♥" : "♡";
       heart.setAttribute("aria-pressed", String(on));
       heart.title = on ? "On your wishlist: click to remove" : "Add to your wishlist";
       heart.setAttribute("aria-label", `${on ? "Remove from" : "Add to"} your wishlist: ${item.t}`);

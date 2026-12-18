@@ -482,19 +482,26 @@ html[data-bct-cview] .collection-grid .collection-item-art-container:is(:hover, 
 .bct-cv-readonly .bct-cv-star, .bct-cv-readonly .bct-cv-tools { display: none !important; }
 
 /* Another fan's collection: a wishlist heart in the star's corner, shown like it (always when
-   on your wishlist, otherwise on hover or focus). */
+   on your wishlist, otherwise on hover or focus). Drawn as the discography table's (.bct-heart):
+   the page's font, the glyph two thirds of the circle and centred in it. */
 .bct-cv-heart {
   position: absolute;
   right: 4px;
   bottom: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 28px;
   height: 28px;
+  box-sizing: border-box;
+  margin: 0;
   border: 0;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.9);
   color: #888;
-  font-size: 18px;
-  line-height: 28px;
+  font-family: inherit;
+  font-size: 19px;
+  line-height: 1;
   padding: 0;
   cursor: pointer;
   opacity: 0;
@@ -505,6 +512,18 @@ html[data-bct-cview] .collection-grid .collection-item-art-container:is(:hover, 
 .bct-cv-heart[aria-pressed="true"] { opacity: 1; }
 .bct-cv-heart[aria-pressed="true"], .bct-cv-heart:hover { color: #d33; text-decoration: none; }
 .bct-cv-heart:disabled { cursor: progress; }
+/* The wishlist heart: drawn (an SVG mask), not the ♥ and ♡ glyphs, whose shapes differ from font to
+   font; outlined, filled when on your wishlist. The same heart in the discography table, the
+   toolkit view and the new releases tab. */
+.bct-cv-heart::before {
+  content: ""; width: 18px; height: 18px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linejoin='round' d='M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linejoin='round' d='M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.bct-cv-heart[aria-pressed="true"]::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath stroke='black' stroke-width='2' stroke-linejoin='round' d='M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath stroke='black' stroke-width='2' stroke-linejoin='round' d='M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z'/%3E%3C/svg%3E");
+}
 @media (hover: none) { .bct-cv-heart { opacity: 1; } }
 
 /* Edit playlists on (html[data-bct-playlists], features/playlists/): a ＋ in the cover's

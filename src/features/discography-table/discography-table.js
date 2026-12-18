@@ -244,7 +244,7 @@
       case "wishlist": {
         if (!state.library || state.library.owned.has(row.key)) break;
         const on = state.library.wishlist.has(row.key);
-        const heart = el("button", `bct-heart${on ? " bct-on" : ""}`, on ? "♥" : "♡");
+        const heart = el("button", `bct-heart${on ? " bct-on" : ""}`); // drawn in CSS
         heart.type = "button";
         heart.setAttribute("aria-pressed", String(on));
         heart.setAttribute("aria-label", `${on ? "Remove from" : "Add to"} your wishlist: ${row.title}`);
@@ -267,7 +267,7 @@
       }
       case "favorite": {
         const on = Boolean(state.marks[row.key]?.f);
-        const star = el("button", `bct-star${on ? " bct-on" : ""}`, on ? "★" : "☆");
+        const star = el("button", `bct-star${on ? " bct-on" : ""}`); // drawn in CSS
         star.type = "button";
         star.setAttribute("aria-pressed", String(on));
         star.setAttribute("aria-label", `Favorite: ${row.title}`);

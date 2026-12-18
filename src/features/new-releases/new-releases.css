@@ -50,26 +50,43 @@ html:not([data-bct-cview-wide]) .bct-nr { max-width: calc(986px - 49px); margin-
 /* Bandcamp underlines every link on hover (a:hover): the cover isn't, the text is below. */
 a.bct-nr-coverlink:hover, a.bct-nr-link:hover { text-decoration: none; }
 .bct-nr-cover { position: relative; aspect-ratio: 1; background: #eee; overflow: hidden; margin-bottom: 6px; }
+/* The heart drawn as the discography table's (.bct-heart): the page's font, the glyph two thirds
+   of the circle and centred in it, grey off and #d33 on. */
 .bct-nr .bct-nr-heart {
   position: absolute;
   right: 6px;
   bottom: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 32px;
   height: 32px;
   padding: 0;
   border: 0;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.9);
-  color: #444;
-  font-size: 20px;
-  line-height: 32px;
-  text-align: center;
+  color: #888;
+  font-family: inherit;
+  font-size: 21px;
+  line-height: 1;
   cursor: pointer;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 /* Bandcamp underlines every button on hover (button:hover); not these icon buttons. */
-.bct-nr .bct-nr-heart:hover { background: #fff; color: #c0392b; text-decoration: none; }
-.bct-nr-heart-on { color: #c0392b; }
+.bct-nr .bct-nr-heart:hover { background: #fff; color: #d33; text-decoration: none; }
+.bct-nr .bct-nr-heart-on { color: #d33; }
+/* The wishlist heart: drawn (an SVG mask), not the ♥ and ♡ glyphs, whose shapes differ from font to
+   font; outlined, filled when on your wishlist. The same heart in the discography table, the
+   toolkit view and the new releases tab. */
+.bct-nr .bct-nr-heart::before {
+  content: ""; width: 20px; height: 20px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linejoin='round' d='M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linejoin='round' d='M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.bct-nr .bct-nr-heart-on::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath stroke='black' stroke-width='2' stroke-linejoin='round' d='M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath stroke='black' stroke-width='2' stroke-linejoin='round' d='M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z'/%3E%3C/svg%3E");
+}
 .bct-nr-heart:disabled { opacity: 0.7; cursor: progress; }
 .bct-nr-heart:focus-visible { outline: 2px solid #1da0c3; outline-offset: 2px; }
 .bct-nr .bct-nr-dismiss {
