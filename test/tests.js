@@ -74,6 +74,7 @@ await test("settings: features are on until turned off; the item extras are off"
   eq(ids.map((id) => all[id].enabled), ids.map(() => true));
   eq([all.collectionView.showGenreTags, all.collectionView.showFavoriteTrack], [false, false]);
   eq(all.collectionView.showCollectedCount, true);
+  eq(all.collectionView.playWholeAlbum, false);
   // One turned off in the hub stays off; the new releases tab follows the profile layout.
   fakeStorage({ features: { darkMode: { enabled: false }, collectionView: { enabled: false } } });
   const off = await Toolkit.load();
@@ -488,7 +489,7 @@ await test("content scripts: only the features that are on are registered", asyn
   eq(withSameTab({ enabled: false, sameTabLinks: true }), []);
   const some = { ...off, collectionView: { enabled: true }, player: { enabled: true }, supporterCards: { enabled: true } };
   const regs = R(some);
-  eq(regs.map((r) => r.id), ["bct-bandcamp", "bct-bandcamp-main-idle", "bct-artists"]);
+  eq(regs.map((r) => r.id), ["bct-bandcamp", "bct-bandcamp-main-idle", "bct-artists", "bct-artists-main-idle"]); // the player's nag script is on both sites
   const bc = regs[0];
   eq(bc.js.slice(0, 2), ["shared/platform.js", "features/settings.js"]);
   eq(new Set(bc.js).size, bc.js.length); // each file once
@@ -1549,6 +1550,45 @@ await test("PlayerData: a compilation's tracks keep their own artist", () => {
   const r = PlayerData.releaseFromTralbum({ id: 1, url: "https://x.bandcamp.com/album/y", artist: "Various", current: { title: "Y" },
     trackinfo: [{ title: "A", artist: "Someone" }, { title: "B", artist: "Various" }, { title: "C", artist: null }] }, "");
   eq(r.tracks.map((t) => t.artist ?? null), ["Someone", null, null]);
+});
+await test("PlayerData: stream limits and play stats fields", () => {
+  const data = { id: 1, url: "https://x.bandcamp.com/album/y", artist: "A", current: { title: "Y", band_id: 77 }, playing_from: "album page",
+    play_cap_data: { streaming_limits_enabled: true, streaming_limit: 5 },
+    trackinfo: [{ track_id: 10, play_count: 4, track_license_id: 3 }, { track_id: 11, has_free_download: true }, { track_id: 12, play_count: 0 }] };
+  const r = PlayerData.releaseFromTralbum(data, "");
+  eq([r.cap, r.stats], [5, { band: 77, from: "album page" }]);
+  eq(r.tracks.map((t) => [t.plays ?? null, t.license ?? null, t.free ?? null]), [[4, 3, null], [null, null, true], [0, null, null]]);
+  eq("cap" in PlayerData.releaseFromTralbum({ ...data, is_purchased: true }, ""), false);
+  eq("cap" in PlayerData.releaseFromTralbum({ ...data, play_cap_data: { streaming_limits_enabled: false, streaming_limit: 5 } }, ""), false);
+  eq("stats" in PlayerData.releaseFromTralbum({ ...data, current: { title: "Y" } }, ""), false);
+  eq(PlayerData.releaseFromTralbum({ ...data, current: { title: "Y" }, band_id: 9 }, "").stats.band, 9);
+});
+await test("PlayerData: nearCap", () => {
+  const r = { cap: 5 };
+  eq([PlayerData.nearCap(r, { plays: 4 }), PlayerData.nearCap(r, { plays: 3 }), PlayerData.nearCap(r, {})], [true, false, false]);
+  eq([PlayerData.nearCap(r, { plays: 9, free: true }), PlayerData.nearCap({}, { plays: 9 }), PlayerData.nearCap({ cap: 1 }, {})], [false, false, true]);
+});
+await test("PlayerData: statPhases", () => {
+  eq(PlayerData.statPhases(5, 100, new Set()), []);
+  eq(PlayerData.statPhases(10, 100, new Set()), []);
+  eq(PlayerData.statPhases(11, 100, new Set()), ["partial"]);
+  eq(PlayerData.statPhases(31, 100, new Set(["partial"])), ["thirty"]);
+  eq(PlayerData.statPhases(95, 100, new Set()), ["partial", "thirty", "complete"]);
+  eq(PlayerData.statPhases(95, 100, { partial: true, thirty: true, complete: true }), []);
+  eq(PlayerData.statPhases(20, 0, new Set()), []);
+  eq(PlayerData.statPhases(31, NaN, new Set()), ["thirty"]);
+});
+await test("PlayerData: statParams and captureUrl", () => {
+  const r = { url: "https://x.bandcamp.com/album/y", stats: { band: 77, from: "album page" } };
+  eq(PlayerData.statParams(r, { id: 10 }, "started", 123), { kind: "track play", track_id: 10, from: "album page", from_url: r.url, phase: "started", reference_num: 123, band_id: 77 });
+  eq(PlayerData.statParams(r, { id: 10, license: 3 }, "complete", 123, 200).stream_duration, 200);
+  eq(PlayerData.statParams(r, { id: 10, license: 3 }, "complete", 123, 200).track_license_id, 3);
+  eq(PlayerData.statParams({ url: "u" }, { id: 10 }, "started", 1), null);
+  eq(PlayerData.statParams(r, {}, "started", 1), null);
+  eq(PlayerData.captureUrl("https://x.bandcamp.com/album/y"), "https://x.bandcamp.com/capture_play");
+  eq(PlayerData.captureUrl("https://bandcamp.com/x"), "https://bandcamp.com/capture_play");
+  eq(PlayerData.captureUrl("https://music.artist.com/album/y"), "https://bandcamp.com/capture_play");
+  eq(PlayerData.captureUrl("https://evilbandcamp.com/a"), "https://bandcamp.com/capture_play");
 });
 
 print(`\n${report.passed} passed, ${report.failed.length} failed`, report.failed.length ? "fail" : "");

@@ -769,7 +769,13 @@
     cover.addEventListener("click", (event) => {
       if (!document.documentElement.hasAttribute("data-bct-player-on") || event.button !== 0) return;
       event.preventDefault();
-      playFeatured(item);
+      // collectionView.playWholeAlbum: that release alone, whole, from its first track, as a
+      // cover in your collection (again on the release playing: pause or resume).
+      if (state.playWholeAlbum) {
+        document.dispatchEvent(new CustomEvent("bct-player-play", {
+          detail: { url: item.u, key: item.k, title: item.t, artist: item.a, art: item.art ? artUrl(item.art) : null, from: "new-releases" },
+        }));
+      } else playFeatured(item);
     });
     const meta = el("div", "bct-nr-meta");
     meta.append(item.pub ? ReleaseFormat.date(item.pub) : "");
@@ -1377,6 +1383,7 @@
   // tags are always filled in once known, and shown by the stylesheet).
   Toolkit.follow("collectionView", (settings) => {
     document.documentElement.style.setProperty("--bct-nr-size", `${settings.gridSize}px`);
+    state.playWholeAlbum = Boolean(settings.playWholeAlbum);
     const showGenres = Boolean(settings.enabled && settings.showGenreTags);
     root.toggleAttribute("data-bct-nr-genres", showGenres);
     if (showGenres === state.showGenres) return;

@@ -155,9 +155,52 @@
     }
   }
 
+  // Bandcamp's play stats (asked 2026-12-18), sent as its own page player does: one stat per track
+  // load, with a random reference number, sent at several phases (PlayerData.statPhases). Never
+  // waited for; errors are ignored.
+  let stat = null; // { ref, sent: Set, duration, id: the track's id }
+  function sendStat(phase) {
+    const params = stat && PlayerData.statParams(release(), track(), phase, stat.ref, stat.duration);
+    if (!params) return;
+    fetch("https://bandcamp.com/stat_record", { method: "POST", credentials: "include", body: new URLSearchParams(params), keepalive: true }).catch(() => {});
+  }
+  // A play counts toward the artist's stream limit when the track completes. The answer has the
+  // new count, kept so the page's nag knows when the limit is reached.
+  async function capturePlay() {
+    const r = release();
+    const t = track();
+    if (!r?.cap || t?.free || t?.id == null) return;
+    try {
+      const response = await fetch(PlayerData.captureUrl(r.url), { method: "POST", credentials: "include", body: new URLSearchParams({ track_id: t.id, phase: "complete" }) });
+      const count = (await response.json())?.play_count;
+      if (typeof count === "number" && state) {
+        t.plays = count;
+        await save();
+      }
+    } catch {
+      // not counted
+    }
+  }
+  function sendStatPhases() {
+    if (!stat || stat.id !== track()?.id) return;
+    for (const phase of PlayerData.statPhases(audio.currentTime, audio.duration, stat.sent)) {
+      stat.sent.add(phase);
+      if (phase === "complete") stat.duration = audio.duration;
+      sendStat(phase);
+      if (phase === "complete") capturePlay();
+    }
+  }
+
   // What every track start does once the track's element is the current one.
   function trackStarted(pos) {
     trackSerial += 1;
+    // Resuming the same track part way (a new stream address after the old one expired) is the
+    // same load for the stats: no new reference number, no second "started".
+    if (pos === 0 || !stat || stat.id !== track()?.id) {
+      stat = { ref: Math.round(1e9 * Math.random()), sent: new Set(), duration: null, id: track()?.id };
+      sendStat("started");
+    }
+    state.started = Date.now(); // the bars tell a new track start by this (the play limit's nag)
     Object.assign(listen, { seconds: 0, last: pos, counted: false });
     Object.assign(scrobble, { startedAt: Date.now(), announced: false, sent: false });
     showMetadata();
@@ -480,7 +523,14 @@
       save();
     });
   }
+  on("pause", () => {
+    // stream_end: paused after more than 30 seconds, beyond what was reported as streamed.
+    if (!stat || stat.id !== track()?.id || !(audio.currentTime > 30) || !(stat.duration < audio.currentTime || stat.duration == null)) return;
+    stat.duration = audio.currentTime;
+    sendStat("stream_end");
+  });
   on("timeupdate", () => {
+    sendStatPhases();
     nearTheEnd();
     const step = audio.currentTime - listen.last;
     listen.last = audio.currentTime;

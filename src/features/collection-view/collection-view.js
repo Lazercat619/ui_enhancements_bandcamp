@@ -1823,7 +1823,9 @@
         // Another fan's collection: one track only, the fan's favorite track on that release if
         // they set one, else its featured track (as Bandcamp's wishlist covers do); Previous /
         // Next go to the items shown before and after it, one track each. Your wishlist too.
-        if (!state.own || WISH) {
+        // The wishlist with collectionView.playWholeAlbum: as your own collection below, that
+        // release alone, whole.
+        if ((!state.own || WISH) && !(WISH && state.settings?.playWholeAlbum)) {
           // At most 250 items on each side, so a collection of thousands isn't sent to the player whole.
           const shown = matched.filter(({ item }) => item.u);
           const here = shown.findIndex(({ item }) => item.k === key);
@@ -1837,13 +1839,16 @@
           if (at >= 0) document.dispatchEvent(new CustomEvent("bct-player-list", { detail: { list, at } }));
           return;
         }
-        // Your own collection: the whole release, from its first track (again on the release
-        // playing: pause or resume).
+        // Your own collection (and the wishlist, above): the whole release, from its first track
+        // (again on the release playing: pause or resume).
         const item = state.cache?.items?.find((x) => x.k === key);
         const url = item?.u || event.target.closest("a")?.href;
         if (url) {
           document.dispatchEvent(new CustomEvent("bct-player-play", {
-            detail: { url, key, title: item?.t ?? "", artist: item?.a ?? "", art: item?.art ? artUrl(item.art, false) : null },
+            detail: {
+              url, key, title: item?.t ?? "", artist: item?.a ?? "", art: item?.art ? artUrl(item.art, false) : null,
+              ...(state.own ? {} : { from: "unowned" }),
+            },
           }));
         }
         return;
@@ -2834,7 +2839,8 @@
     }
 
     Toolkit.follow("collectionView", (settings) => {
-      const layoutOnly = (s) => JSON.stringify({ ...s, gridSize: 0, fullWidth: false });
+      // playWholeAlbum is read on each cover click: nothing to redraw.
+      const layoutOnly = (s) => JSON.stringify({ ...s, gridSize: 0, fullWidth: false, playWholeAlbum: false });
       const sizeOnly = Boolean(ui && state.settings && layoutOnly(state.settings) === layoutOnly(settings));
       state.settings = settings;
       // The cover size is a CSS variable and full width an attribute, so moving the hub's slider

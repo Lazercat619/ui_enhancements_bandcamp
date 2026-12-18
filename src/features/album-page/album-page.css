@@ -110,6 +110,10 @@ html[data-bct-album] #tralbumArt:has(> .bct-album-star) { position: relative; }
    Edit playlists' "add to playlist" link goes in the same cell, outside .dl_link. */
 html[data-bct-album][data-bct-album-owned] #track_table td.download-col .dl_link { display: none; }
 
+/* The track playing (Bandcamp's .current_track, already bold): bolder still, same size. Its fonts
+   usually have no weight above bold, so a thin outline in the text's own colour (asked 2026-12-18). */
+html[data-bct-album] .track_list .current_track .title-col .track-title { -webkit-text-stroke: 0.4px currentColor; }
+
 /* An owned album's bonus tracks, under the track list (album-page.js): Bandcamp's track row
    classes give them its look; a label above. Their play buttons work through the player bar
    only, so without it they're hidden. */

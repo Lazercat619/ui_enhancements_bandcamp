@@ -4,10 +4,14 @@
 //
 // A release in the queue: { key: "a123", url, title, artist, art (cover URL), tracks: [{ n,
 // title, d (seconds), id, file (stream address, or null if the artist turned streaming off),
-// link (track page), artist (only when the track's differs from the release's: a compilation) }],
+// link (track page), artist (only when the track's differs from the release's: a compilation),
+// plays (the artist's stream count so far), license (track_license_id), free (true: has a free
+// download, so not limited) }],
 // owned (yours), label (true when the release is on a label's account: its page has an artists
-// tab; scrobbling splits "Artist - Title" only there) }. Stream addresses expire, so the Player tab reads them again when
-// it needs them; the stored queue keeps them only as a hint.
+// tab; scrobbling splits "Artist - Title" only there), cap (the artist's stream limit, only when
+// it applies to you), stats: { band, from } (for Bandcamp's play stats) }. Stream addresses
+// expire, so the Player tab reads them again when it needs them; the stored queue keeps them only
+// as a hint.
 // The playing position: at = { r: index in the queue, t: index in that release's tracks }.
 (() => {
   if (globalThis.PlayerData) return;
@@ -43,7 +47,13 @@
       file: t.file?.["mp3-128"] ?? null,
       link: t.title_link ? new URL(t.title_link, origin).href : null,
       ...trackArtist(t.artist, data.artist), // a compilation's (for scrobbling, shared/scrobble.js)
+      ...(typeof t.play_count === "number" ? { plays: t.play_count } : {}),
+      ...(t.track_license_id != null ? { license: t.track_license_id } : {}),
+      ...(t.has_free_download ? { free: true } : {}), // not limited
     }));
+    // Stream limits (asked 2026-12-18): only when on, and not for a release you own.
+    const limit = data.play_cap_data?.streaming_limits_enabled && data.is_purchased !== true ? data.play_cap_data.streaming_limit : null;
+    const band = data.current?.band_id ?? data.band_id;
     return {
       key: `${type}${data.id}`,
       url: data.url || pageUrl,
@@ -54,7 +64,46 @@
       tracks,
       ...(data.is_purchased === true ? { owned: true } : {}), // yours, for the login that read the page
       ...(label ? { label: true } : {}), // on a label's account (see scrobble.js splitTitle)
+      ...(typeof limit === "number" ? { cap: limit } : {}),
+      ...(band != null ? { stats: { band, from: data.playing_from ?? null } } : {}),
     };
+  }
+
+  // Stream limits and Bandcamp's play stats (asked 2026-12-18), as Bandcamp's page player does them.
+  // Is this track's next play the one that reaches the artist's limit?
+  const nearCap = (release, track) => Boolean(release?.cap) && !track?.free && (track?.plays ?? 0) + 1 >= release.cap;
+
+  // The stat phases newly due at playback position `pos` of a track `duration` long (seconds),
+  // given the ones already `sent` (a Set or an object): partial, thirty, complete, in that order.
+  function statPhases(pos, duration, sent) {
+    const done = (p) => (sent instanceof Set ? sent.has(p) : Boolean(sent?.[p]));
+    const due = [];
+    if (!done("partial") && duration > 0 && pos > duration * 0.1) due.push("partial");
+    if (!done("thirty") && pos > 30) due.push("thirty");
+    if (!done("complete") && duration > 0 && pos > duration * 0.9) due.push("complete");
+    return due;
+  }
+
+  // The stat_record parameters, without the empty ones; null when they can't be made.
+  function statParams(release, track, phase, ref, streamDuration = null) {
+    if (!release?.stats || track?.id == null) return null;
+    const params = {
+      kind: "track play", track_id: track.id, track_license_id: track.license ?? null, from: release.stats.from,
+      from_url: release.url, stream_duration: streamDuration, phase, reference_num: ref, band_id: release.stats.band,
+    };
+    return Object.fromEntries(Object.entries(params).filter(([, v]) => v != null && v !== ""));
+  }
+
+  // Where a play is counted toward the limit: the artist's own address, or Bandcamp's for a
+  // custom domain.
+  function captureUrl(releaseUrl) {
+    try {
+      const url = new URL(releaseUrl);
+      if (url.hostname === "bandcamp.com" || url.hostname.endsWith(".bandcamp.com")) return `${url.origin}/capture_play`;
+    } catch {
+      // fall through
+    }
+    return "https://bandcamp.com/capture_play";
   }
 
   // A release whose page can't be read: the artist made it private, or removed it, while it's
@@ -408,6 +457,7 @@
   globalThis.PlayerData = {
     PREPARE_AHEAD, CROSSFADE_DEFAULT, shouldPrepare, preparedMatches, crossfadeLength, fadeVolumes,
     releaseFromHtml, releaseFromTralbum, releaseFromPlayerData, readTracklist, withOwnedTracks, artistMusicUrl, next, previous, firstPlayable, positionNow, time, pickedStub, onlyPicked, PLAYS_KEY, playedEnough, addPlay,
+    nearCap, statPhases, statParams, captureUrl,
     samePage, isRead, entryFor, appendNew, shuffleTracks, readAll, playDecision, withFrom,
   };
 })();

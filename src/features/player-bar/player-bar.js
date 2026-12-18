@@ -1500,6 +1500,24 @@
 
   // ---- State and settings ----
 
+  // The artist's stream limit (asked 2026-12-18): on the release's own page, a track reaching its
+  // limit shows Bandcamp's nag dialog (play-limit-main.js) and keeps playing. Once per track start.
+  let naggedFor = 0;
+  function nagIfCapped() {
+    const r = state?.queue?.[state.at?.r];
+    const t = r?.tracks?.[state.at?.t];
+    if (!enabled || !state?.playing || !state.started || state.started === naggedFor || t?.id == null) return;
+    if (!PlayerData.nearCap(r, t)) return;
+    try {
+      const info = JSON.parse(document.querySelector("script[data-tralbum]")?.dataset.tralbum || "null")?.trackinfo ?? [];
+      if (!info.some((x) => String(x.track_id ?? x.id) === String(t.id))) return;
+    } catch {
+      return;
+    }
+    naggedFor = state.started;
+    document.dispatchEvent(new CustomEvent("bct-play-limit-nag", { detail: String(t.id) }));
+  }
+
   browser.storage.onChanged.addListener((changes, area) => {
     // A heart clicked elsewhere (new releases, the discography table, the toolkit view).
     if (area === "local" && changes.library && wish.fan != null && !wish.busy && useLibrary(changes.library.newValue)) drawLinks();
@@ -1510,6 +1528,7 @@
       for (const media of document.querySelectorAll("audio, video")) media.pause();
       pauseBandcampPlayer();
     }
+    nagIfCapped();
     draw();
     showPagePlaying();
     showCoversPlaying();
