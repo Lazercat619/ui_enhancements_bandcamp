@@ -21,7 +21,7 @@
 (() => {
   const root = document.documentElement;
   const FAVORITES_KEY = "favoriteArtists"; // written by favorite-artists.js
-  const STATE_KEY = "newReleasesState"; // remembered checkboxes (NYP only, favorites, hide listened)
+  const STATE_KEY = "newReleasesState"; // remembered checkboxes (NYP only, favorites, hide listened, hide singles, hide preorders)
   // Refreshing reads your feed back to where the last refresh read it, so it's usually one or
   // two requests: it starts when your profile page loads (if the last one is over 10 minutes
   // old), so the list is ready when you click the tab, and again on clicking the tab (if over a
@@ -74,7 +74,7 @@
     store: null, // { rev, fetched, opened, storiesTo, back, items }
     dismissed: {}, // { key: time }, kept apart (newReleasesDismissed:<fanId>)
     newSince: null, // releases first seen after this are marked New
-    filters: { nyp: false, favs: false, listened: false, artist: "" },
+    filters: { nyp: false, favs: false, listened: false, singles: false, preorders: false, artist: "" },
     marks: {}, // your Listened and favorite marks (shared/marks.js)
     plays: {}, // play counts in the extension's player: owned and played counts as listened
     favorites: {}, // favorite artists (favorite-artists.js): { "<band id>": { name, at } }
@@ -476,14 +476,20 @@
     return Object.values(state.favorites).some((f) => f.name?.trim().toLowerCase() === name);
   }
 
-  function shown() {
+  // Whether a release passes the checkboxes and the artist filter.
+  function passes(item) {
     const f = state.filters;
     const needle = f.artist.trim().toLowerCase();
-    return NewReleasesData.sorted(state.store.items).filter((item) =>
-      (!f.nyp || NewReleasesData.isNameYourPrice(item)) &&
+    return (!f.nyp || NewReleasesData.isNameYourPrice(item)) &&
       (!f.favs || isFavoriteArtist(item)) &&
       (!f.listened || !isListened(item.k)) &&
-      (!needle || item.a.toLowerCase().includes(needle)));
+      (!f.singles || !isSingle(item)) &&
+      (!f.preorders || !isPreorder(item)) &&
+      (!needle || item.a.toLowerCase().includes(needle));
+  }
+
+  function shown() {
+    return NewReleasesData.sorted(state.store.items).filter(passes);
   }
 
   // Worked out again for each drawing: the list changes as releases are found.
@@ -511,6 +517,64 @@
   const detailQueue = [];
   const queued = new Set();
   let detailsRunning = false;
+  const fromEntry = (entry) => {
+    const tracks = entry.tracks ?? [];
+    return { seconds: tracks.reduce((sum, t) => sum + (t.d || 0), 0), tracks: tracks.length, price: entry.price, release: entry.release };
+  };
+
+  // Hide singles: a track, or an album of one track. An album's count comes from its details, so
+  // until they're read it shows (and is hidden once they are).
+  const isSingle = (item) => item.type === "t" || details.get(item.k)?.tracks === 1;
+
+  // With Hide singles or Hide preorders on, the details these depend on are wanted for:
+  // - Hide singles: every release shown (an album's track count), so singles leave the list
+  //   without scrolling to them;
+  // - Hide preorders: every release the feed flagged as a preorder (hidden), whose release day
+  //   from the details says whether it's out by now (a preorder stays in the list for months).
+  function detailsWanted() {
+    const f = state.filters;
+    if (!f.singles && !f.preorders) return [];
+    const all = NewReleasesData.sorted(state.store.items);
+    return all.filter((item) => (f.singles && passes(item)) || (f.preorders && item.price.preorder));
+  }
+
+  // The details already kept in storage are read at once (no request); with the tab open, the rest
+  // are asked for. Releases whose details can't be read are judged by the feed's data (an album
+  // shows; a flagged preorder stays hidden).
+  const lookedInStorage = new Set();
+  async function wantFilterDetails(list = detailsWanted()) {
+    const keys = list.map((item) => item.k).filter((k) => !details.has(k) && !lookedInStorage.has(k));
+    if (keys.length) {
+      for (const k of keys) lookedInStorage.add(k);
+      const stored = await browser.storage.local.get(keys.map((k) => `release:${k}`));
+      const used = [];
+      for (const k of keys) {
+        const entry = stored[`release:${k}`];
+        if (entry?.v !== ReleaseFormat.DETAILS_VERSION || !Array.isArray(entry.tracks) || details.has(k)) continue;
+        details.set(k, fromEntry(entry));
+        used.push(k);
+      }
+      // Used now: kept longer by the cleanup (background/releases.js).
+      if (used.length) send({ type: "release:seen", keys: used }).catch(() => {});
+      if (used.length && (state.filters.singles || state.filters.preorders)) draw();
+    }
+    if (!state.open) return;
+    for (const item of list) if (!details.has(item.k)) wantDetails(item);
+  }
+
+  // Details just came in that change whether a release passes the filters (a single, a preorder,
+  // or a preorder that's out): taken out of the list in place, or the list drawn again to add it.
+  function refilter(item) {
+    if (!ui || !state.open) return tabLabel();
+    const li = ui.grid.querySelector(`li[data-key="${item.k}"]`);
+    if (li && !passes(item)) {
+      li.remove();
+      tabLabel();
+      showCount(ui.grid.children.length);
+    } else if (!li && passes(item) && state.store.items[item.k]) {
+      draw();
+    }
+  }
 
   function wantDetails(item) {
     if (details.has(item.k) || queued.has(item.k)) return;
@@ -534,13 +598,13 @@
         }
         const answer = await send({ type: "release:get", key: item.k, bandId: item.bid });
         network ||= answer.network;
-        const tracks = answer.entry.tracks ?? [];
-        details.set(item.k, { seconds: tracks.reduce((sum, t) => sum + (t.d || 0), 0), tracks: tracks.length, price: answer.entry.price, release: answer.entry.release });
+        details.set(item.k, fromEntry(answer.entry));
       } catch {
         details.set(item.k, null);
       }
       queued.delete(item.k);
       showDetails(item);
+      refilter(item);
       if (network && detailQueue.length) await sleep(PAUSE);
     }
     detailsRunning = false;
@@ -731,6 +795,11 @@
       : `No favorite artists yet: mark them with ☆ in the "following" tab of your profile (artists & labels).`;
   }
 
+  function showCount(n) {
+    ui.count.textContent = `${n.toLocaleString()} of ${Object.keys(state.store.items).length.toLocaleString()}`;
+    ui.empty.hidden = n > 0 || state.fetching;
+  }
+
   function draw() {
     tabLabel();
     showFavsHint();
@@ -742,8 +811,8 @@
       if (details.has(li.dataset.key)) showDetails(item);
       else detailWatcher.observe(li);
     }
-    ui.count.textContent = `${list.length.toLocaleString()} of ${Object.keys(state.store.items).length.toLocaleString()}`;
-    ui.empty.hidden = list.length > 0 || state.fetching;
+    showCount(list.length);
+    if (state.filters.singles || state.filters.preorders) wantFilterDetails().catch(() => {});
     showStatus();
     showMore();
     // Lets player-bar.js check whether more releases were just added past a queue's growTail.
@@ -753,8 +822,8 @@
   // ---- The tab ----
 
   function saveFilters() {
-    const { nyp, favs, listened } = state.filters;
-    browser.storage.local.set({ [STATE_KEY]: { nyp, favs, listened } });
+    const { nyp, favs, listened, singles, preorders } = state.filters;
+    browser.storage.local.set({ [STATE_KEY]: { nyp, favs, listened, singles, preorders } });
   }
 
   let previousTab = null; // Bandcamp's tab that was active before ours
@@ -873,6 +942,35 @@
     });
     listenedWrap.append(hideListened, " Hide listened");
     controls.append(listenedWrap);
+    // Hide singles: tracks and albums of one track (counted from each release's details).
+    const singlesWrap = el("label");
+    singlesWrap.title = "Hides releases with only one track. An album's track count comes from its details, read one at a time, so a single can show for a moment before it's hidden.";
+    const hideSingles = el("input");
+    hideSingles.type = "checkbox";
+    hideSingles.name = "hideSingles";
+    hideSingles.checked = state.filters.singles;
+    hideSingles.addEventListener("change", () => {
+      state.filters.singles = hideSingles.checked;
+      saveFilters();
+      draw();
+    });
+    singlesWrap.append(hideSingles, " Hide singles");
+    controls.append(singlesWrap);
+    // Hide preorders: releases not out yet (the feed's flag; once the details are read, their
+    // release day, so a preorder that has come out since shows again).
+    const preordersWrap = el("label");
+    preordersWrap.title = "Hides releases that are still preorders (the ones with the Pre-order ribbon). A preorder shows again once its release day has passed.";
+    const hidePreorders = el("input");
+    hidePreorders.type = "checkbox";
+    hidePreorders.name = "hidePreorders";
+    hidePreorders.checked = state.filters.preorders;
+    hidePreorders.addEventListener("change", () => {
+      state.filters.preorders = hidePreorders.checked;
+      saveFilters();
+      draw();
+    });
+    preordersWrap.append(hidePreorders, " Hide preorders");
+    controls.append(preordersWrap);
 
     const artist = el("input", "bct-nr-artistfilter");
     artist.type = "search";
@@ -929,6 +1027,8 @@
     state.favorites = stored[FAVORITES_KEY] ?? {};
     state.filters.favs = Boolean(stored[STATE_KEY]?.favs);
     state.filters.listened = Boolean(stored[STATE_KEY]?.listened);
+    state.filters.singles = Boolean(stored[STATE_KEY]?.singles);
+    state.filters.preorders = Boolean(stored[STATE_KEY]?.preorders);
     state.plays = stored.plays ?? {};
     state.marks = await Marks.load();
     // Owned (for "owned and played counts as listened") is loaded each time the tab opens; before
@@ -940,6 +1040,8 @@
     started = true;
     state.newSince = state.store.opened ?? null;
     tabLabel();
+    // With Hide singles or Hide preorders on, the tab's count goes by the details already kept.
+    if (state.filters.singles || state.filters.preorders) wantFilterDetails().then(tabLabel, () => {});
     // Listened marks set here, in another tab or by another feature; plays from the player.
     // With Hide listened off, the boxes are repainted in place (the list stays, and the box
     // just clicked keeps its focus); with it on, the list is drawn again.

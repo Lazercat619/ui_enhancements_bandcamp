@@ -301,12 +301,14 @@
   // Shows the favorite track and "set"; with `editing`, the list of tracks and Save / Cancel.
   function fillFavTrack(box, editing = false, status = "") {
     const tracks = albumTracks();
-    const current = tracks.find((t) => String(t.id) === String(favState.favTrack));
+    // Until you've picked one (custom), Bandcamp's favTrack is the artist's featured track: not
+    // shown here, so the line stays blank (asked 2026-12-17).
+    const chosen = favState.custom ? favState.favTrack : null;
+    const current = chosen == null ? null : tracks.find((t) => String(t.id) === String(chosen));
     box.replaceChildren();
-    // As Bandcamp's collection page: "favorite track" once you've picked one, else "featured track".
-    box.append(el("span", "bct-fav-label", favState.custom ? "Favorite track: " : "Featured track: "));
+    box.append(el("span", "bct-fav-label", "Favorite track: "));
     if (!editing) {
-      box.append(el("span", "bct-fav-title", current?.title ?? "—"), " ");
+      box.append(el("span", "bct-fav-title", chosen == null ? "" : current?.title ?? "—"), " ");
       const set = el("button", "bct-fav-set", "set");
       set.type = "button";
       set.title = "Choose your favorite track of this album (saved to your Bandcamp collection)";
@@ -315,10 +317,17 @@
     } else {
       const select = el("select", "bct-fav-select");
       select.setAttribute("aria-label", "Favorite track");
+      if (chosen == null) {
+        const none = el("option", null, "Choose a track");
+        none.value = "";
+        none.disabled = true;
+        none.selected = true;
+        select.append(none);
+      }
       for (const t of tracks) {
         const option = el("option", null, `${t.num ? `${t.num}. ` : ""}${t.title}`);
         option.value = String(t.id);
-        option.selected = String(t.id) === String(favState.favTrack);
+        option.selected = chosen != null && String(t.id) === String(chosen);
         select.append(option);
       }
       const why = el("textarea", "bct-fav-why");
@@ -328,6 +337,8 @@
       why.setAttribute("aria-label", "Why do you love this album? (your comment, shown on your collection)");
       const save = el("button", "bct-fav-save", "Save");
       save.type = "button";
+      save.disabled = !select.value;
+      select.addEventListener("change", () => { save.disabled = !select.value; });
       const cancel = el("button", "bct-fav-set", "cancel");
       cancel.type = "button";
       cancel.addEventListener("click", () => fillFavTrack(box));
@@ -448,8 +459,8 @@
   function paintStar(star, key) {
     const on = Boolean(marks[key]?.f);
     // Only real changes: the page is watched, and each change arranges it again.
-    if (star.textContent === (on ? "★" : "☆") && star.title) return;
-    star.textContent = on ? "★" : "☆";
+    // The star is drawn by the stylesheet (a mask, by aria-pressed), as on the artist's picture.
+    if (star.getAttribute("aria-pressed") === String(on) && star.title) return;
     star.classList.toggle("bct-on", on);
     star.setAttribute("aria-pressed", String(on));
     star.title = on ? "Unmark as favorite album" : "Mark as a favorite album";

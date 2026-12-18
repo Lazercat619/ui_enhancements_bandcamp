@@ -77,24 +77,34 @@ html[data-bct-album] #customHeaderWrapper {
 .bct-album-total + .bct-album-download:has(+ .bct-album-favtrack) { margin-bottom: 12px !important; }
 .bct-album-download a { cursor: pointer; }
 
-/* The favorite star on the cover's bottom right corner (album-page.js), on a dark round back so
-   it shows on any cover; gold when on, as in the discography table. */
+/* The favorite star on the cover's bottom right corner (album-page.js): the same look as the
+   star on the artist's picture (artist-star.css): a light round back, a drawn star (outlined,
+   grey; filled, gold when on). */
 html[data-bct-album] #tralbumArt:has(> .bct-album-star) { position: relative; }
 /* !important: Bandcamp's own button rules (size, font, margins) otherwise win. */
 .bct-album-star {
-  position: absolute !important; right: 8px !important; bottom: 8px !important; top: auto !important; left: auto !important; z-index: 2;
-  box-sizing: border-box !important; width: 32px !important; height: 32px !important; min-width: 0 !important;
+  position: absolute !important; right: 4px !important; bottom: 4px !important; top: auto !important; left: auto !important; z-index: 2;
+  box-sizing: border-box !important; width: 26px !important; height: 26px !important; min-width: 0 !important; min-height: 0 !important;
   margin: 0 !important; border: 0; border-radius: 50%; padding: 0 !important;
   display: flex; align-items: center; justify-content: center;
-  background: rgba(0, 0, 0, 0.55);
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
   cursor: pointer;
-  font: 20px/1 system-ui, sans-serif !important;
-  color: #fff;
+  color: #555;
   text-decoration: none !important;
 }
-.bct-album-star:is(:hover, :focus-visible) { background: rgba(0, 0, 0, 0.8); }
+.bct-album-star::before {
+  content: ""; width: 16px; height: 16px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linejoin='round' d='M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linejoin='round' d='M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.bct-album-star[aria-pressed="true"]::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath stroke='black' stroke-width='2' stroke-linejoin='round' d='M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath stroke='black' stroke-width='2' stroke-linejoin='round' d='M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z'/%3E%3C/svg%3E");
+}
+.bct-album-star:is(.bct-on, :hover) { color: #e0a800; }
 .bct-album-star:is(:hover, :focus, :active) { text-decoration: none !important; }
-.bct-album-star.bct-on { color: #e0a800; }
+.bct-album-star:focus-visible { outline: 2px solid #1da0c3; outline-offset: 1px; }
 
 /* A release you own: no "buy track" link on each track row (album-page.js, data-bct-album-owned).
    Edit playlists' "add to playlist" link goes in the same cell, outside .dl_link. */

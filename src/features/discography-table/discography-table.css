@@ -145,10 +145,11 @@ html[data-bct-dtable="table"] .leftMiddleColumns:has(ol#music-grid) { width: cal
 :is(.bct-heart, .bct-star),
 :is(.bct-heart, .bct-star):is(:hover, :focus, :active) { text-decoration: none !important; }
 .bct-heart.bct-on { color: #d33; }
-/* The heart: a larger symbol in a 36 px round button (rows are 46 px with their 40 px covers), so
-   it's easy to hit; a light circle on hover shows the area. (.bct-dt in front: ".bct-dt button
-   { font: inherit }" would otherwise keep it at the table's 13 px.) */
-.bct-dt .bct-heart {
+/* The heart and the star: a larger symbol in a 36 px round button (rows are 46 px with their 40 px
+   covers), so it's easy to hit; a light circle on hover shows the area. The star as large as the
+   heart (asked 2026-12-17). (.bct-dt in front: ".bct-dt button { font: inherit }" would otherwise
+   keep them at the table's 13 px.) */
+.bct-dt :is(.bct-heart, .bct-star) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -159,7 +160,7 @@ html[data-bct-dtable="table"] .leftMiddleColumns:has(ol#music-grid) { width: cal
   font-size: 24px;
   vertical-align: middle;
 }
-.bct-heart:hover, .bct-heart:focus-visible { background: rgba(127, 127, 127, 0.15); }
+:is(.bct-heart, .bct-star):is(:hover, :focus-visible) { background: rgba(127, 127, 127, 0.15); }
 .bct-star.bct-on { color: #e0a800; }
 
 .bct-phys { display: inline-flex; margin-right: 4px; color: inherit; cursor: default; }
