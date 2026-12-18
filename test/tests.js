@@ -1287,6 +1287,12 @@ await test("PlayerData.withOwnedTracks: an album you own gets its bonus tracks f
   const html = (o) => `<script data-tralbum="${JSON.stringify({ id: 5, item_type: "album", trackinfo: [], ...o }).replace(/"/g, "&quot;")}"></script>`;
   eq(PlayerData.releaseFromHtml(html({ is_purchased: true }), "https://x.bandcamp.com/album/y").owned, true);
   eq("owned" in PlayerData.releaseFromHtml(html({ is_purchased: false }), "https://x.bandcamp.com/album/y"), false);
+  // A label's page has an artists tab in its nav; an artist's doesn't.
+  const nav = (links) => `<ol id="band-navbar">${links}</ol>`;
+  const labelPage = nav('<li><a href="/music">music</a></li><li><a href="/artists" >artists</a></li>') + html({});
+  eq(PlayerData.releaseFromHtml(labelPage, "https://x.bandcamp.com/album/y").label, true);
+  eq("label" in PlayerData.releaseFromHtml(nav('<li><a href="/music">music</a></li>') + html({}), "https://x.bandcamp.com/album/y"), false);
+  eq("label" in PlayerData.releaseFromHtml(html({}) + '<a href="/artists">x</a>', "https://x.bandcamp.com/album/y"), false);
 });
 
 await test("PlayerData.shuffleTracks: every track on its own, the playing one first, unread albums last", () => {
@@ -1458,15 +1464,25 @@ await test("scrobble: a play from the player's release and track", () => {
   // A compilation's track: its own artist, the release's as album artist.
   const comp = Scrobble.playOf({ ...album, artist: "Various" }, { n: 1, title: "Song", artist: "Someone" }, started, 0);
   eq([comp.artist, comp.albumArtist, comp.album, "duration" in comp], ["Someone", "Various", "Album", false]);
-  // A single track has no album; its "A - B" title is split into artist and track.
-  const single = Scrobble.playOf({ key: "t9", title: "A - B", artist: "Band" }, { n: 1, title: "A - B" }, started, 100);
+  // A single track has no album; on a label its "A - B" title is split into artist and track.
+  const single = Scrobble.playOf({ key: "t9", title: "A - B", artist: "Band", label: true }, { n: 1, title: "A - B" }, started, 100);
   eq([single.artist, single.track, single.albumArtist, "album" in single, "trackNumber" in single], ["A", "B", undefined, false, false]);
+  // A single by an artist (not a label) stays as it is.
+  const artistSingle = Scrobble.playOf({ key: "t9", title: "A - B", artist: "Band" }, { n: 1, title: "A - B" }, started, 100);
+  eq([artistSingle.artist, artistSingle.track], ["Band", "A - B"]);
   // A label's release with the artist in every title: split, the label is the album artist.
-  const label = { key: "a5", title: "Comp", artist: "dream schemes audio",
+  const label = { key: "a5", title: "Comp", artist: "dream schemes audio", label: true,
     tracks: [{ n: 1, title: "Bassosula - Lake" }, { n: 2, title: "Other One - Song - Remix" }] };
   const lake = Scrobble.playOf(label, label.tracks[0], started, 100);
   eq([lake.artist, lake.track, lake.albumArtist, lake.album], ["Bassosula", "Lake", "dream schemes audio", "Comp"]);
   eq(Scrobble.playOf(label, label.tracks[1], started, 100).track, "Song - Remix");
+  // An artist's album (not a label) with " - " in every title: nothing split.
+  const frost = { key: "a6", title: "Frostland", artist: "Hiroyuki",
+    tracks: [{ n: 1, title: "Sunlit Winter Taiga - Stage 1" }, { n: 2, title: "Matsu Kago's Theme - Pinecone Riot - Boss 1" }] };
+  for (const t of frost.tracks) {
+    const p = Scrobble.playOf(frost, t, started, 100);
+    eq([p.artist, p.track], ["Hiroyuki", t.title]);
+  }
   // Not every title has " - ": an ordinary album, nothing split.
   const plain = { ...album, tracks: [{ n: 1, title: "Love - Hate" }, { n: 2, title: "Song" }] };
   eq([Scrobble.playOf(plain, plain.tracks[0], started, 100).artist, Scrobble.playOf(plain, plain.tracks[0], started, 100).track], ["Band", "Love - Hate"]);

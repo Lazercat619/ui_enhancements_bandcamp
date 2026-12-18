@@ -4,7 +4,9 @@
 //
 // A release in the queue: { key: "a123", url, title, artist, art (cover URL), tracks: [{ n,
 // title, d (seconds), id, file (stream address, or null if the artist turned streaming off),
-// link (track page), artist (only when the track's differs from the release's: a compilation) }] }. Stream addresses expire, so the Player tab reads them again when
+// link (track page), artist (only when the track's differs from the release's: a compilation) }],
+// owned (yours), label (true when the release is on a label's account: its page has an artists
+// tab; scrobbling splits "Artist - Title" only there) }. Stream addresses expire, so the Player tab reads them again when
 // it needs them; the stored queue keeps them only as a hint.
 // The playing position: at = { r: index in the queue, t: index in that release's tracks }.
 (() => {
@@ -19,7 +21,9 @@
     const match = html.match(/data-tralbum="([^"]*)"/);
     if (!match) return null;
     const data = JSON.parse(unescape(match[1]));
-    return releaseFromTralbum(data, pageUrl);
+    // A label's page has an artists tab in its nav (an artist's doesn't).
+    const nav = html.match(/id="band-navbar"[\s\S]*?<\/ol>/)?.[0] ?? "";
+    return releaseFromTralbum(data, pageUrl, { label: /href="\/artists"/.test(nav) });
   }
 
   // { artist } when a track names its own artist, other than the release's; else nothing.
@@ -28,7 +32,7 @@
     return name && name !== String(releaseArtist ?? "").trim() ? { artist: name } : {};
   }
 
-  function releaseFromTralbum(data, pageUrl) {
+  function releaseFromTralbum(data, pageUrl, { label = false } = {}) {
     const type = data.item_type === "track" ? "t" : "a";
     const origin = new URL(data.url || pageUrl).origin;
     const tracks = (data.trackinfo ?? []).map((t, i) => ({
@@ -49,6 +53,7 @@
       art: data.art_id ? `https://f4.bcbits.com/img/a${String(data.art_id).padStart(10, "0")}_2.jpg` : null,
       tracks,
       ...(data.is_purchased === true ? { owned: true } : {}), // yours, for the login that read the page
+      ...(label ? { label: true } : {}), // on a label's account (see scrobble.js splitTitle)
     };
   }
 

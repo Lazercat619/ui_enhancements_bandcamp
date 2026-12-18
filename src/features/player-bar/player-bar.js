@@ -385,7 +385,9 @@
     const node = document.querySelector("script[data-tralbum]");
     if (!node) return null;
     try {
-      const release = PlayerData.releaseFromTralbum(JSON.parse(node.dataset.tralbum), location.href);
+      const release = PlayerData.releaseFromTralbum(JSON.parse(node.dataset.tralbum), location.href, {
+        label: Boolean(document.querySelector('#band-navbar a[href="/artists"]')), // a label's page has an artists tab
+      });
       // Bandcamp shows #purchased-msg ("You own this") only on releases you own. Not yours: the
       // queue panel doesn't offer Save as playlist for a queue all of these (asked 2026-12-11).
       const owned = Boolean(document.getElementById("purchased-msg")?.getClientRects().length);

@@ -34,7 +34,9 @@
   // artist (Bandcamp's trackinfo `artist`): it's the track's artist, the release's the album
   // artist. A label's release often names the artist in the title instead ("Bassosula - Lake"
   // by "dream schemes audio"): split at the first " - " into artist and track (the owner's
-  // choice, 2026-12-14, replacing "never split"), see splitTitle. A single track (key t…) has
+  // choice, 2026-12-14, replacing "never split"), see splitTitle; only on a label's
+  // account (release.label) since 2026-12-17: an artist's own "Sunlit Winter Taiga - Stage 1"
+  // isn't "Artist - Title". A single track (key t…) has
   // no album. Null when there's nothing to name it by.
   function playOf(release, track, startedAt, duration) {
     const split = splitTitle(release, track);
@@ -55,7 +57,10 @@
 
   // "Artist - Title" in a track's title: { artist, title }, or null to send the title as it is.
   // Split when the title starts with the track's own artist, or, with no track artist, when
-  // every track of the release is named that way (so "Love - Hate" on an ordinary album stays).
+  // the release is on a label's account (release.label) and every track is named that way (so
+  // "Love - Hate" on an ordinary album stays). Label only: the owner, 2026-12-17, after an
+  // artist's album (Nansei 12 remake, "Matsu Kago's Theme - Pinecone Riot - Boss 1") got a
+  // different bogus artist on each track.
   const SEP = " - ";
   function partsOf(title) {
     const text = String(title ?? "").trim();
@@ -70,6 +75,7 @@
     if (!parts) return null;
     const own = (track?.artist || "").trim();
     if (own) return parts.artist.toLowerCase() === own.toLowerCase() ? { artist: own, title: parts.title } : null;
+    if (!release?.label) return null;
     const tracks = (release?.tracks ?? []).filter((t) => t?.title);
     return tracks.every((t) => partsOf(t.title)) ? parts : null;
   }
