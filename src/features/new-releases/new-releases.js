@@ -101,6 +101,7 @@
   async function loadStore() {
     const { [storeKey()]: store, [dismissedKey()]: dismissed } = await browser.storage.local.get([storeKey(), dismissedKey()]);
     state.store = store ?? { fetched: 0, opened: null, items: {} };
+    seedDetails();
     state.dismissed = dismissed ?? {};
     if (state.store.dismissed) {
       state.dismissed = { ...state.store.dismissed, ...state.dismissed };
@@ -430,6 +431,8 @@
 
   function paintHeart(heart, item) {
     const on = state.wishlist.has(item.k);
+    if (heart.bctOn === on) return; // painted already: a drawing repaints every kept heart
+    heart.bctOn = on;
     heart.textContent = on ? "♥" : "♡";
     heart.classList.toggle("bct-nr-heart-on", on);
     heart.setAttribute("aria-pressed", String(on));
@@ -501,9 +504,8 @@
     return newCache.keys.has(item.k);
   }
 
-  function tabLabel() {
+  function tabLabel(list = shown()) {
     if (!ui) return;
-    const list = shown();
     const fresh = list.filter(isNew).length;
     ui.tabCount.textContent = state.store.fetched ? list.length.toLocaleString() : "…";
     ui.tabNew.textContent = fresh ? `· ${fresh} new` : "";
@@ -517,10 +519,27 @@
   const detailQueue = [];
   const queued = new Set();
   let detailsRunning = false;
-  const fromEntry = (entry) => {
-    const tracks = entry.tracks ?? [];
-    return { seconds: tracks.reduce((sum, t) => sum + (t.d || 0), 0), tracks: tracks.length, price: entry.price, release: entry.release };
-  };
+  const fromSummary = (d) => ({ seconds: d.s, tracks: d.n, release: d.r, price: d.pr ? { free: d.pr.f, preorder: d.pr.p } : null });
+
+  // The summaries kept on the stored releases (NewReleasesData.detailsSummary), known at once.
+  function seedDetails() {
+    for (const item of Object.values(state.store?.items ?? {})) {
+      if (item.d && !details.get(item.k)) details.set(item.k, fromSummary(item.d));
+    }
+  }
+
+  // Details read for a release: known here, and their summary kept in the stored list (saved a
+  // little later, once for a run of them).
+  let summarySave = null;
+  function remember(key, entry) {
+    const d = NewReleasesData.detailsSummary(entry);
+    details.set(key, fromSummary(d));
+    const stored = state.store.items[key];
+    if (!stored) return;
+    stored.d = d;
+    clearTimeout(summarySave);
+    summarySave = setTimeout(() => save().catch(() => {}), 2000);
+  }
 
   // Hide singles: a track, or an album of one track. An album's count comes from its details, so
   // until they're read it shows (and is hidden once they are).
@@ -551,7 +570,7 @@
       for (const k of keys) {
         const entry = stored[`release:${k}`];
         if (entry?.v !== ReleaseFormat.DETAILS_VERSION || !Array.isArray(entry.tracks) || details.has(k)) continue;
-        details.set(k, fromEntry(entry));
+        remember(k, entry);
         used.push(k);
       }
       // Used now: kept longer by the cleanup (background/releases.js).
@@ -598,7 +617,7 @@
         }
         const answer = await send({ type: "release:get", key: item.k, bandId: item.bid });
         network ||= answer.network;
-        details.set(item.k, fromEntry(answer.entry));
+        remember(item.k, answer.entry);
       } catch {
         details.set(item.k, null);
       }
@@ -620,10 +639,10 @@
 
   // "48 min · 12 tracks" for albums, "3:45" for a track; also the price from the details,
   // which knows free downloads (the feed's data can't tell them from name your price).
-  function showDetails(item) {
-    const li = ui?.grid.querySelector(`li[data-key="${item.k}"]`);
+  function showDetails(item, li = ui?.grid.querySelector(`li[data-key="${item.k}"]`)) {
     const known = details.get(item.k);
     if (!li) return;
+    li.bctShown = known; // drawing again skips it while these details stay the same
     li.querySelector(".bct-nr-preorder").hidden = !isPreorder(item);
     const cell = li.querySelector(".bct-nr-duration");
     if (known === undefined) {
@@ -800,16 +819,61 @@
     ui.empty.hidden = n > 0 || state.fetching;
   }
 
+  // Each release's element, kept between drawings: building hundreds of them again took about a
+  // second for 600 releases (measured 2026-12-17), so a checkbox or the artist filter only moves
+  // them. One is built again when the release was read again (a new object) or a mark it was
+  // built with changed (New, owned, hearts shown); the Listened box and the heart are repainted.
+  const elements = new Map(); // key -> { li, item, sig }
+  function elementFor(item) {
+    const sig = `${isNew(item)}|${state.owned.has(item.k)}|${state.wishlistKnown}`;
+    const kept = elements.get(item.k);
+    if (kept && kept.item === item && kept.sig === sig) {
+      const box = kept.li.querySelector(".bct-nr-listened");
+      if (box) paintListened(box, item);
+      const heart = kept.li.querySelector(".bct-nr-heart");
+      if (heart) paintHeart(heart, item);
+      return kept.li;
+    }
+    const li = releaseElement(item);
+    elements.set(item.k, { li, item, sig });
+    return li;
+  }
+
+  // The grid made to show `nodes` in order, moving only what changes (the releases shown are
+  // always in the same order, so a checkbox mostly removes or inserts runs of them).
+  function placeAll(grid, nodes) {
+    const wanted = new Set(nodes);
+    let at = grid.firstChild;
+    for (const node of nodes) {
+      while (at && at !== node && !wanted.has(at)) {
+        const next = at.nextSibling;
+        at.remove();
+        at = next;
+      }
+      if (at === node) at = at.nextSibling;
+      else grid.insertBefore(node, at);
+    }
+    while (at) {
+      const next = at.nextSibling;
+      at.remove();
+      at = next;
+    }
+  }
+
   function draw() {
-    tabLabel();
+    const list = shown();
+    tabLabel(list);
     showFavsHint();
     if (!ui || !state.open) return;
-    const list = shown();
-    ui.grid.replaceChildren(...list.map(releaseElement));
+    detailWatcher.disconnect(); // the releases drawn before are let go
+    placeAll(ui.grid, list.map(elementFor));
+    if (elements.size > list.length * 2 + 100) { // releases gone from the list (dismissed, pruned)
+      for (const key of elements.keys()) if (!state.store.items[key]) elements.delete(key);
+    }
     for (const li of ui.grid.children) {
       const item = state.store.items[li.dataset.key];
-      if (details.has(li.dataset.key)) showDetails(item);
-      else detailWatcher.observe(li);
+      if (!details.has(li.dataset.key)) detailWatcher.observe(li);
+      else if (li.bctShown !== details.get(li.dataset.key)) showDetails(item, li);
     }
     showCount(list.length);
     if (state.filters.singles || state.filters.preorders) wantFilterDetails().catch(() => {});
@@ -1075,6 +1139,7 @@
       const next = changes[storeKey()]?.newValue;
       if (!next || ownRevs.has(next.rev)) return;
       state.store = next;
+      seedDetails();
       tabLabel();
       if (state.open) draw();
     });

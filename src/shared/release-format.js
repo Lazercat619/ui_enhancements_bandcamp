@@ -3,11 +3,21 @@
 (() => {
   if (globalThis.ReleaseFormat) return;
 
+  // Formatters are slow to make (Firefox): one per currency and kind, kept. A whole list's dates
+  // and prices made a formatter each, a third of drawing the new releases tab (2026-12-17).
+  const formatters = new Map();
+  function formatter(key, make) {
+    let f = formatters.get(key);
+    if (!f) formatters.set(key, f = make());
+    return f;
+  }
+
   function money(amount, currency) {
     if (amount == null) return "";
     if (!currency) return String(amount);
     try {
-      return new Intl.NumberFormat(undefined, { style: "currency", currency, minimumFractionDigits: amount % 1 ? 2 : 0 }).format(amount);
+      const cents = amount % 1 ? 2 : 0;
+      return formatter(`m${currency}${cents}`, () => new Intl.NumberFormat(undefined, { style: "currency", currency, minimumFractionDigits: cents })).format(amount);
     } catch {
       return `${amount} ${currency}`;
     }
@@ -51,7 +61,7 @@
 
   function date(ms) {
     if (ms == null) return "";
-    return new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+    return formatter("date", () => new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })).format(new Date(ms));
   }
 
   // Still a preorder: Bandcamp said so (`flagged`, from data that may be old: a cached collection,

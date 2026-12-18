@@ -162,7 +162,7 @@ counts as other data.
 | `fan:<user>`, `otherfollowing:…`, `otherfollowedgenres:…` | cache (other) | other fans' numbers and follows |
 | `artist:<id>` | cache (either kind) | artists' details for the artist cards |
 | `following:<fan>`, `followedgenres:<fan>` | cache (yours) | the artists and genres you follow |
-| `newReleases:<fan>` | cache (yours) | the new releases tab's list; looking back has no limit, the cleanup removes releases older than `newReleasesTab.keepMonths`; `rev`, a new random token with each write, tells the tab's own writes from the cleanup's |
+| `newReleases:<fan>` | cache (yours) | the new releases tab's list; looking back has no limit, the cleanup removes releases older than `newReleasesTab.keepMonths`; `rev`, a new random token with each write, tells the tab's own writes from the cleanup's; each release keeps a summary of its details (`d`: track count, seconds, release day, free/preorder) so the tab doesn't read `release:` again |
 | `newReleasesDismissed:<fan>` | user data | releases you dismissed in the new releases tab, kept for good |
 | `order:<fan>`, `folders:<fan>`, `wishorder:<fan>`, `wishfolders:<fan>` | user data | custom orders and folders |
 | `marks` | user data | per release: `l` listened, `f` favorite (shared by every feature) |

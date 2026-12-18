@@ -775,6 +775,15 @@ await test("new releases: dismissed releases are never added again", () => {
   eq(Object.keys(N.merge(merged, [item("a2", now)], now)).sort(), ["a1", "a2"]);
 });
 
+await test("new releases: the details summary is kept when the feed lists a release again", () => {
+  const N = NewReleasesData;
+  const d = N.detailsSummary({ tracks: [{ d: 100 }, { d: 50.5 }], release: 5, price: { free: true, preorder: false, min: 0 } });
+  eq(d, { n: 2, s: 150.5, r: 5, pr: { f: true, p: false } });
+  eq(N.detailsSummary({ tracks: [] }), { n: 0, s: 0, r: null, pr: null });
+  const stored = { a1: { k: "a1", t: "old", bid: "7", d, seen: 3 } };
+  eq(N.merge(stored, [{ k: "a1", t: "new", bid: "" }], 9).a1, { k: "a1", t: "new", bid: "7", d, seen: 3 });
+});
+
 await test("new releases: read Bandcamp's item, name your price, merge keeps everything", () => {
   const N = NewReleasesData;
   const item = (id, date, price = 0, set = false) => N.fromJson({ tralbum_type: "a", tralbum_id: id, item_title: `T${id}`, band_name: "B",

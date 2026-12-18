@@ -45,9 +45,26 @@
     const items = { ...(stored ?? {}) };
     for (const item of fetched) {
       if (!item || dismissed?.[item.k]) continue;
-      items[item.k] = { ...item, seen: items[item.k]?.seen ?? seenAt };
+      const old = items[item.k];
+      // The details summary (d) and band ID are the extension's own, not in the feed's data.
+      items[item.k] = { ...item, bid: item.bid || old?.bid || "", ...(old?.d ? { d: old.d } : {}), seen: old?.seen ?? seenAt };
     }
     return items;
+  }
+
+  // What the tab needs from a release's details (background/releases.js "release:<key>", ~10 KB),
+  // kept on the release in the stored list (d) so the durations and the Hide singles and Hide
+  // preorders checkboxes don't read the details again: track count, seconds, release day, and
+  // free / preorder from the price (null without one).
+  function detailsSummary(entry) {
+    const tracks = entry?.tracks ?? [];
+    const price = entry?.price;
+    return {
+      n: tracks.length,
+      s: tracks.reduce((sum, t) => sum + (t.d || 0), 0),
+      r: entry?.release ?? null,
+      pr: price ? { f: Boolean(price.free), p: Boolean(price.preorder) } : null,
+    };
   }
 
   const DAY = 24 * 60 * 60 * 1000;
@@ -104,5 +121,5 @@
     return keys;
   }
 
-  globalThis.NewReleasesData = { fromJson, isNameYourPrice, merge, prune, sorted, newKeys };
+  globalThis.NewReleasesData = { fromJson, isNameYourPrice, merge, detailsSummary, prune, sorted, newKeys };
 })();
