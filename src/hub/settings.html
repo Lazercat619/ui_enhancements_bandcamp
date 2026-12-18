@@ -57,8 +57,9 @@
       <p class="muted">Album and discography pages are not affected by this setting.</p>
     </form>
 
-    <form class="card" data-feature="player">
+    <form class="card" data-feature="player" data-desktop-only>
       <h3><label><input type="checkbox" name="enabled"> Persistent music player</label></h3>
+      <p class="desktop-only" hidden>Not available on Firefox for Android.</p>
       <p class="muted">Displays a music player at the bottom of all Bandcamp's pages so playback is not interrupted if you navigate to a different page.</p>
       <ul class="muted">
         <li>Owned albums may be queued from your collection page or from their own page.</li>
@@ -194,8 +195,9 @@
       </fieldset>
     </form>
 
-    <form class="card" data-feature="scrobbling" id="scrobbling-card">
+    <form class="card" data-feature="scrobbling" id="scrobbling-card" data-desktop-only>
       <h3><label><input type="checkbox" name="enabled"> Scrobble to Last.fm</label></h3>
+      <p class="desktop-only" hidden>Not available on Firefox for Android.</p>
       <p class="muted">Sends the tracks you play in the persistent music player to your Last.fm account.</p>
       <ul class="muted">
         <li>Your Last.fm password never passes through this extension: connecting opens Last.fm's own page, where you may grant access.</li>

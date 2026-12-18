@@ -22,6 +22,10 @@ Toolkit.follow("darkMode", (s) => document.documentElement.toggleAttribute("data
 // An input may belong to another feature than its card's (data-feature on the input).
 const featureOf = (input, form) => input.dataset.feature ?? form.dataset.feature;
 
+// A desktop-only feature's card (data-desktop-only) is greyed out on Firefox for Android, with its
+// note (.desktop-only); its saved values are kept. Matches the check in features/player-bar.
+const ANDROID = /Android/i.test(navigator.userAgent);
+
 function show(form) {
   const values = settings[form.dataset.feature];
   for (const input of form.elements) {
@@ -47,6 +51,14 @@ function show(form) {
   }
   const options = form.querySelector("fieldset"); // a feature's own options, if it has any
   if (options) options.disabled = !values.enabled;
+  if (ANDROID && form.hasAttribute("data-desktop-only")) {
+    form.classList.add("unavailable");
+    form.querySelector(".desktop-only").hidden = false;
+    for (const input of form.elements) {
+      input.disabled = true;
+      if (input.name === "enabled") input.checked = false;
+    }
+  }
 }
 
 for (const form of document.querySelectorAll("form[data-feature]")) {
@@ -325,6 +337,11 @@ function lfmButton(text, onClick) {
 }
 
 async function showLastfm(message = null, error = false) {
+  // On Firefox for Android the card is greyed out (data-desktop-only): no account or buttons.
+  if (ANDROID) {
+    lfmBox.hidden = true;
+    return;
+  }
   if (!Scrobble.available()) {
     lfmSwitch.disabled = true;
     lfmBox.classList.add("error");
