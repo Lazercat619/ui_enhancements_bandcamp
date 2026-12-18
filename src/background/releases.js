@@ -12,7 +12,7 @@
 // (background/cache-expiry.js, 2026-12-10). A use is noted there (CacheExpiry.noteUsed) through
 // release:get here, or when a page read details from storage (it says so with release:seen).
 //
-// Library: storage key "library", { fanId, fetched, owned: [keys], wishlist: [keys] }, from the
+// Library: storage key "library", { fanId, fetched, recentChecked, owned: [keys], wishlist: [keys] }, from the
 // fancollection API in batches of 500 (collection, hidden and wishlist items), asked for one
 // batch at a time by the page. Hidden items need the Bandcamp login, which the browser sends.
 (() => {
@@ -157,13 +157,13 @@
   // the result (library:save).
 
   // One batch of 500: { keys, token, more }. kind: collection_items, hidden_items or wishlist_items.
-  async function libraryPage({ kind, fanId, token }) {
+  async function libraryPage({ kind, fanId, token, count = 500 }) {
     if (!["collection_items", "hidden_items", "wishlist_items"].includes(kind)) throw new Error("bad kind");
     const response = await fetch(COLLECTION_API + kind, {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fan_id: fanId, older_than_token: token ?? `${Math.floor(Date.now() / 1000)}::a::`, count: 500 }),
+      body: JSON.stringify({ fan_id: fanId, older_than_token: token ?? `${Math.floor(Date.now() / 1000)}::a::`, count }),
     });
     // Throttled or unavailable, Bandcamp answers with a page, not JSON: say which, so the error
     // names the status (shared/scan-pace.js looks for it) instead of "unexpected token <".
@@ -184,6 +184,26 @@
     const library = { fanId, fetched: Date.now(), hiddenIncluded, owned: [...new Set(owned)], wishlist: [...new Set(wishlist)] };
     await browser.storage.local.set({ library, libraryRefresh: null });
     return { ok: true };
+  }
+
+  // Your newest purchases, added to the stored library's owned list: the full read happens only
+  // from a discography page (above), so a release bought since wasn't "yours" on another fan's
+  // collection (2026-12-17). One request of 100 items, at most every 10 minutes. The owned keys,
+  // or null when the stored library isn't this fan's.
+  const RECENT_EVERY = 10 * 60 * 1000;
+  async function libraryRecent({ fanId }) {
+    const { library } = await browser.storage.local.get("library");
+    if (String(library?.fanId) !== String(fanId)) return { owned: null };
+    if (Date.now() - (library.recentChecked ?? library.fetched) < RECENT_EVERY) return { owned: library.owned };
+    const { keys } = await libraryPage({ kind: "collection_items", fanId, count: 100 });
+    const { library: now } = await browser.storage.local.get("library"); // a full read may have saved meanwhile
+    if (String(now?.fanId) !== String(fanId)) return { owned: null };
+    const owned = new Set(now.owned);
+    for (const key of keys) owned.add(key);
+    now.owned = [...owned];
+    now.recentChecked = Date.now();
+    await browser.storage.local.set({ library: now });
+    return { owned: now.owned };
   }
 
   // { state: "fresh" | "stale" | "busy" | "logged-out" }. "busy": another tab is refreshing it.
@@ -379,6 +399,7 @@
         return Promise.resolve({ ok: true });
       case "library:state": return libraryState(message);
       case "library:page": return libraryPage(message);
+      case "library:recent": return libraryRecent(message);
       case "library:progress": return libraryProgress(message);
       case "library:save": return saveLibrary(message);
       case "library:cancel": return libraryCancel(message);

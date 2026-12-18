@@ -135,6 +135,10 @@ html[data-bct-wview-ready] #wishlist-grid > :not(.bct-cv) { display: none !impor
 /* Another fan's collection: total length and price. */
 .bct-cv-facts { color: #888; font-size: 11px; margin-top: 2px; }
 .bct-cv-facts[hidden] { display: none; }
+.bct-cv-pricerow > [hidden] { display: none; }
+.bct-cv-owned { color: #1a8a3c; font-weight: bold; }
+/* "price · you own this", as the player bar's "buy now · ♥ in wishlist". */
+.bct-cv-price:not([hidden]) + .bct-cv-owned::before { content: " · "; color: #888; font-weight: normal; white-space: pre; }
 .bct-cv-mark {
   display: inline-block;
   margin: 3px 4px 0 0;
@@ -547,6 +551,8 @@ html[data-bct-playlists] .bct-cv-plist:hover { color: #1da0c3; text-decoration: 
 .bct-cv-move:hover { text-decoration: none; }
 @media (hover: none) { .bct-cv-star { opacity: 1; } }
 .bct-cv-favfilter { cursor: pointer; white-space: nowrap; }
+.bct-cv-notminefilter { cursor: pointer; white-space: nowrap; }
+.bct-cv-notminefilter[hidden] { display: none; }
 
 /* Download mode: the selection checkbox only, a bar with format, selections and progress. */
 .bct-cv-dlbar { display: none; }

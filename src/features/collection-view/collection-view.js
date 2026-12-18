@@ -171,7 +171,7 @@
       me: null, // your fan ID (logged in), for the wishlist hearts on another fan's collection
       wishlist: null, // your wishlist's keys (a Set) once known; hearts show from then on
       mine: new Set(), // what you own (from the stored library, if any): no heart on those
-      filters: { text: "", genreText: "", sort: "custom", albums: true, tracks: true, hidden: "visible", folder: "all", favorites: false, genre: "", nyp: false },
+      filters: { text: "", genreText: "", sort: "custom", albums: true, tracks: true, hidden: "visible", folder: "all", favorites: false, genre: "", nyp: false, notMine: false },
       genres: {}, // key → genre tags, from GENRES_KEY
       released: {}, // key → release date (ms, 0: none given), from RELEASED_KEY
       facts: {}, // key → { d, p }: length and price, from FACTS_KEY
@@ -280,7 +280,13 @@
       // Another fan's collection: tracks and total length, and the price under them, once read
       // with the genres.
       // And on your wishlist.
-      if (!state.own || WISH) more.append(el("div", "bct-cv-facts bct-cv-length"), el("div", "bct-cv-facts bct-cv-price"));
+      // Another fan's collection: "you own this" to the right of the price, for what's yours.
+      if (!state.own || WISH) {
+        const priceRow = el("div", "bct-cv-facts bct-cv-pricerow");
+        priceRow.append(el("span", "bct-cv-price"));
+        if (!state.own) priceRow.append(el("span", "bct-cv-owned", "you own this"));
+        more.append(el("div", "bct-cv-facts bct-cv-length"), priceRow);
+      }
       more.append(el("span", "bct-cv-mark bct-cv-foldermark"));
       more.append(el("span", "bct-cv-mark bct-cv-dlmark", "downloaded"));
       more.append(el("span", "bct-cv-mark bct-cv-playsmark"));
@@ -439,6 +445,9 @@
         priceLine.textContent = price ? ReleaseFormat.priceLabel(price) : "";
         lengthLine.hidden = !lengthLine.textContent;
         priceLine.hidden = !priceLine.textContent;
+        const owned = e.li.querySelector(".bct-cv-owned");
+        if (owned) owned.hidden = !state.mine.has(e.item.k);
+        e.li.querySelector(".bct-cv-pricerow").hidden = priceLine.hidden && (!owned || owned.hidden);
       }
       e.li.querySelector(".bct-cv-preorder").hidden = !isPreorder(e.item);
       const pick = e.li.querySelector(".bct-cv-pick");
@@ -738,6 +747,7 @@
         (!f.genre || hasGenre(item.k)) &&
         (!f.favorites || (state.own && isFavorite(item.k))) &&
         (!f.nyp || isNyp(state.facts[item.k]?.p ?? item.pr)) &&
+        (!f.notMine || !state.mine.has(item.k)) &&
         inFolder(item.k));
       if (keep && drawn) {
         const list = matched.slice(0, Math.min(drawn, matched.length));
@@ -1292,6 +1302,17 @@
       nypWrap.title = "Releases with $0 minimum price.";
       nypWrap.append(nyp, " NYP only");
 
+      // Another fan's collection: leave out what you own (from your stored library; shown once
+      // that's known, not saved).
+      const notMineWrap = el("label", "bct-cv-notminefilter");
+      const notMine = el("input");
+      notMine.type = "checkbox";
+      notMine.name = "notMine";
+      notMine.checked = state.filters.notMine;
+      notMine.addEventListener("change", () => { state.filters.notMine = notMine.checked; applyView(); });
+      notMineWrap.append(notMine, " Hide owned");
+      notMineWrap.hidden = !state.mine.size;
+
       const arrange = el("button", "bct-cv-button bct-cv-arrange", "Arrange items");
       arrange.type = "button";
       arrange.setAttribute("aria-pressed", "false");
@@ -1345,7 +1366,7 @@
       // your price (another fan's collection); Genre right after Sort.
       // The wishlist: Favorites right after Name your price.
       if (WISH && state.own) controls.append(search, kinds, nypWrap, favWrap, sortLabel, genreGroup, hiddenFilter);
-      else controls.append(search, kinds, ...(state.own ? [favWrap] : [nypWrap]), sortLabel, genreGroup, hiddenFilter);
+      else controls.append(search, kinds, ...(state.own ? [favWrap] : [nypWrap, notMineWrap]), sortLabel, genreGroup, hiddenFilter);
       // Queue mode: pick several items and play them, or add them to the player's queue. Shown only
       // while the player is on (CSS: html[data-bct-player-on]).
       const queueing = el("button", "bct-cv-button bct-cv-queue", "Queue albums");
@@ -1503,7 +1524,7 @@
       box.classList.toggle("bct-cv-readonly", !state.own);
       box.classList.toggle("bct-cv-wish", WISH && state.own); // your wishlist: the ♥ bottom-left
       ui = {
-        root: box, status, progress, refresh, details, message, empty, grid, hiddenFilter, arrange, sort, selection, selectionMoves, folderBar, modes, favCount, genre, genreMenu, genreSearch, genreOptions, genreOrder,
+        root: box, notMineWrap, status, progress, refresh, details, message, empty, grid, hiddenFilter, arrange, sort, selection, selectionMoves, folderBar, modes, favCount, genre, genreMenu, genreSearch, genreOptions, genreOrder,
         download, dlStart, dlRun, dlProgress, dlLine, dlResults, format, dlNone: dlPicks.querySelector('[data-pick="none"]'),
         queueing, qPlay, qAdd, qShuffle, qResult, qNone: qPicks.querySelector('[data-pick="none"]'),
       };
@@ -1709,6 +1730,11 @@
       } else if (library?.fanId === state.me) {
         state.mine = new Set(library.owned ?? []);
         state.wishlist = new Set(library.wishlist ?? []);
+        // Another fan's collection: add what you bought since the library was read.
+        if (!state.own) {
+          const recent = await browser.runtime.sendMessage({ type: "library:recent", fanId: state.me }).catch(() => null);
+          if (recent?.owned) state.mine = new Set(recent.owned);
+        }
       } else {
         const keys = [];
         let token = null;
@@ -1727,7 +1753,11 @@
         const item = items.get(heart.closest("li")?.dataset.key);
         if (item) paintHeart(heart, item);
       }
-      if (!state.own && ui) for (const e of matched.slice(0, drawn)) updateItem(e); // Listened: what you own
+      if (!state.own && ui) {
+        ui.notMineWrap.hidden = !state.mine.size;
+        if (state.filters.notMine) applyView();
+        else for (const e of matched.slice(0, drawn)) updateItem(e); // Listened, "you own this": what you own
+      }
     }
 
     function onGridClick(event) {

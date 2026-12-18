@@ -21,6 +21,25 @@ manifest for each browser and writing Chrome's service worker loader.
 Design plans for each feature are kept locally, outside the repository; see `CLAUDE.local.md`
 if it exists.
 
+## UI text
+
+- Don't include unnecessary explanatory text in the user-facing interface.
+
+## Model Assignment Rules
+
+- Architecture decisions and reviews: Use Opus
+- Implementation tasks (new features, refactors): Use Sonnet
+- Simple edits, formatting, renaming: Use Haiku
+- Security-sensitive changes: Always escalate to Opus for review
+- Delegate via the Agent tool's `model`, with a self-contained prompt that says "do not commit".
+  Review the diff and run the checks below before reporting delegated work as done.
+- Security-sensitive: secrets, the Bandcamp cookie (`.env`), `manifest.json` permissions and
+  host permissions (and the per-browser changes in `scripts/build.mjs`), the Subsonic login
+  (`src/background/playlists.js`: password, crumbs, `storage.session`), Last.fm keys and session
+  (`src/shared/lastfm-keys.js`, `src/shared/scrobble.js`), anything sending user data to another
+  site, signing and release scripts (`scripts/build-xpi.sh`, `scripts/build-crx.sh`, signing
+  keys), and the vendored OCR (`src/vendor/tesseract`, `scripts/fetch-vendor.sh`).
+
 ## Checks
 
 - `python test/run.py`: unit tests.
