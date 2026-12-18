@@ -22,7 +22,10 @@
     <button id="remove-all" type="button">Remove all shown</button>
   </div>
   <p id="status" class="status" role="status" aria-live="polite"></p>
-  <ul id="list" class="items"></ul>
+  <table id="table" class="items" hidden>
+    <thead><tr id="columns"></tr></thead>
+    <tbody id="list"></tbody>
+  </table>
   <nav id="pagination" class="pagination" aria-label="List pages" hidden>
     <button id="previous-page" type="button">Previous</button>
     <span id="page-status" aria-live="polite"></span>

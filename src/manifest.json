@@ -27,7 +27,7 @@
     "default_title": "UI Enhancements for Bandcamp",
     "default_icon": "icons/icon.svg"
   },
-  "permissions": ["storage", "scripting", "downloads", "alarms"],
+  "permissions": ["storage", "scripting", "downloads", "alarms", "contextMenus"],
   "host_permissions": ["https://bandcamp.com/*", "https://*.bandcamp.com/*"],
   "optional_host_permissions": ["https://*/*"],
   "incognito": "not_allowed",

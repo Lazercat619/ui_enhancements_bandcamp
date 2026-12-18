@@ -21,6 +21,12 @@
     <select id="year" aria-label="Purchase year">
       <option value="">All</option>
     </select>
+    <select id="visibility" aria-label="Visibility">
+      <option value="">Visible &amp; hidden</option>
+      <option value="visible">Only visible</option>
+      <option value="hidden">Only hidden</option>
+    </select>
+    <label class="collapse-genres"><input id="collapse-genres" type="checkbox"> Collapse genres</label>
   </div>
   <p id="status" class="status" role="status" aria-live="polite"></p>
   <nav id="pagination" class="pagination" aria-label="Collection cache pages" hidden>
@@ -31,18 +37,17 @@
   <div class="table-wrap">
     <table aria-label="Cached collection albums">
       <thead><tr>
-        <th scope="col">Release</th>
-        <th scope="col">Artist</th>
-        <th scope="col">Purchased</th>
-        <th scope="col">Release date</th>
+        <th scope="col" data-sort="title"><button type="button">Title</button></th>
+        <th scope="col" data-sort="artist"><button type="button">Artist</button></th>
+        <th scope="col" data-sort="purchased"><button type="button">Purchased date</button></th>
+        <th scope="col" data-sort="released"><button type="button">Release date</button></th>
         <th scope="col">Favorite track</th>
-        <th scope="col">Track count</th>
-        <th scope="col">Total duration</th>
-        <th scope="col">Price</th>
+        <th scope="col" data-sort="tracks"><button type="button">Track count</button></th>
+        <th scope="col" data-sort="duration"><button type="button">Total duration</button></th>
+        <th scope="col" data-sort="price"><button type="button">Price</button></th>
         <th scope="col">Currency</th>
         <th scope="col">Genres</th>
-        <th scope="col">Preorder</th>
-        <th scope="col">Collections</th>
+        <th scope="col" data-sort="collections"><button type="button">Collections</button></th>
       </tr></thead>
       <tbody id="albums"></tbody>
     </table>

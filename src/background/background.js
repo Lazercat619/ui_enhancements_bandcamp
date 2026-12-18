@@ -19,6 +19,28 @@ async function openPage(page) {
 
 browser.action.onClicked.addListener(() => openPage(HUB));
 
+// The toolbar button's right-click menu. Menus are kept by the browser once made, so they are
+// made on install and update. Firefox for Android has no menus API.
+const ACTION_MENU = [
+  { id: "action:sifter", title: "Yum code tester", page: SIFTER },
+  { id: "action:cached-lists", title: "Saved lists", page: CACHED_LISTS },
+  { id: "action:collection-cache", title: "Collection export", page: COLLECTION_CACHE },
+  { id: "action:hub", title: "Settings", page: HUB },
+];
+
+if (browser.contextMenus) {
+  browser.runtime.onInstalled.addListener(async () => {
+    await browser.contextMenus.removeAll();
+    for (const { id, title } of ACTION_MENU) {
+      browser.contextMenus.create({ id, title, contexts: ["action"] });
+    }
+  });
+  browser.contextMenus.onClicked.addListener((info) => {
+    const item = ACTION_MENU.find((entry) => entry.id === info.menuItemId);
+    if (item) openPage(item.page);
+  });
+}
+
 Platform.onMessage((message) => {
   if (message?.type === "open:sifter") return openPage(SIFTER);
   if (message?.type === "open:collection-cache") return openPage(COLLECTION_CACHE);

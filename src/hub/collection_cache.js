@@ -1,6 +1,7 @@
 const search = document.getElementById("search");
 const status = document.getElementById("status");
 const yearSelect = document.getElementById("year");
+const visibilitySelect = document.getElementById("visibility");
 const tableBody = document.getElementById("albums");
 const pageSize = 100;
 let items = [];
@@ -20,10 +21,15 @@ function trackCount(details) {
   return details?.tracks?.length ? details.tracks.length.toLocaleString() : "—";
 }
 
-function totalDuration(details) {
+function durationSeconds(details) {
   const tracks = details?.tracks;
-  if (!tracks?.length || tracks.some((track) => !Number.isFinite(track.d))) return "—";
-  return ReleaseFormat.duration(tracks.reduce((total, track) => total + track.d, 0));
+  if (!tracks?.length || tracks.some((track) => !Number.isFinite(track.d))) return null;
+  return tracks.reduce((total, track) => total + track.d, 0);
+}
+
+function totalDuration(details) {
+  const seconds = durationSeconds(details);
+  return seconds == null ? "—" : ReleaseFormat.duration(seconds);
 }
 
 function cell(text, className = "") {
@@ -33,12 +39,61 @@ function cell(text, className = "") {
   return td;
 }
 
-// The items the search and the year let through, on every page.
+// The column headers' sort, kept while the page is open. Newest purchase first by default.
+const names = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
+const SORT_VALUES = {
+  title: (item) => item.t || null,
+  artist: (item) => item.a || null,
+  purchased: (item) => item.b || null,
+  released: (item) => releaseDates[item.k] || null,
+  tracks: (item) => releaseDetails[item.k]?.tracks?.length || null,
+  duration: (item) => durationSeconds(releaseDetails[item.k]),
+  price: (item) => ReleaseFormat.priceRank(releaseDetails[item.k]?.price),
+  collections: (item) => item.ac ?? null,
+};
+const FIRST_DESCENDING = new Set(["purchased", "released", "tracks", "duration", "price", "collections"]);
+let sort = { key: "purchased", descending: true };
+
+// Empty values go last whichever way the column is sorted; ties by newest purchase.
+function compareItems(a, b) {
+  const value = SORT_VALUES[sort.key];
+  const x = value(a), y = value(b);
+  let order = 0;
+  if (x == null || y == null) order = x == null && y == null ? 0 : x == null ? 1 : -1;
+  else {
+    order = typeof x === "number" && typeof y === "number" ? x - y : names.compare(String(x), String(y));
+    if (sort.descending) order = -order;
+  }
+  return order || (b.b ?? 0) - (a.b ?? 0);
+}
+
+function showSort() {
+  for (const th of document.querySelectorAll("th[data-sort]")) {
+    if (th.dataset.sort === sort.key) th.setAttribute("aria-sort", sort.descending ? "descending" : "ascending");
+    else th.removeAttribute("aria-sort");
+  }
+}
+
+for (const th of document.querySelectorAll("th[data-sort]")) {
+  th.querySelector("button").addEventListener("click", () => {
+    const key = th.dataset.sort;
+    sort = { key, descending: sort.key === key ? !sort.descending : FIRST_DESCENDING.has(key) };
+    page = 0;
+    showSort();
+    draw();
+  });
+}
+showSort();
+
+// The items the search, the year and the visibility let through, on every page, in the chosen order.
 function filteredItems() {
   const query = search.value.trim().toLocaleLowerCase();
   const year = yearSelect.value;
+  const visibility = visibilitySelect.value;
   return items.filter((item) => `${item.t ?? ""} ${item.a ?? ""}`.toLocaleLowerCase().includes(query)
-    && (!year || (item.b && String(new Date(item.b).getFullYear()) === year)));
+    && (!year || (item.b && String(new Date(item.b).getFullYear()) === year))
+    && (!visibility || (visibility === "hidden") === Boolean(item.h)))
+    .sort(compareItems);
 }
 
 function draw() {
@@ -75,11 +130,6 @@ function draw() {
     } else {
       release.textContent = item.t || "Untitled release";
     }
-    const type = document.createElement("span");
-    type.className = "meta";
-    type.textContent = item.type === "t" ? "Track" : "Album";
-    if (item.h) type.textContent += " · Hidden";
-    release.append(type);
     row.append(
       release,
       cell(item.a || "—"),
@@ -94,12 +144,10 @@ function draw() {
           ? "NYP"
           : ReleaseFormat.priceLabel(price, { short: true }) || "—") : "—"),
       cell(price?.currency || "—"),
-      cell(tags.length ? tags.join(", ") : "—", "genres"),
-      cell(item.po ? "Yes" : "No"),
+      genresCell(tags),
       cell(item.ac == null ? "—" : item.ac.toLocaleString()),
     );
     tableBody.append(row);
-    if (tags.length) row.lastElementChild.title = tags.join(", ");
   }
   status.textContent = items.length
     ? `${filtered.length.toLocaleString()} of ${items.length.toLocaleString()} cached items`
@@ -114,6 +162,17 @@ function draw() {
     if (previous) previous.disabled = page === 0;
     if (next) next.disabled = page >= pageCount - 1;
   }
+}
+
+// The text sits in a div so "Collapse genres" can cut it to one line without changing the
+// column's width.
+function genresCell(tags) {
+  const td = cell("", "genres");
+  const text = document.createElement("div");
+  text.textContent = tags.length ? tags.join(", ") : "—";
+  if (tags.length) td.title = tags.join(", ");
+  td.append(text);
+  return td;
 }
 
 function favoriteTrack(item) {
@@ -134,7 +193,7 @@ function exportCsv() {
     const proceed = window.confirm("Some release details have not been scanned. Scan item details first to export all fields. Export the cached data now anyway?");
     if (!proceed) return;
   }
-  const headers = ["Release", "Artist", "Purchased", "Release date", "Favorite track", "Track count", "Total duration", "Price", "Currency", "Genres", "Preorder", "Collections"];
+  const headers = ["Title", "Artist", "Purchased date", "Release date", "Favorite track", "Track count", "Total duration", "Price", "Currency", "Genres", "Collections"];
   const rows = shown.map((item) => {
     const details = releaseDetails[item.k];
     const price = details?.price;
@@ -144,10 +203,10 @@ function exportCsv() {
         ? "NYP"
         : ReleaseFormat.priceLabel(price, { short: true }) || "—") : "—";
     return [
-      `${item.t || "Untitled release"} (${item.type === "t" ? "Track" : "Album"}${item.h ? ", Hidden" : ""})`,
+      item.t || "Untitled release",
       item.a || "—", dateText(item.b), dateText(releaseDates[item.k]), favoriteTrack(item),
       trackCount(details), totalDuration(details), priceText, price?.currency || "—",
-      (details?.tags ?? []).join(", ") || "—", item.po ? "Yes" : "No",
+      (details?.tags ?? []).join(", ") || "—",
       item.ac == null ? "—" : item.ac.toLocaleString(),
     ].map(csvField).join(",");
   });
@@ -174,7 +233,7 @@ async function load() {
     .sort((a, b) => (b[1].fetched ?? 0) - (a[1].fetched ?? 0));
   const preferred = all.library?.fanId && all[`collection:${all.library.fanId}`];
   const cache = preferred?.items ? preferred : caches[0]?.[1];
-  items = (cache?.items ?? []).slice().sort((a, b) => (b.b ?? 0) - (a.b ?? 0));
+  items = cache?.items ?? [];
   releaseDates = all.released ?? {};
   releaseDetails = Object.fromEntries(items.map((item) => [item.k, all[`release:${item.k}`]]).filter(([, value]) => value));
   fillYears();
@@ -194,8 +253,23 @@ function fillYears() {
   if (yearSelect.value !== selected) yearSelect.value = "";
 }
 
+// "Collapse genres", remembered (collectionCacheState).
+const collapseGenres = document.getElementById("collapse-genres");
+function showCollapsed() {
+  document.body.classList.toggle("genres-collapsed", collapseGenres.checked);
+}
+collapseGenres.addEventListener("change", () => {
+  showCollapsed();
+  browser.storage.local.set({ collectionCacheState: { genresCollapsed: collapseGenres.checked } });
+});
+browser.storage.local.get("collectionCacheState").then(({ collectionCacheState }) => {
+  collapseGenres.checked = Boolean(collectionCacheState?.genresCollapsed);
+  showCollapsed();
+});
+
 search.addEventListener("input", () => { page = 0; draw(); });
 yearSelect.addEventListener("change", () => { page = 0; draw(); });
+visibilitySelect.addEventListener("change", () => { page = 0; draw(); });
 for (const button of document.querySelectorAll(".pagination [data-page], #previous-page, #next-page")) {
   button.addEventListener("click", () => {
     page += button.matches('[data-page="previous"], #previous-page') ? -1 : 1;

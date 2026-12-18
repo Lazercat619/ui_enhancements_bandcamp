@@ -58,6 +58,34 @@ let current = LISTS[0];
 let page = 0;
 let shown = [];        // the rows matching the search, for the current list
 
+// Table columns by kind of list; "key" makes a column sortable (by that row field).
+const COLUMNS = {
+  albums: [
+    { className: "cover-cell", label: "Cover", hiddenLabel: true },
+    { key: "name", label: "Title" },
+    { key: "artist", label: "Artist" },
+    { className: "action", label: "Remove", hiddenLabel: true },
+  ],
+  artists: [
+    { key: "name", label: "Name" },
+    { key: "type", label: "Type" },
+    { key: "at", label: "Added" },
+    { className: "action", label: "Remove", hiddenLabel: true },
+  ],
+};
+// The sort of each list, kept while the page is open: { key, descending }.
+const sorts = new Map();
+const sortOf = (list) => sorts.get(list.id) ?? { key: "name", descending: false };
+
+// Empty values go last whichever way the column is sorted.
+function compareRows(a, b, { key, descending }) {
+  const x = a[key], y = b[key];
+  const xEmpty = x === undefined || x === "", yEmpty = y === undefined || y === "";
+  if (xEmpty || yEmpty) return xEmpty === yEmpty ? names.compare(a.name, b.name) : xEmpty ? 1 : -1;
+  const order = typeof x === "number" && typeof y === "number" ? x - y : names.compare(String(x), String(y));
+  return (descending ? -order : order) || names.compare(a.name, b.name);
+}
+
 const artUrl = (id) => (id ? `https://f4.bcbits.com/img/a${String(id).padStart(10, "0")}_2.jpg` : "");
 
 // What is known about a release key, from the caches (a few thousand items: built once per read).
@@ -77,6 +105,16 @@ function buildKnown() {
   }
 }
 
+// An artist's or label's discography: <their site>/music. Only web addresses become links.
+function discographyUrl(saved) {
+  try {
+    const url = new URL(saved);
+    return /^https?:$/.test(url.protocol) ? `${url.origin}/music` : "";
+  } catch {
+    return "";
+  }
+}
+
 function rowsFor(list) {
   if (list.kind === "albums") {
     return Object.entries(all.marks ?? {})
@@ -87,7 +125,7 @@ function rowsFor(list) {
       });
   }
   return Object.entries(all[list.watch] ?? {}).map(([id, entry]) => ({
-    id, name: entry.name || `#${id}`, artist: entry.label ? "Label" : "Artist", url: entry.url || "", at: entry.at,
+    id, name: entry.name || `#${id}`, type: entry.label ? "Label" : "Artist", url: discographyUrl(entry.url), at: entry.at,
   }));
 }
 
@@ -113,16 +151,45 @@ function drawTabs() {
   }));
 }
 
+function drawColumns() {
+  const sort = sortOf(current);
+  $("columns").replaceChildren(...COLUMNS[current.kind].map((column) => {
+    const th = document.createElement("th");
+    th.scope = "col";
+    if (column.className) th.className = column.className;
+    if (!column.key) {
+      const label = document.createElement("span");
+      label.textContent = column.label;
+      if (column.hiddenLabel) label.className = "visually-hidden";
+      th.append(label);
+      return th;
+    }
+    if (sort.key === column.key) th.setAttribute("aria-sort", sort.descending ? "descending" : "ascending");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = column.label;
+    button.addEventListener("click", () => {
+      sorts.set(current.id, { key: column.key, descending: sort.key === column.key && !sort.descending });
+      page = 0;
+      draw();
+    });
+    th.append(button);
+    return th;
+  }));
+}
+
 function draw() {
   drawTabs();
+  drawColumns();
   $("description").textContent = current.text;
   const query = $("search").value.trim().toLocaleLowerCase();
   const rows = rowsFor(current);
   shown = rows
-    .filter((row) => `${row.name} ${row.artist}`.toLocaleLowerCase().includes(query))
-    .sort((a, b) => names.compare(a.name, b.name));
+    .filter((row) => `${row.name} ${row.artist ?? ""}`.toLocaleLowerCase().includes(query))
+    .sort((a, b) => compareRows(a, b, sortOf(current)));
   const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
   page = Math.min(page, pages - 1);
+  $("table").hidden = !shown.length;
   $("list").replaceChildren(...shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(drawRow));
   $("status").textContent = !rows.length
     ? "Nothing in this list yet."
@@ -135,18 +202,15 @@ function draw() {
   $("next-page").disabled = page >= pages - 1;
 }
 
+function cell(className, ...content) {
+  const td = document.createElement("td");
+  if (className) td.className = className;
+  td.append(...content);
+  return td;
+}
+
 function drawRow(row) {
-  const li = document.createElement("li");
-  if (current.kind === "albums" && row.art) {
-    const cover = document.createElement("img");
-    cover.className = "cover";
-    cover.alt = "";
-    cover.loading = "lazy";
-    cover.src = artUrl(row.art);
-    li.append(cover);
-  }
-  const text = document.createElement("div");
-  text.className = "text";
+  const tr = document.createElement("tr");
   const name = document.createElement(row.url ? "a" : "span");
   name.className = "name";
   if (row.url) {
@@ -155,22 +219,27 @@ function drawRow(row) {
     name.rel = "noopener noreferrer";
   }
   name.textContent = row.name;
-  text.append(name);
-  const meta = [row.artist, row.at ? `added ${new Date(row.at).toLocaleDateString()}` : ""].filter(Boolean).join(" · ");
-  if (meta) {
-    const small = document.createElement("span");
-    small.className = "meta";
-    small.textContent = meta;
-    text.append(small);
+  if (current.kind === "albums") {
+    const cover = [];
+    if (row.art) {
+      const img = document.createElement("img");
+      img.className = "cover";
+      img.alt = "";
+      img.loading = "lazy";
+      img.src = artUrl(row.art);
+      cover.push(img);
+    }
+    tr.append(cell("cover-cell", ...cover), cell("", name), cell("", row.artist));
+  } else {
+    tr.append(cell("", name), cell("muted-cell", row.type), cell("muted-cell", row.at ? new Date(row.at).toLocaleDateString() : ""));
   }
-  li.append(text);
   const remove = document.createElement("button");
   remove.type = "button";
   remove.textContent = "Remove";
   remove.setAttribute("aria-label", `Remove ${row.name} from ${current.label.toLowerCase()}`);
   remove.addEventListener("click", () => removeIds([row.id]));
-  li.append(remove);
-  return li;
+  tr.append(cell("action", remove));
+  return tr;
 }
 
 async function removeIds(ids) {
