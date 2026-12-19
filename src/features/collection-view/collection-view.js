@@ -2209,7 +2209,7 @@
         const parts = [`${counts.ok.toLocaleString()} downloaded`];
         if (counts.skip) parts.push(`${counts.skip.toLocaleString()} skipped`);
         if (counts.fail) parts.push(`${counts.fail.toLocaleString()} failed`);
-        showMessage(`${stopped ? "Cancelled" : "Done"}: ${parts.join(", ")}.`);
+        showMessage(`${stopped ? "Cancelled" : "Done"}: ${parts.join(", ")}.`, { expire: !stopped });
         showSelection();
         applyView({ keep: true });
       }
