@@ -84,50 +84,6 @@ Toolkit.watch((all) => {
   document.querySelectorAll("form[data-feature]").forEach(show);
 });
 
-// ---- Disliked artists and labels (shared/disliked.js) -----------------------------------------
-
-// A compact list: a line with the counts, opening to the names, each a link to the artist's or
-// label's page with a × to remove it at once (adding it back is one click on their page).
-const dislikedNames = new Intl.Collator(undefined, { sensitivity: "base" });
-function showDisliked(list) {
-  const entries = Object.entries(list).sort(([, a], [, b]) => dislikedNames.compare(a.name || "", b.name || ""));
-  const labels = entries.filter(([, e]) => e.label).length;
-  const artists = entries.length - labels;
-  el("disliked-summary").textContent = entries.length
-    ? [artists && plural(artists, "artist"), labels && plural(labels, "label")].filter(Boolean).join(", ")
-    : "none";
-  el("disliked-empty").hidden = entries.length > 0;
-  el("disliked-list").replaceChildren(...entries.map(([id, entry]) => {
-    const li = document.createElement("li");
-    const name = entry.name || `#${id}`;
-    const link = document.createElement(entry.url ? "a" : "span");
-    if (entry.url) {
-      link.href = entry.url;
-      link.target = "_blank";
-      link.rel = "noopener";
-    }
-    link.textContent = name;
-    li.append(link);
-    if (entry.label) {
-      const tag = document.createElement("span");
-      tag.className = "chip-tag";
-      tag.textContent = "label";
-      li.append(tag);
-    }
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "chip-remove";
-    remove.textContent = "×";
-    remove.title = `Remove ${name} from the disliked list`;
-    remove.setAttribute("aria-label", remove.title);
-    remove.addEventListener("click", () => Disliked.remove(id));
-    li.append(remove);
-    return li;
-  }));
-}
-Disliked.load().then(showDisliked);
-Disliked.watch(showDisliked);
-
 // ---- Edit playlists (docs/plan-playlists.md, background/playlists.js) --------------------------
 
 // The Subsonic login: read when the switch is turned on, and made when you have none (turning

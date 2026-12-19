@@ -150,7 +150,7 @@
         <p><label><input type="checkbox" name="prices"> Show the price on each release.</label></p>
         <p><label><input type="checkbox" name="showTracks"> Show each album's full track list.</label></p>
         <p><label><input type="checkbox" name="hideAbout"> Hide album description.</label></p>
-        <p><label><input type="checkbox" name="hideSupporters"> Hide the "appears in X user collections" field.</label></p>
+        <p><label><input type="checkbox" name="hideSupporters"> Hide the "supported by" section.</label></p>
       </fieldset>
     </form>
 
@@ -168,17 +168,11 @@
         <!-- The filters are set in the bar on the Discover page only (2026-12-09). -->
         <p class="size"><label>Album cover size <input type="range" name="coverSize" min="150" max="250" step="10"></label> <output></output></p>
       </fieldset>
-      <!-- Outside the fieldset: the list can be edited with the feature off. hub.js draws it. -->
-      <details class="disliked" id="disliked">
-        <summary>Disliked: <span id="disliked-summary">none</span></summary>
-        <p class="muted" id="disliked-empty">None yet: use the ⊘ button on an artist's or label's picture to add them to this list.</p>
-        <ul class="chips" id="disliked-list"></ul>
-      </details>
     </form>
 
     <form class="card" data-feature="collectionView">
       <h3><label><input type="checkbox" name="enabled"> User profile page customizations</label></h3>
-      <p class="muted">Complete rework of how collection management and browsing works </p>
+      <p class="muted">Complete rework of how collection management and browsing works on your profile page </p>
       <ul class="muted">
         <li>Click the "Scan collection" button to store this data in your browser to support sorting, filtering and item arrangement features.</li>
         <li>Filter items by track/album type, favorites, and genre tags.</li>
@@ -254,7 +248,6 @@
 <script src="../shared/platform.js"></script>
 <script src="../features/settings.js"></script>
 <script src="../shared/cache-kinds.js"></script>
-<script src="../shared/disliked.js"></script>
 <script src="../shared/md5.js"></script>
 <script src="../shared/lastfm-keys.js"></script>
 <script src="../shared/scrobble.js"></script>
