@@ -22,6 +22,7 @@
   let preparedFor = -1; // the trackSerial preparing was last tried for
   let fade = null; // { old, timer } while a crossfade runs
   let saving = Promise.resolve();
+  let shown = false; // the tab has been drawn in front once (sendReady), so its audio can start
   // Play counts (PlayerData.addPlay): time listened to the current track, not counting seeks.
   const listen = { seconds: 0, last: 0, counted: false };
   let counting = Promise.resolve();
@@ -599,7 +600,7 @@
   Platform.onMessage((message, sender) => {
     if (message?.type === "player:where") {
       if (!browser.tabs?.getCurrent) return Promise.resolve({ offscreen: true });
-      return browser.tabs.getCurrent().then((tab) => ({ tabId: tab?.id, windowId: tab?.windowId }));
+      return browser.tabs.getCurrent().then((tab) => ({ tabId: tab?.id, windowId: tab?.windowId, shown }));
     }
     if (message?.type !== "player:do") return undefined;
     const run = commands[message.command];
@@ -638,9 +639,22 @@
     }
   })();
 
-  // Ready once the tab has been drawn in front (frames are only drawn for a tab that is shown):
-  // from then on Firefox lets it play, so the background can switch back to your tab at once.
+  // Ready once the tab has been drawn in front: from then on Firefox lets it play, so the
+  // background can switch back to your tab at once. Until then its audio waits, with no error: a
+  // Player tab that Firefox restored in the background at startup was never shown, so the
+  // background shows it first (`shown`, in "player:where"; player-host.js). Visible, then a
+  // frame: a hidden tab may still get one frame as it loads (seen 2026-12-18).
   const sendReady = () => browser.runtime.sendMessage({ type: "player:ready" }).catch(() => {});
-  if (browser.tabs?.getCurrent) requestAnimationFrame(sendReady);
-  else sendReady();
+  function markShown() {
+    if (shown) return;
+    shown = true;
+    sendReady();
+  }
+  if (!browser.tabs?.getCurrent) sendReady(); // Chrome's offscreen document: plays unseen
+  else if (document.visibilityState === "visible") requestAnimationFrame(markShown);
+  else {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") requestAnimationFrame(markShown);
+    });
+  }
 })();

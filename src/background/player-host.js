@@ -40,13 +40,20 @@
       })().finally(() => { opening = null; });
       return opening;
     }
+    const tab = await showOnce(() => browser.tabs.create({ url: URL_, pinned: true, active: true, index: 0, windowId: returnTo?.windowId }), returnTo);
+    return { tabId: tab.id, opened: true };
+  }
+
+  // Firefox: puts the Player tab in front (`bringForward` opens or activates it) until it has
+  // been drawn once ("player:ready", at most 8 s), then switches back to returnTo.
+  async function showOnce(bringForward, returnTo) {
     let markReady;
     ready = new Promise((resolve) => { markReady = resolve; });
     ready.resolve = markReady;
-    const tab = await browser.tabs.create({ url: URL_, pinned: true, active: true, index: 0, windowId: returnTo?.windowId });
+    const tab = await bringForward();
     await Promise.race([ready, new Promise((r) => setTimeout(r, 8000))]);
     if (returnTo?.id != null) await browser.tabs.update(returnTo.id, { active: true }).catch(() => {});
-    return { tabId: tab.id, opened: true };
+    return tab;
   }
 
   // A release's track list from its page, else from Bandcamp's player data (a release made
@@ -80,6 +87,11 @@
   async function command(message, sender) {
     const { command } = message;
     let where = await host();
+    // A Player tab Firefox restored in the background at startup was never shown, and its audio
+    // won't start until it is (play() waits, with no error): show it once first, as a new one is.
+    if (where?.tabId != null && where.shown === false && NEEDS_HOST.has(command)) {
+      await showOnce(() => browser.tabs.update(where.tabId, { active: true }), sender?.tab);
+    }
     if (!where && command === "enqueueList") {
       const { [KEY]: state } = await browser.storage.local.get(KEY);
       if (state?.queue?.length) return enqueueStored(state, message.list);
