@@ -87,7 +87,10 @@
         <li>In your playlist tab, click the "..." button under each playlist thumbnail to make a copy.</li>
         <li>After starting a playlist its tracks will be placed in the queue of the persistent music player.</li>
       </ul>
-      <fieldset hidden></fieldset>
+      <fieldset>
+        <legend class="visually-hidden">Playlist settings</legend>
+        <label><input type="checkbox" name="anyTrack"> Allow adding tracks you don't own to playlists</label>
+      </fieldset>
       <!-- Outside the fieldset: the login state, and the backups (restorable with the feature off). hub.js draws them. -->
       <p class="pl-login" id="pl-login" hidden></p>
       <details class="pl-backups" id="pl-backups">

@@ -162,7 +162,7 @@
       if (items.length > 1) progress(`Reading ${(i + 1).toLocaleString()} of ${plural(items.length, "release")}…`);
       const answer = await send("playlist:resolve", { key: item.key, trackIds: item.trackIds ?? null, pick: item.pick ?? null, url: item.url ?? null });
       if (answer?.error) throw answer;
-      if (!answer.owned) notOwned += 1;
+      if (!answer.owned && !answer.songIds.length) notOwned += 1; // kept when the hub allows any track
       songIds.push(...answer.songIds);
     }
     return { songIds, notOwned };

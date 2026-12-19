@@ -358,7 +358,8 @@
 
   // A release's tracks you own, as song ids: { key ("a123" / "t456"), trackIds (only these, in
   // this order), pick (one track: an id, or "featured"), url (its page, for "featured") } →
-  // { owned, songIds }. Not in your collection: { owned: false, songIds: [] }.
+  // { owned, songIds }. Not in your collection: { owned: false, songIds: [] }, or with the hub's
+  // "tracks you don't own" setting on, { owned: false, songIds } from unowned().
   async function resolve({ key, trackIds = null, pick = null, url = null }) {
     if (!/^[at]\d+$/.test(key ?? "")) return { owned: false, songIds: [] };
     try {
@@ -379,9 +380,24 @@
       const mine = new Set(songs);
       return { owned: true, songIds: wanted ? wanted.filter((s) => mine.has(s)) : songs };
     } catch (err) {
-      if (err.code === "not-found") return { owned: false, songIds: [] };
-      throw err;
+      if (err.code !== "not-found") throw err;
+      if (!(await Toolkit.load()).playlists.anyTrack) return { owned: false, songIds: [] };
+      return { owned: false, songIds: await unowned({ key, trackIds, pick, url }) };
     }
+  }
+
+  // A release you don't own, as song ids, without Subsonic (it answers only for your collection):
+  // the ids given, else from its page (url).
+  async function unowned({ key, trackIds, pick, url }) {
+    if (key[0] === "t") return [`t:${key.slice(1)}`];
+    if (Array.isArray(trackIds)) return trackIds.map((t) => `t:${t}`);
+    if (pick != null && pick !== "featured") return [`t:${pick}`];
+    if (!url) return [];
+    const page = await inLane(() => fetch(url, { credentials: "include" })).catch(() => null);
+    const release = page?.ok ? PlayerData.releaseFromHtml(await page.text(), url) : null;
+    if (!release) return [];
+    const ids = pick === "featured" ? [release.featured ?? release.tracks[0]?.id] : release.tracks.map((t) => t.id);
+    return ids.filter((id) => id != null).map((id) => `t:${id}`);
   }
 
   // ---- Backups -------------------------------------------------------------------------------

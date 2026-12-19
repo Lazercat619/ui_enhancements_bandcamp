@@ -7,8 +7,9 @@
 //   Album to Queue" when it's there (kept there: either script can draw first), and on an album an
 //   "add to playlist" link at the end of each track's row (that track), in the page's link color:
 //   in Bandcamp's last column (td.download-col, 83px), where it shows "buy track" on releases you
-//   don't own and nothing on yours. (A column of its own made the table wider than its fixed
-//   columns allow, over the cover art: measured 2026-12-09.) Track ids from the page's data-tralbum.
+//   don't own and nothing on yours. With the hub's anyTrack setting on, on every release. (A
+//   column of its own made the table wider than its fixed columns allow, over the cover art:
+//   measured 2026-12-09.) Track ids from the page's data-tralbum.
 // - Your profile's Playlists tab: "＋ New playlist" above Bandcamp's list (the list itself is a
 //   component with its own shadow DOM), which makes an empty private playlist and stays on the
 //   tab (asked 2026-12-09; it opened the new playlist's page before), the list read again; and
@@ -25,6 +26,7 @@
   const root = document.documentElement;
   const { el, button, send, problem, plural, dialog, notice, webPlaylists } = PlaylistMenu;
   let enabled = false;
+  let anyTrack = false; // the hub's "tracks you don't own" setting: buttons on every release
 
   // ---- From other features ----
 
@@ -51,20 +53,23 @@
   function releaseButtons() {
     const data = tralbum();
     if (!data?.id || !document.querySelector(".trackView #name-section")) return;
-    if (!owned()) {
+    const mine = owned();
+    if (!mine && !anyTrack) {
       for (const old of document.querySelectorAll(".bct-pl-row, .bct-pl-track")) old.remove();
       return;
     }
     const isTrack = data.item_type === "track";
     const key = `${isTrack ? "t" : "a"}${data.id}`;
     const title = data.current?.title ?? "";
+    // Not yours: Subsonic can't list the album's tracks, so the page's go with it.
+    const allIds = mine || isTrack ? null : (data.trackinfo ?? []).map((t) => t.track_id ?? t.id).filter((id) => id != null);
     const player = document.querySelector(".inline_player");
     if (player) {
       let row = document.querySelector(".bct-pl-row");
       if (!row) {
         row = el("div", "bct-pl-row");
         const add = button("bct-pl-add", `+ Add ${isTrack ? "Track" : "Album"} to Playlist`, () => {
-          PlaylistMenu.open({ anchor: add, items: [{ key, title }], what: isTrack ? "this track" : "this album", defaultName: title });
+          PlaylistMenu.open({ anchor: add, items: [{ key, title, ...(allIds ? { trackIds: allIds } : {}) }], what: isTrack ? "this track" : "this album", defaultName: title });
         }, `Add this ${isTrack ? "track" : "album"} to one of your playlists`);
         row.append(add);
       }
@@ -385,7 +390,10 @@
 
   function apply(settings) {
     enabled = Boolean(settings.enabled);
+    anyTrack = Boolean(settings.anyTrack);
     root.toggleAttribute("data-bct-playlists", enabled);
+    // For the player bar's Save as playlist: offered for a queue of releases you don't own too.
+    root.toggleAttribute("data-bct-playlists-any", enabled && anyTrack);
     if (!enabled) {
       PlaylistMenu.close();
       for (const old of document.querySelectorAll(".bct-pl-row, .bct-pl-track, .bct-pl-newrow, .bct-pl-notice")) old.remove();

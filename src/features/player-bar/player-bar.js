@@ -287,9 +287,11 @@
       tools.append(shuffle);
     }
     // Not for a queue all from the music feed, discography pages, Discover or the new releases
-    // tab: not your releases.
-    if (root.hasAttribute("data-bct-playlists") && state.queue.length && !state.queue.every((r) => r.from === "feed" || r.from === "discography" || r.from === "discover" || r.from === "unowned" || r.from === "new-releases")) {
-      const save = button("", "Save the queue as a playlist, or add it to one (tracks you own)", "Save as playlist", () => saveQueue(save));
+    // tab: not your releases. Unless the hub allows adding tracks you don't own
+    // (html[data-bct-playlists-any], playlists.js; asked 2026-12-19).
+    const anyTrack = root.hasAttribute("data-bct-playlists-any");
+    if (root.hasAttribute("data-bct-playlists") && state.queue.length && (anyTrack || !state.queue.every((r) => r.from === "feed" || r.from === "discography" || r.from === "discover" || r.from === "unowned" || r.from === "new-releases"))) {
+      const save = button("", anyTrack ? "Save the queue as a playlist, or add it to one" : "Save the queue as a playlist, or add it to one (tracks you own)", "Save as playlist", () => saveQueue(save));
       tools.append(save);
     }
     if (tools.childElementCount) parts.push(tools);
@@ -974,13 +976,31 @@
       trackTitle: t.title ?? "",
     };
   }
+  // Bandcamp's own playlist player skips a track that's out of free plays, and shows its dialog
+  // only when that track is clicked (checked by the owner 2026-12-19). Out of plays: the page's
+  // count (as of loading it) or the count our player has had back since, at the artist's limit.
+  function playlistLimitReached(t) {
+    const limit = t?.playLimit;
+    if (!limit?.max || limit.isPlayLimitIgnored || t.isOwned || t.album?.isOwned) return false;
+    let plays = limit.totalPlays ?? 0;
+    for (const r of state?.queue ?? []) {
+      for (const x of r.tracks ?? []) if (String(x.id) === String(t.id) && typeof x.plays === "number") plays = Math.max(plays, x.plays);
+    }
+    return plays >= limit.max;
+  }
+  // The playlist app's own dialog for a track (play-limit-main.js; the detail is JSON because
+  // Firefox doesn't let the page read a content script's objects).
+  function playlistLimitNag(t) {
+    document.dispatchEvent(new CustomEvent("bct-playlist-limit-nag", { detail: JSON.stringify(t) }));
+  }
   async function playPlaylist(index, tracks = null) {
     tracks ??= await allPlaylistTracks();
     const list = [];
     let at = -1;
     tracks.forEach((t, i) => {
-      if (!t?.url || t.isStreamingDisabled) return;
-      if (i === index || (at < 0 && i > index)) at = list.length; // a track that can't stream: the next one
+      if (!t?.url || t.isStreamingDisabled || playlistLimitReached(t)) return;
+      // A track that can't stream, or is out of plays: the next one.
+      if (i === index || (at < 0 && i > index)) at = list.length;
       list.push(playlistItem(t));
     });
     if (at >= 0) playList(list, at);
@@ -997,6 +1017,10 @@
     event.preventDefault();
     event.stopImmediatePropagation();
     const index = row ? Number.parseInt(b.getAttribute("trackindex") ?? "", 10) : 0;
+    if (row && Number.isFinite(index)) {
+      const tracks = playlistTracks ?? playlistData()?.tracks ?? [];
+      if (playlistLimitReached(tracks[index])) return playlistLimitNag(tracks[index]);
+    }
     playPlaylist(Number.isFinite(index) ? index : 0);
   }
   document.addEventListener("click", routePlaylistPlay, true);
@@ -1501,12 +1525,17 @@
   // ---- State and settings ----
 
   // The artist's stream limit (asked 2026-12-18): on the release's own page, a track reaching its
-  // limit shows Bandcamp's nag dialog (play-limit-main.js) and keeps playing. Once per track start.
+  // limit shows Bandcamp's nag dialog (play-limit-main.js) and keeps playing; on a playlist page,
+  // tracks out of plays are skipped and clicking one shows the playlist app's dialog (asked
+  // 2026-12-19). Once per track start.
   let naggedFor = 0;
   function nagIfCapped() {
     const r = state?.queue?.[state.at?.r];
     const t = r?.tracks?.[state.at?.t];
     if (!enabled || !state?.playing || !state.started || state.started === naggedFor || t?.id == null) return;
+    // A playlist page: no dialog as a track starts; out-of-plays tracks are skipped, and the
+    // dialog shows when one is clicked (routePlaylistPlay), as Bandcamp's own player does.
+    if (playlistPage()) return;
     if (!PlayerData.nearCap(r, t)) return;
     try {
       const info = JSON.parse(document.querySelector("script[data-tralbum]")?.dataset.tralbum || "null")?.trackinfo ?? [];

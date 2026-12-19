@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "UI Enhancements for Bandcamp",
-  "version": "0.4.18",
+  "version": "0.4.19",
   "description": "Provides a suite of tools and page customizations to make it easier to navigate Bandcamp and listen to your music collection.",
   "browser_specific_settings": {
     "gecko": {

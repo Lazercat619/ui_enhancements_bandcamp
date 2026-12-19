@@ -64,6 +64,9 @@
     // player. Turning it on in the hub reads (or makes) your Subsonic login.
     playlists: {
       enabled: true,
+      // Add to playlist on releases you don't own too (asked 2026-12-19, for testing how
+      // Bandcamp limits streams of them). Bandcamp's server accepts any track id.
+      anyTrack: false,
     },
     player: {
       enabled: true, // the bar at the bottom of Bandcamp's pages and the play buttons
