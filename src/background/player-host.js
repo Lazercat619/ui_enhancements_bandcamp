@@ -194,8 +194,15 @@
   // extension's storage by its id: a temporarily loaded extension isn't uninstalled when Firefox
   // closes, so loading it again (an "install", with no onStartup) found the last session's queue
   // (seen 2026-12-09), as did installing the signed extension in a profile that had used it.
+  // A Player tab already open at install was restored by Firefox before the extension was loaded
+  // (`npm start` loads it after Firefox has started): a dead page (about:blank) that never answers,
+  // so the next Play opened another one beside it (seen 2026-12-18). Close it.
   browser.runtime.onStartup.addListener(() => browser.storage.local.remove(KEY));
-  browser.runtime.onInstalled.addListener(({ reason }) => {
-    if (reason === "install") browser.storage.local.remove(KEY);
+  browser.runtime.onInstalled.addListener(async ({ reason }) => {
+    if (reason !== "install") return;
+    await browser.storage.local.remove(KEY);
+    if (Platform.offscreen) return;
+    const dead = await browser.tabs.query({ url: URL_ }).catch(() => []);
+    if (dead.length) await browser.tabs.remove(dead.map((t) => t.id)).catch(() => {});
   });
 })();
