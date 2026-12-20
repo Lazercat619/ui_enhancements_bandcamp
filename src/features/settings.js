@@ -23,6 +23,8 @@
       // "appears in N collections" under each item, in any fan's collection or wishlist (2026-12-17;
       // until then only in another fan's collection, always).
       showCollectedCount: true,
+      // A "send as gift" link on each item of another fan's wishlist (2026-12-20).
+      showGiftLink: false,
       // A cover click on the wishlist and new releases tabs plays the whole release from its
       // first track, not only its featured track (2026-12-18).
       playWholeAlbum: false,

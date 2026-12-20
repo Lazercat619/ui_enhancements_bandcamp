@@ -127,5 +127,19 @@
     throw new Error("Bandcamp didn't accept it");
   }
 
-  globalThis.Wishlist = { set, crumbsIn };
+  // Bandcamp's "send as gift" address for a release, to the owner of a wishlist (2026-12-20):
+  // the release's URL with action=gift, fan_id and recipient. "" for an address that isn't one.
+  function giftLink(releaseUrl, fanId, username) {
+    try {
+      const url = new URL(releaseUrl, location.href);
+      url.searchParams.set("action", "gift");
+      url.searchParams.set("fan_id", String(fanId));
+      url.searchParams.set("recipient", username);
+      return url.href;
+    } catch {
+      return "";
+    }
+  }
+
+  globalThis.Wishlist = { set, crumbsIn, giftLink };
 })();

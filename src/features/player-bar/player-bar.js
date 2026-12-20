@@ -2,7 +2,9 @@
 // Bandcamp page, and play buttons on album and track pages. The bar is only a remote control:
 // it shows what the Player tab plays (storage.local "player:state") and sends it commands
 // through the background ("player:command"), so the music keeps playing from page to page.
-// Desktop only: on Firefox for Android nothing is added. The player setting, in the hub.
+// Desktop only: on Firefox for Android the background doesn't load it (content-scripts.js,
+// desktopOnly); the user agent check is a second guard, which a tab asking for the desktop site
+// gets past. The player setting, in the hub.
 (() => {
   if (window.top !== window) return;
   if (/Android/i.test(navigator.userAgent)) return;

@@ -298,6 +298,17 @@
       more.append(el("span", "bct-cv-mark bct-cv-releasedmark"));
       link.append(cover, text);
       li.append(link, review, moreLink);
+      // Another fan's wishlist: a link to send the release to them as a gift (collectionView.showGiftLink).
+      if (WISH && !state.own && state.settings.showGiftLink && item.u) {
+        const giftUrl = Wishlist.giftLink(item.u, state.fanId, state.cache.username || location.pathname.split("/")[1]);
+        if (giftUrl) {
+          const gift = el("a", "bct-cv-gift", "send as gift");
+          gift.href = giftUrl;
+          gift.target = "_blank";
+          gift.rel = "noopener";
+          li.append(gift, genreTags); // the genre tags move out of the release's link, under the gift link
+        }
+      }
       li.dataset.key = item.k;
       // Arrange mode: a checkbox to select, and move buttons. Hidden by CSS otherwise.
       const tools = el("div", "bct-cv-tools");
@@ -1419,7 +1430,7 @@
       const dlResults = el("ul", "bct-cv-dlresults");
       dlBar.append(formatLabel, dlPicks, dlStart, el("span", "bct-cv-muted", "Selected items will be downloaded one at a time into a folder named 'Bandcamp' in your browser's download folder."), dlRun, dlResults);
 
-      // Shown in Queue mode: quick selections, Shuffle, Play selected, Add selected to queue, result.
+      // Shown in Queue mode: quick selections, Play selected, Add selected to queue, result.
       const qBar = el("div", "bct-cv-qbar");
       const qPicks = el("span", "bct-cv-selmoves");
       for (const [action, text] of [["shown", "Select all shown"], ["none", "Select none"]]) {
@@ -1430,12 +1441,6 @@
         button.addEventListener("click", () => selectForQueue(action));
         qPicks.append(button);
       }
-      const qShuffleWrap = el("label", "bct-cv-qshuffle");
-      const qShuffle = el("input");
-      qShuffle.type = "checkbox";
-      qShuffle.name = "shuffle";
-      qShuffleWrap.title = "Put the selected items in random order instead of the order shown";
-      qShuffleWrap.append(qShuffle, " Shuffle");
       const qPlay = el("button", "bct-cv-button", "Play selected (0)");
       qPlay.type = "button";
       qPlay.title = "Clear the player's queue and play the selected items, one after another";
@@ -1446,7 +1451,7 @@
       qAdd.addEventListener("click", () => queueSelected(false));
       const qResult = el("span", "bct-cv-qresult");
       qResult.setAttribute("aria-live", "polite");
-      qBar.append(qPicks, qShuffleWrap, qPlay, qAdd, qResult);
+      qBar.append(qPicks, qPlay, qAdd, qResult);
 
       // Shown while arranging: what's selected, moves for the selection, file export and import.
       const arrangeBar = el("div", "bct-cv-arrangebar");
@@ -1476,26 +1481,11 @@
         selectionMoves.append(button);
       }
       const files = el("span", "bct-cv-files");
-      const exportButton = el("button", "bct-cv-button", "Export order");
-      exportButton.type = "button";
-      exportButton.addEventListener("click", exportOrder);
-      const importButton = el("button", "bct-cv-button", "Import order…");
-      importButton.type = "button";
-      const importInput = el("input");
-      importInput.type = "file";
-      importInput.accept = ".json,application/json";
-      importInput.hidden = true;
-      importButton.addEventListener("click", () => importInput.click());
-      importInput.addEventListener("change", () => {
-        const file = importInput.files?.[0];
-        importInput.value = "";
-        if (file) importOrder(file);
-      });
       const reset = el("button", "bct-cv-button", "Reset to default order");
       reset.title = `Put every item back in the order your profile's ${WISH ? "wishlist" : "collection"} tab shows on Bandcamp`;
       reset.type = "button";
       reset.addEventListener("click", resetOrder);
-      files.append(exportButton, importButton, importInput, reset);
+      files.append(reset);
       arrangeBar.append(help, selectShown, selection, selectionMoves, files);
 
       const message = el("p", "bct-cv-message");
@@ -1530,7 +1520,7 @@
       ui = {
         root: box, notMineWrap, status, progress, refresh, details, message, empty, grid, hiddenFilter, arrange, sort, selection, selectionMoves, folderBar, modes, favCount, genre, genreMenu, genreSearch, genreOptions, genreOrder,
         download, dlStart, dlRun, dlProgress, dlLine, dlResults, format, dlNone: dlPicks.querySelector('[data-pick="none"]'),
-        queueing, qPlay, qAdd, qShuffle, qResult, qNone: qPicks.querySelector('[data-pick="none"]'),
+        queueing, qPlay, qAdd, qResult, qNone: qPicks.querySelector('[data-pick="none"]'),
       };
       showGenreOrder();
     }
@@ -2053,15 +2043,9 @@
       return `${items.length.toLocaleString()} ${albums ? (items.length === 1 ? "album" : "albums") : (items.length === 1 ? "item" : "items")}`;
     };
 
-    // The selected items in the order shown (or shuffled), at most QUEUE_MAX.
+    // The selected items in the order shown, at most QUEUE_MAX.
     function queueList() {
       let items = matched.filter(({ item }) => item.u && state.selected.has(item.k)).map(({ item }) => item);
-      if (ui.qShuffle.checked) {
-        for (let i = items.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [items[i], items[j]] = [items[j], items[i]];
-        }
-      }
       const all = items.length;
       items = items.slice(0, QUEUE_MAX);
       const list = items.map((x) => ({ url: x.u, key: x.k, title: x.t, artist: x.a, art: x.art ? artUrl(x.art, false) : null, pick: null }));
@@ -2406,52 +2390,6 @@
         document.addEventListener("pointerdown", outsideFolderMenu, true);
         document.addEventListener("keydown", folderMenuKey, true);
       });
-    }
-
-    // ---- Export and import ----
-
-    function exportOrder() {
-      const favorites = state.order.filter(isFavorite);
-      const text = CollectionOrder.exportFile({ fanId: state.fanId, keys: state.order, folders: state.folders, favorites });
-      const link = el("a");
-      link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-      link.download = `bandcamp-${WISH ? "wishlist" : "collection"}-order-${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.append(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-      showMessage(`Exported the order of ${state.order.length.toLocaleString()} items${state.folders.list.length ? ` and ${state.folders.list.length.toLocaleString()} folders` : ""}.`);
-    }
-
-    async function importOrder(file) {
-      let parsed;
-      try {
-        parsed = CollectionOrder.parseFile(await file.text());
-      } catch (err) {
-        showMessage(`Couldn't import: ${err.message}.`);
-        return;
-      }
-      if (parsed.fanId && parsed.fanId !== state.fanId && !confirm("This order was exported from a different Bandcamp account. Import it anyway?")) return;
-      const known = new Set(state.cache.items.map((i) => i.k));
-      const matching = parsed.keys.filter((key) => known.has(key)).length;
-      const keys = CollectionOrder.merge(parsed.keys, state.cache.items.map((i) => i.k));
-      const notes = [`Imported the order: ${matching.toLocaleString()} items placed`];
-      if (parsed.keys.length > matching) notes.push(`${(parsed.keys.length - matching).toLocaleString()} not in your collection skipped`);
-      if (keys.length > matching) notes.push(`${(keys.length - matching).toLocaleString()} not in the file put on top`);
-      if (parsed.favorites) {
-        // For items you own, favorites become those in the file; stars on other releases stay.
-        const owned = state.cache.items.map((i) => i.k);
-        const wanted = new Set(parsed.favorites);
-        await Marks.setMany(owned.filter((key) => !wanted.has(key)), "f", false);
-        state.marks = await Marks.setMany(owned.filter((key) => wanted.has(key)), "f", true);
-        notes.push(`${owned.filter((key) => wanted.has(key)).length.toLocaleString()} favorites`);
-      }
-      if (parsed.folders) {
-        const folders = CollectionOrder.cleanFolders(parsed.folders, state.cache.items.map((i) => i.k));
-        notes.push(`${folders.list.length.toLocaleString()} folders with ${Object.keys(folders.of).length.toLocaleString()} items`);
-        await saveFolders(folders);
-      }
-      await saveOrder(keys, `${notes.join(", ")}.`);
     }
 
     // Back to the order Bandcamp's profile tab shows (the fan can arrange it there), read fresh from

@@ -142,7 +142,9 @@
       ready?.resolve?.();
       return undefined;
     }
-    if (message?.type === "player:command") return command(message, sender);
+    if (message?.type === "player:command") {
+      return Platform.isAndroid().then((android) => (android ? { error: "The player isn't available on Firefox for Android." } : command(message, sender)));
+    }
     // An album's whole track list from Bandcamp's player data, for the custom album page's bonus
     // tracks (album-page.js; its page is on another site, so it can't ask itself): { tracks:
     // [{ id, title, d }] }, or { tracks: null }.

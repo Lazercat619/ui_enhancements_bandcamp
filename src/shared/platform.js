@@ -81,8 +81,21 @@
   let isChrome = false;
   try { isChrome = String(globalThis.browser?.runtime?.getURL?.("") ?? "").startsWith("chrome-extension:"); } catch {}
 
+  // Firefox for Android? From runtime.getPlatformInfo where it exists (the background and
+  // extension pages): the user agent loses "Android" whenever Firefox asks for the desktop site
+  // (the Desktop site switch, its "always" setting, and by default on large screens). Content
+  // scripts don't have getPlatformInfo, so there it falls back to the user agent.
+  let android = null;
+  function isAndroid() {
+    android ??= Promise.resolve()
+      .then(() => globalThis.browser.runtime.getPlatformInfo())
+      .then((info) => info.os === "android", () => /Android/i.test(globalThis.navigator?.userAgent ?? ""));
+    return android;
+  }
+
   globalThis.Platform = {
     isChrome,
+    isAndroid,
     onMessage,
     createStorageProxy,
     storageKeysAllowed,

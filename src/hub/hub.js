@@ -23,8 +23,9 @@ Toolkit.follow("darkMode", (s) => document.documentElement.toggleAttribute("data
 const featureOf = (input, form) => input.dataset.feature ?? form.dataset.feature;
 
 // A desktop-only feature's card (data-desktop-only) is greyed out on Firefox for Android, with its
-// note (.desktop-only); its saved values are kept. Matches the check in features/player-bar.
-const ANDROID = /Android/i.test(navigator.userAgent);
+// note (.desktop-only); its saved values are kept. The background doesn't load these features
+// there either (background/content-scripts.js, desktopOnly).
+const ANDROID = await Platform.isAndroid();
 
 function show(form) {
   const values = settings[form.dataset.feature];

@@ -120,7 +120,6 @@ a.bct-nr-coverlink:hover, a.bct-nr-link:hover { text-decoration: none; }
 .bct-nr .bct-nr-dismiss:hover { background: rgba(0, 0, 0, 0.8); text-decoration: none; }
 .bct-nr-dismiss:focus-visible { outline: 2px solid #1da0c3; outline-offset: 2px; }
 @media (hover: none) { .bct-nr .bct-nr-dismiss { opacity: 1; } }
-.bct-nr-leaving { opacity: 0.4; pointer-events: none; }
 /* The Listened box on the cover's top-left corner, as on Discover and the feed: on a light square;
    always shown when ticked, otherwise on hover or focus (always on touch screens). */
 .bct-nr .bct-nr-listened {

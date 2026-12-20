@@ -75,6 +75,7 @@ await test("settings: features are on until turned off; the item extras are off"
   eq([all.collectionView.showGenreTags, all.collectionView.showFavoriteTrack], [false, false]);
   eq(all.collectionView.showCollectedCount, true);
   eq(all.collectionView.playWholeAlbum, false);
+  eq(all.collectionView.showGiftLink, false);
   // One turned off in the hub stays off; the new releases tab follows the profile layout.
   fakeStorage({ features: { darkMode: { enabled: false }, collectionView: { enabled: false } } });
   const off = await Toolkit.load();
@@ -487,6 +488,10 @@ await test("content scripts: only the features that are on are registered", asyn
   eq(withSameTab({ enabled: true, sameTabLinks: true }), ["bct-bandcamp", "bct-artists"]);
   eq(withSameTab({ enabled: true, sameTabLinks: false }), []);
   eq(withSameTab({ enabled: false, sameTabLinks: true }), []);
+  // Firefox for Android: the player and its same-tab option are never loaded, whatever is saved.
+  const android = R({ ...off, player: { enabled: true, sameTabLinks: true } }, { android: true });
+  eq(android, []);
+  eq(R({ ...off, player: { enabled: true }, darkMode: { enabled: true } }, { android: true }).some((r) => r.js.includes("features/player-bar/player-bar.js")), false);
   const some = { ...off, collectionView: { enabled: true }, player: { enabled: true }, supporterCards: { enabled: true } };
   const regs = R(some);
   eq(regs.map((r) => r.id), ["bct-bandcamp", "bct-bandcamp-main-idle", "bct-artists", "bct-artists-main-idle"]); // the player's nag script is on both sites

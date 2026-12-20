@@ -132,6 +132,10 @@ html[data-bct-wview-ready] #wishlist-grid > :not(.bct-cv) { display: none !impor
 .bct-cv-reviewstatus:empty { display: none; }
 /* "appears in N collections" (collectionView.showCollectedCount). */
 .bct-cv-collected { color: #888; font-size: 11px; margin-top: 2px; }
+/* "send as gift" on another fan's wishlist (collectionView.showGiftLink; wishlist-gift.js for Bandcamp's own grid). */
+.bct-cv-item a.bct-cv-gift, a.bct-gift { display: block; width: fit-content; color: #0687f5; text-decoration: none; font-size: 11px; margin-top: 2px; }
+.bct-cv-item a.bct-cv-gift:hover, a.bct-gift:hover { text-decoration: underline; }
+html[data-bct-wview-ready] .bct-gift { display: none; } /* the toolkit's own items have theirs */
 /* Another fan's collection: total length and price. */
 .bct-cv-facts { color: #888; font-size: 11px; margin-top: 2px; }
 .bct-cv-facts[hidden] { display: none; }
@@ -628,7 +632,7 @@ html[data-bct-playlists] .bct-cv-plist:hover { color: #1da0c3; text-decoration: 
 .bct-cv-dlbar .bct-cv-button[hidden] { display: none; }
 
 /* Queue mode (docs/plan-queue-albums.md): the selection checkbox, a bar with selections,
-   Shuffle, Play selected and Add selected to queue. Only while the player is on. */
+   Play selected and Add selected to queue. Only while the player is on. */
 .bct-cv-qbar { display: none; }
 .bct-cv-queueing .bct-cv-qbar {
   display: flex;
@@ -641,7 +645,6 @@ html[data-bct-playlists] .bct-cv-plist:hover { color: #1da0c3; text-decoration: 
   border-radius: 4px;
 }
 .bct-cv-qbar .bct-cv-button[hidden] { display: none; }
-.bct-cv-qshuffle { cursor: pointer; white-space: nowrap; }
 .bct-cv-qresult { min-width: 0; }
 html:not([data-bct-player-on]) .bct-cv-queue, html:not([data-bct-player-on]) .bct-cv-qbar { display: none !important; }
 

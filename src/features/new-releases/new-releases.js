@@ -14,6 +14,8 @@
 // cleanup skips a list written while it ran. Dismissed releases are kept apart, for good, in
 // "newReleasesDismissed:<fanId>" = { key: time } (user data: clearing the cache doesn't bring
 // them back). Visiting the feed page adds its releases too, for free.
+// Dismissing (the ×, Dismiss all, owned releases) is local only: Bandcamp isn't told, since the
+// feed sidebar it would change is hidden by the extension (2026-12-20).
 // Scrolling to the bottom looks further back: it walks the feed's older stories (the request
 // Bandcamp's feed uses to load more, 20 stories each) and keeps the "nr" ones, new releases
 // from artists you follow. The feed is mostly other stories, so this takes a few requests per
@@ -332,68 +334,41 @@
 
   // ---- Dismiss ----
 
-  // Removes a release from the list and from your feed's "New Releases" sidebar, as Bandcamp's
-  // own × there does (tested 2026-12-08): POST /fan_dismiss_tralbum from bandcamp.com. Pages
-  // carry no crumb for it; Bandcamp answers a placeholder with 403 invalid_crumb and a fresh
-  // crumb, and accepts the retry (its own Crumb.ajax does the same). Can't be undone.
-  async function dismissOnBandcamp(item) {
-    let crumb = Wishlist.crumbsIn()["fan_dismiss_tralbum"] || "|fan_dismiss_tralbum|0|placeholder";
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const body = new URLSearchParams({
-        for_fan_id: state.fanId, tralbum_id: item.k.slice(1), tralbum_type: item.k[0], crumb,
-      });
-      const response = await Platform.pageFetch(`${location.origin}/fan_dismiss_tralbum`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" },
-        body: body.toString(),
-      });
-      const answer = await response.json().catch(() => ({}));
-      if (answer.ok === true) return;
-      if (answer.error === "invalid_crumb" && answer.crumb) {
-        crumb = answer.crumb;
-        continue;
-      }
-      throw new Error(answer.error_message || (response.ok ? "Bandcamp didn't accept it" : `HTTP ${response.status}`));
-    }
-    throw new Error("Bandcamp didn't accept it");
-  }
-
-  // Returns whether it worked.
-  async function dismiss(item, button) {
-    if (button) button.disabled = true;
-    const li = button?.closest(".bct-nr-item");
-    li?.classList.add("bct-nr-leaving");
-    try {
-      await dismissOnBandcamp(item);
-      // Kept out of the list from now on, for good (even if the feed or a look further back
-      // shows it again): a key and a time each, decided 2026-12-10.
-      const { [dismissedKey()]: dismissed = {} } = await browser.storage.local.get(dismissedKey());
-      state.dismissed = { ...state.dismissed, ...dismissed, [item.k]: Date.now() };
-      await browser.storage.local.set({ [dismissedKey()]: state.dismissed });
+  // Dismissing is local only: Bandcamp isn't told, since the feed sidebar it would change is hidden
+  // by the extension, and a request per release got HTTP 429s (decided 2026-12-20).
+  // Kept out of the list from now on, for good (even if the feed or a look further back shows
+  // it again): a key and a time each, decided 2026-12-10. All in one pass (one read, one write,
+  // one save, one drawing).
+  async function dismissLocally(items) {
+    if (!items.length) return;
+    const { [dismissedKey()]: dismissed = {} } = await browser.storage.local.get(dismissedKey());
+    const now = Date.now();
+    state.dismissed = { ...state.dismissed, ...dismissed };
+    for (const item of items) {
+      state.dismissed[item.k] = now;
       delete state.store.items[item.k];
-      await save();
-      draw();
-      return true;
-    } catch (err) {
-      li?.classList.remove("bct-nr-leaving");
-      if (button) button.disabled = false;
-      showMessage(`Couldn't dismiss “${item.t}”: ${err.message}`);
-      return false;
     }
+    await browser.storage.local.set({ [dismissedKey()]: state.dismissed });
+    await save();
+    draw();
   }
 
-  // Releases you own are dismissed (here and on Bandcamp, as the ×) each time the tab opens and
-  // after each refresh (owned: loadLibrary, from the collection cache and the library list;
-  // wanted 2026-12-17). One at a time, PAUSE apart; the first failure stops the rest until next time.
+  // Dismiss all: every release shown (the filters count), here at once.
+  async function dismissAll() {
+    const list = shown();
+    if (!list.length) return;
+    const which = list.length === Object.keys(state.store.items).length ? "all" : "the";
+    if (!confirm(`Dismiss ${which} ${list.length.toLocaleString()} release${list.length === 1 ? "" : "s"} shown? This can't be undone.`)) return;
+    await dismissLocally(list);
+  }
+
+  // Releases you own are dismissed (as the ×) each time the tab opens and after each refresh
+  // (owned: loadLibrary, from the collection cache and the library list; wanted 2026-12-17),
+  // all at once as Dismiss all.
   async function dismissOwned() {
     if (!state.open) return;
     const owned = Object.values(state.store.items ?? {}).filter((item) => state.owned.has(item.k) && !state.dismissed[item.k]);
-    for (const [i, item] of owned.entries()) {
-      if (!state.open) return;
-      if (i) await sleep(PAUSE);
-      if (!await dismiss(item)) return;
-    }
+    if (owned.length) await dismissLocally(owned);
   }
 
   // Bandcamp's "wishlist 15" tab title on this page: one more or one less after a heart click.
@@ -810,7 +785,7 @@
       Marks.set(item.k, "l", listened.checked, { keepFalse: playedOwned(item.k) }).catch(() => paintListened(listened, item));
     });
     cover.append(listened);
-    // × on the cover's top-right corner: dismiss it, here and in your feed's sidebar.
+    // × on the cover's top-right corner: dismiss it (here only).
     const close = el("button", "bct-nr-dismiss", "×");
     close.type = "button";
     close.title = "Dismiss";
@@ -818,7 +793,7 @@
     close.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      dismiss(item, close);
+      dismissLocally([item]);
     });
     cover.append(close);
     li.append(coverLink, link, meta, duration, price, el("div", "bct-nr-genres"), marks); // genre tags under the price
@@ -921,6 +896,7 @@
     if (!ui || !state.open) return;
     detailWatcher.disconnect(); // the releases drawn before are let go
     placeAll(ui.grid, list.map(elementFor));
+    ui.dismissAll.hidden = !list.length;
     if (elements.size > list.length * 2 + 100) { // releases gone from the list (dismissed, pruned)
       for (const key of elements.keys()) if (!state.store.items[key]) elements.delete(key);
     }
@@ -1180,7 +1156,10 @@
     const refreshButton = el("button", "bct-nr-button", "Refresh");
     refreshButton.type = "button";
     refreshButton.addEventListener("click", () => refresh(0));
-    bar.append(status, refreshButton);
+    const dismissAllButton = el("button", "bct-nr-button bct-nr-dismissall", "Dismiss all");
+    dismissAllButton.type = "button";
+    dismissAllButton.addEventListener("click", dismissAll);
+    bar.append(status, refreshButton, dismissAllButton);
 
     const controls = el("div", "bct-nr-controls");
     {
@@ -1286,7 +1265,7 @@
     }, { rootMargin: "400px 0px" }).observe(moreRow);
     box.append(bar, controls, message, empty, grid, moreRow);
     grids.append(box);
-    ui = { tabs, tab, tabCount, tabNew, status, refresh: refreshButton, count, message, empty, grid, artist, more, moreButton, favsLabel: favWrap, ...ui0,
+    ui = { tabs, tab, tabCount, tabNew, status, refresh: refreshButton, dismissAll: dismissAllButton, count, message, empty, grid, artist, more, moreButton, favsLabel: favWrap, ...ui0,
       genre: genres.genre, genreMenu: genres.genreMenu, genreSearch: genres.genreSearch, genreOptions: genres.genreOptions, genreOrder: genres.genreOrder };
     showGenreOrder();
     return true;
