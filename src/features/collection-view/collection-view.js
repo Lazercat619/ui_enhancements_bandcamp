@@ -332,6 +332,13 @@
     // when called from a content script in Firefox: sorting 4,639 items by title took 45 s
     // (5 ms in the page itself), measured 2026-12-07.
     const fold = (text) => String(text ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+    // The same, kept per text: genre tags are folded once, not for each item on each keystroke.
+    const folded = new Map();
+    function foldKept(text) {
+      let out = folded.get(text);
+      if (out === undefined) folded.set(text, out = fold(text));
+      return out;
+    }
     const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
     const position = new Map(); // key → index in state.order
     const playsOf = (key) => state.plays[key]?.n ?? 0;
@@ -758,7 +765,7 @@
         (item.type === "t" ? f.tracks : f.albums) &&
         (showHidden ? (f.hidden === "all" || (f.hidden === "hidden") === item.h) : !item.h) &&
         (!needle || text.includes(needle)) &&
-        (!genreNeedle || (state.genres[item.k] ?? []).some((g) => fold(g).includes(genreNeedle))) &&
+        (!genreNeedle || (state.genres[item.k] ?? []).some((g) => foldKept(g).includes(genreNeedle))) &&
         (!f.genre || hasGenre(item.k)) &&
         (!f.favorites || (state.own && isFavorite(item.k))) &&
         (!f.nyp || isNyp(state.facts[item.k]?.p ?? item.pr)) &&
@@ -1220,7 +1227,13 @@
       const whose = whoseText({ this: true });
       search.placeholder = `Search ${whose} …`;
       search.setAttribute("aria-label", `Search ${whose}`);
-      search.addEventListener("input", () => { state.filters.text = search.value.trim(); applyView(); });
+      // Filtered once typing pauses (150 ms): each run filters every item and redraws the grid.
+      let searchTimer = null;
+      search.addEventListener("input", () => {
+        state.filters.text = search.value.trim();
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(applyView, 150);
+      });
 
       const genreSearch = el("input", "bct-cv-search bct-cv-genre-search");
       genreSearch.type = "search";

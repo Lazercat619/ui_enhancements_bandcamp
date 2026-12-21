@@ -471,18 +471,25 @@
 
   // Lower case with accents removed, so "cafe" finds "Café".
   const fold = (text) => String(text ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  // The same, kept per text: names, titles and tags are folded once, not on each keystroke.
+  const folded = new Map();
+  function foldKept(text) {
+    let out = folded.get(text);
+    if (out === undefined) folded.set(text, out = fold(text));
+    return out;
+  }
 
   // Whether a release passes the checkboxes and the search (artist or title).
   function passes(item) {
     const f = state.filters;
-    const needle = fold(f.artist);
+    const needle = foldKept(f.artist);
     return (!f.nyp || NewReleasesData.isNameYourPrice(item)) &&
       (!f.favs || isFavoriteArtist(item)) &&
       (!f.listened || !isListened(item.k)) &&
       (!f.singles || !isSingle(item)) &&
       (!f.preorders || !isPreorder(item)) &&
       passesGenre(item) &&
-      (!needle || fold(item.a).includes(needle) || fold(item.t).includes(needle));
+      (!needle || foldKept(item.a).includes(needle) || foldKept(item.t).includes(needle));
   }
 
   // The Genre menu: a genre picked (its lower-case id), or text typed in its search and Enter (any
@@ -493,8 +500,8 @@
     const tags = details.get(item.k)?.genres;
     if (!tags) return false;
     if (f.genre) return tags.some((g) => g.toLowerCase() === f.genre);
-    const needle = fold(f.genreText);
-    return tags.some((g) => fold(g).includes(needle));
+    const needle = foldKept(f.genreText);
+    return tags.some((g) => foldKept(g).includes(needle));
   }
 
   function shown() {
@@ -922,6 +929,7 @@
   // every release (storage first, then one request at a time), so it fills in as they come. The
   // genre picked lasts for the page visit; the menu's order is remembered.
 
+  const SEARCH_DELAY = 150; // ms after the last keystroke in the search field
   const GENRE_PAGE = 150; // options made into buttons at a time, more as the list is scrolled
   let genreRows = [];    // [value, text, lower-case text], "All genres" first
   let genreMatches = []; // the rows the search text matches
@@ -1170,7 +1178,13 @@
     artist.type = "search";
     artist.placeholder = "Search artists and titles…";
     artist.setAttribute("aria-label", "Search artists and titles");
-    artist.addEventListener("input", () => { state.filters.artist = artist.value; draw(); });
+    // Drawn once typing pauses: each drawing filters and places every release.
+    let searchTimer = null;
+    artist.addEventListener("input", () => {
+      state.filters.artist = artist.value;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(draw, SEARCH_DELAY);
+    });
     controls.append(artist);
     {
       const wrap = el("label");
