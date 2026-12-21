@@ -469,17 +469,20 @@
     return Object.values(state.favorites).some((f) => f.name?.trim().toLowerCase() === name);
   }
 
+  // Lower case with accents removed, so "cafe" finds "Café".
+  const fold = (text) => String(text ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
   // Whether a release passes the checkboxes and the search (artist or title).
   function passes(item) {
     const f = state.filters;
-    const needle = f.artist.trim().toLowerCase();
+    const needle = fold(f.artist);
     return (!f.nyp || NewReleasesData.isNameYourPrice(item)) &&
       (!f.favs || isFavoriteArtist(item)) &&
       (!f.listened || !isListened(item.k)) &&
       (!f.singles || !isSingle(item)) &&
       (!f.preorders || !isPreorder(item)) &&
       passesGenre(item) &&
-      (!needle || item.a.toLowerCase().includes(needle) || String(item.t ?? "").toLowerCase().includes(needle));
+      (!needle || fold(item.a).includes(needle) || fold(item.t).includes(needle));
   }
 
   // The Genre menu: a genre picked (its lower-case id), or text typed in its search and Enter (any
@@ -490,8 +493,8 @@
     const tags = details.get(item.k)?.genres;
     if (!tags) return false;
     if (f.genre) return tags.some((g) => g.toLowerCase() === f.genre);
-    const needle = f.genreText.toLowerCase();
-    return tags.some((g) => g.toLowerCase().includes(needle));
+    const needle = fold(f.genreText);
+    return tags.some((g) => fold(g).includes(needle));
   }
 
   function shown() {
@@ -958,14 +961,14 @@
     const options = [["", "All genres"]];
     for (const [id, { name, n }] of list) options.push([id, `${name} (${n.toLocaleString()})`]);
     if (current && !list.some(([id]) => id === current)) options.push([current, current]);
-    genreRows = options.map(([value, text]) => [value, text, text.toLowerCase()]);
+    genreRows = options.map(([value, text]) => [value, text, fold(text)]);
     ui.genre.textContent = genreLabel();
     filterGenreOptions(keep);
   }
 
   // keep: tags came in under the open menu; as many options stay shown, scrolled where they were.
   function filterGenreOptions(keep = false) {
-    const needle = ui.genreSearch.value.trim().toLowerCase();
+    const needle = fold(ui.genreSearch.value);
     genreMatches = needle ? genreRows.filter(([value, , lower]) => !value || lower.includes(needle)) : genreRows;
     const scroll = keep ? ui.genreOptions.scrollTop : 0;
     const count = keep ? Math.max(genreShown, GENRE_PAGE) : GENRE_PAGE;

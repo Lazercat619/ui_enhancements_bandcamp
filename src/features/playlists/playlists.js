@@ -13,7 +13,8 @@
 //   (unreleased_track, on preorders: asked 2026-12-21), and no button under the player while
 //   none is out. The rows of an album's Bonus tracks list (album-page.js) get the link too, the
 //   track added by its id (2026-12-21).
-// - Your profile's Playlists tab: "＋ New playlist" above Bandcamp's list (the list itself is a
+// - Your profile's Playlists tab: "＋ New playlist" on the right of Bandcamp's search field (in
+//   its shadow DOM) when the tab shows one, else above the list (asked 2026-12-21; the list itself is a
 //   component with its own shadow DOM), which makes an empty private playlist and stays on the
 //   tab (asked 2026-12-09; it opened the new playlist's page before), the list read again; and
 //   in each card's "…" menu (inside that shadow DOM), "Copy playlist" (asks the copy's name) and
@@ -143,8 +144,10 @@
   function newPlaylistButton() {
     const items = document.getElementById("playlist-items");
     const context = pageContext();
-    if (!items || !context?.pageFan?.isCurrentUserPageFan || document.querySelector(".bct-pl-newrow")) return;
+    if (!items || !context?.pageFan?.isCurrentUserPageFan) return;
+    if (newRow) return placeNewRow();
     const row = el("div", "bct-pl-newrow");
+    newRow = row;
     const start = () => {
       const name = el("input", "bct-pl-input");
       name.placeholder = "Name of the new playlist";
@@ -170,7 +173,51 @@
     };
     const draw = () => row.replaceChildren(button("bct-pl-button", "＋ New playlist", start, "Make a new, private playlist (Edit it on its page to add tracks, or use Add to playlist on your albums)"));
     draw();
-    items.before(row);
+    placeNewRow();
+  }
+
+  // The row sits on the right of Bandcamp's search field (div.card-grid-filters in the tab's
+  // shadow DOM, drawn only past one page of playlists, and maybe later than the page) when
+  // there is one, else above #playlist-items. The same element moves, so a half-typed name stays.
+  // Page CSS doesn't reach the shadow DOM: one style element there, mirroring playlists.css.
+  // The form is as wide as Bandcamp's search box (its .input-container: max-width 400px,
+  // checked 2026-12-21), so the button sits right beside it (asked 2026-12-21).
+  // Its button and name field are as tall as the search box (36px, checked 2026-12-21).
+  const SHADOW_CSS = `
+    .card-grid-filters:has(.bct-pl-newrow) { display: flex; align-items: center; gap: 8px; }
+    .card-grid-filters:has(.bct-pl-newrow) > form { flex: 0 1 400px; min-width: 0; }
+    .bct-pl-newrow { flex: none; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #222; }
+    .bct-pl-newrow .bct-pl-input { width: 280px; max-width: 100%; }
+    .bct-pl-newrow :is(.bct-pl-button, .bct-pl-input) { box-sizing: border-box; height: 36px; }
+    .bct-pl-button { font: inherit; font-size: 13px; cursor: pointer; padding: 5px 12px; border-radius: 4px;
+      border: 1px solid #bbb; background: #fff; color: #222; text-decoration: none !important; }
+    .bct-pl-button:hover:not(:disabled) { background: #f0f0f0; }
+    .bct-pl-button:disabled { opacity: 0.5; cursor: default; }
+    .bct-pl-primary { background: #1da0c3; border-color: #1da0c3; color: #fff; }
+    .bct-pl-primary:hover:not(:disabled) { background: #1689a8; }
+    .bct-pl-input { font: inherit; box-sizing: border-box; padding: 5px 8px; border: 1px solid #bbb; border-radius: 4px; background: #fff; color: #222; }
+    .bct-pl-muted { color: #666; }
+    .bct-pl-problem { color: #b3261e; }`;
+  let newRow = null;
+
+  function placeNewRow() {
+    const row = newRow;
+    if (!row) return;
+    const shadow = document.querySelector("collection-playlists-tab")?.shadowRoot;
+    const filters = shadow?.querySelector(".card-grid-filters");
+    if (filters) {
+      if (!shadow.querySelector("style.bct-pl-shadowstyle")) {
+        const style = document.createElement("style");
+        style.className = "bct-pl-shadowstyle";
+        style.textContent = SHADOW_CSS;
+        shadow.append(style);
+      }
+      if (row.parentNode !== filters || row !== filters.lastElementChild) filters.append(row);
+      return;
+    }
+    const items = document.getElementById("playlist-items");
+    if (items && (!row.isConnected || row.nextElementSibling !== items)) items.before(row);
   }
 
   // ---- The cards' "…" menus on your Playlists tab: Copy playlist, Delete playlist ----
@@ -228,7 +275,7 @@
     if (observedShadow !== shadow) { // the first time, and after refreshTab() made a new one
       tabObserver?.disconnect();
       observedShadow = shadow;
-      tabObserver = new MutationObserver(() => { if (enabled) fillMenus(shadow); });
+      tabObserver = new MutationObserver(() => { if (enabled) { fillMenus(shadow); placeNewRow(); } });
       tabObserver.observe(shadow, { childList: true, subtree: true });
     }
     fillMenus(shadow);
@@ -424,7 +471,9 @@
     if (!enabled) {
       PlaylistMenu.close();
       for (const old of document.querySelectorAll(".bct-pl-row, .bct-pl-track, .bct-pl-newrow, .bct-pl-notice")) old.remove();
-      for (const old of document.querySelector("collection-playlists-tab")?.shadowRoot?.querySelectorAll(".bct-pl-carditem") ?? []) old.remove();
+      for (const old of document.querySelector("collection-playlists-tab")?.shadowRoot?.querySelectorAll(".bct-pl-carditem, .bct-pl-newrow, .bct-pl-shadowstyle") ?? []) old.remove();
+      newRow?.remove();
+      newRow = null;
       return;
     }
     noticeAfterReload();

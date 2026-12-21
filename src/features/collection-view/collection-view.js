@@ -331,7 +331,7 @@
     // Text sorts compare keys made once per item. Intl.Collator and localeCompare are very slow
     // when called from a content script in Firefox: sorting 4,639 items by title took 45 s
     // (5 ms in the page itself), measured 2026-12-07.
-    const sortKey = (text) => text.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+    const fold = (text) => String(text ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
     const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
     const position = new Map(); // key → index in state.order
     const playsOf = (key) => state.plays[key]?.n ?? 0;
@@ -376,8 +376,8 @@
       const large = drawnLarge = largeArt();
       // Each item's element is made the first time it's drawn, not all 4,639 up front.
       entries = state.cache.items.map((item, order) => ({
-        item, order, text: `${item.t} ${item.a}`.toLowerCase(),
-        titleKey: sortKey(item.t), artistKey: sortKey(item.a),
+        item, order, text: fold(`${item.t} ${item.a}`),
+        titleKey: fold(item.t), artistKey: fold(item.a),
         get li() {
           Object.defineProperty(this, "li", { value: itemElement(item, large), enumerable: true });
           return this.li;
@@ -750,15 +750,15 @@
       if (!ui || !state.cache) return;
       const f = state.filters;
       const showHidden = state.own && !WISH; // your hidden items: always included (the Show menu picks them)
-      const needle = f.text.toLowerCase();
-      const genreNeedle = f.genreText.toLowerCase();
+      const needle = fold(f.text);
+      const genreNeedle = fold(f.genreText);
       // The text search finds titles and artists only; genres are the Genre menu's.
       const hasGenre = (key) => (state.genres[key] ?? []).some((g) => g.toLowerCase() === f.genre);
       matched = sortedEntries(f.sort).filter(({ item, text }) =>
         (item.type === "t" ? f.tracks : f.albums) &&
         (showHidden ? (f.hidden === "all" || (f.hidden === "hidden") === item.h) : !item.h) &&
         (!needle || text.includes(needle)) &&
-        (!genreNeedle || (state.genres[item.k] ?? []).some((g) => g.toLowerCase().includes(genreNeedle))) &&
+        (!genreNeedle || (state.genres[item.k] ?? []).some((g) => fold(g).includes(genreNeedle))) &&
         (!f.genre || hasGenre(item.k)) &&
         (!f.favorites || (state.own && isFavorite(item.k))) &&
         (!f.nyp || isNyp(state.facts[item.k]?.p ?? item.pr)) &&
@@ -805,10 +805,10 @@
           c.n += 1;
         }
       }
-      // Alphabetical, accents ignored (sortKey), like the Artist and Title sorts; or most items
+      // Alphabetical, accents ignored (fold), like the Artist and Title sorts; or most items
       // first (the genre order button), ties alphabetical.
       // The sort keys are worked out once per genre, not in each comparison (thousands of genres).
-      const rows = [...counts.entries()].map((entry) => ({ entry, key: sortKey(entry[0]) }));
+      const rows = [...counts.entries()].map((entry) => ({ entry, key: fold(entry[0]) }));
       const byName = (a, b) => cmp(a.key, b.key) || cmp(a.entry[0], b.entry[0]);
       const byCount = (a, b) => b.entry[1].n - a.entry[1].n || byName(a, b);
       return rows.sort(state.genreOrder === "count" ? byCount : byName).map((row) => row.entry);
@@ -853,7 +853,7 @@
       const options = [["", "All genres"]];
       for (const [id, { name, n }] of list) options.push([id, `${name} (${n.toLocaleString()})`]);
       if (current && !list.some(([id]) => id === current)) options.push([current, current]);
-      genreRows = options.map(([value, text]) => [value, text, text.toLowerCase()]);
+      genreRows = options.map(([value, text]) => [value, text, fold(text)]);
       // Keep the trigger focused on the selected genre; search text belongs in the menu,
       // and the option's item count is useful in the list but not in the selected label.
       ui.genre.textContent = state.filters.genreText || (current ? list.find(([id]) => id === current)?.[1].name ?? current : "All genres");
@@ -863,7 +863,7 @@
     // keep: the genres changed under an open menu (a scan going on); it keeps as many options
     // shown, and where it's scrolled to.
     function filterGenreOptions(keep = false) {
-      const needle = ui.genreSearch.value.trim().toLowerCase();
+      const needle = fold(ui.genreSearch.value);
       genreMatches = needle ? genreRows.filter(([value, , lower]) => !value || lower.includes(needle)) : genreRows;
       const scroll = keep ? ui.genreOptions.scrollTop : 0;
       const count = keep ? Math.max(genreShown, GENRE_PAGE) : GENRE_PAGE;
