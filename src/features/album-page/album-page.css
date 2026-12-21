@@ -121,4 +121,5 @@ html[data-bct-album][data-bct-album-owned] #track_table td.download-col .dl_link
    neither, so their titles take the row (else a long one runs out of its box and is cut off). */
 .bct-album-bonus .track-number-col { width: 1%; white-space: nowrap; }
 .bct-album-bonus .title-col .title { width: auto; }
+.bct-album-bonus td.download-col { width: 1%; white-space: nowrap; text-align: right; }
 html:not([data-bct-player-on]) .bct-album-bonus .play-col a { visibility: hidden; }

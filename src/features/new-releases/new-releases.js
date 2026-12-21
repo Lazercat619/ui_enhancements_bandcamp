@@ -1,6 +1,6 @@
 // New releases tab (docs/plan-new-releases-tab.md): on your own profile page, logged in, a
 // "new releases" tab after Bandcamp's, listing the releases of artists you follow, newest
-// first, with a Name your price only checkbox, an artist filter and New marks, and a Listened
+// first, with a Name your price only checkbox, a search (artist or title) and New marks, and a Listened
 // box on each cover (the shared marks, shared/marks.js) with a Hide listened checkbox. (No Albums /
 // Tracks checkboxes: your feed's new-release stories are albums; Bandcamp announces standalone
 // tracks by email only, checked 2026-12-08.)
@@ -469,7 +469,7 @@
     return Object.values(state.favorites).some((f) => f.name?.trim().toLowerCase() === name);
   }
 
-  // Whether a release passes the checkboxes and the artist filter.
+  // Whether a release passes the checkboxes and the search (artist or title).
   function passes(item) {
     const f = state.filters;
     const needle = f.artist.trim().toLowerCase();
@@ -479,7 +479,7 @@
       (!f.singles || !isSingle(item)) &&
       (!f.preorders || !isPreorder(item)) &&
       passesGenre(item) &&
-      (!needle || item.a.toLowerCase().includes(needle));
+      (!needle || item.a.toLowerCase().includes(needle) || String(item.t ?? "").toLowerCase().includes(needle));
   }
 
   // The Genre menu: a genre picked (its lower-case id), or text typed in its search and Enter (any
@@ -1162,6 +1162,13 @@
     bar.append(status, refreshButton, dismissAllButton);
 
     const controls = el("div", "bct-nr-controls");
+    // Search: matches the artist or the release's title.
+    const artist = el("input", "bct-nr-artistfilter");
+    artist.type = "search";
+    artist.placeholder = "Search artists and titles…";
+    artist.setAttribute("aria-label", "Search artists and titles");
+    artist.addEventListener("input", () => { state.filters.artist = artist.value; draw(); });
+    controls.append(artist);
     {
       const wrap = el("label");
       const input = el("input");
@@ -1236,14 +1243,9 @@
     const genres = genreControl();
     controls.append(genres.group);
 
-    const artist = el("input", "bct-nr-artistfilter");
-    artist.type = "search";
-    artist.placeholder = "Filter by artist…";
-    artist.setAttribute("aria-label", "Filter by artist");
-    artist.addEventListener("input", () => { state.filters.artist = artist.value; draw(); });
     const count = el("span", "bct-nr-count");
     count.setAttribute("aria-live", "polite");
-    controls.append(artist, count);
+    controls.append(count);
 
     const message = el("p", "bct-nr-message");
     message.hidden = true;

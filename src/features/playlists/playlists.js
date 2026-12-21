@@ -9,7 +9,10 @@
 //   in Bandcamp's last column (td.download-col, 83px), where it shows "buy track" on releases you
 //   don't own and nothing on yours. With the hub's anyTrack setting on, on every release. (A
 //   column of its own made the table wider than its fixed columns allow, over the cover art:
-//   measured 2026-12-09.) Track ids from the page's data-tralbum.
+//   measured 2026-12-09.) Track ids from the page's data-tralbum. No link on tracks not out yet
+//   (unreleased_track, on preorders: asked 2026-12-21), and no button under the player while
+//   none is out. The rows of an album's Bonus tracks list (album-page.js) get the link too, the
+//   track added by its id (2026-12-21).
 // - Your profile's Playlists tab: "＋ New playlist" above Bandcamp's list (the list itself is a
 //   component with its own shadow DOM), which makes an empty private playlist and stays on the
 //   tab (asked 2026-12-09; it opened the new playlist's page before), the list read again; and
@@ -50,10 +53,24 @@
   // Bandcamp shows #purchased-msg ("You own this") only on releases you own.
   const owned = () => Boolean(document.getElementById("purchased-msg")?.getClientRects().length);
 
+  // The "add to playlist" link of one track row; color: the title link whose color it takes.
+  function trackLink(key, id, name, defaultName, colorFrom) {
+    const link = button("bct-pl-track", "add to playlist", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      PlaylistMenu.open({ anchor: link, items: [{ key, trackIds: [id], title: name }], what: `“${name}”`, defaultName });
+    }, `Add “${name}” to one of your playlists`);
+    link.setAttribute("aria-label", link.title);
+    const color = colorFrom && getComputedStyle(colorFrom).color;
+    if (color) link.style.color = color;
+    return link;
+  }
+
   function releaseButtons() {
     const data = tralbum();
     if (!data?.id || !document.querySelector(".trackView #name-section")) return;
-    const mine = owned();
+    // Yours: the page data says so from the start (is_purchased); "You own this" is drawn later.
+    const mine = data.is_purchased === true || owned();
     if (!mine && !anyTrack) {
       for (const old of document.querySelectorAll(".bct-pl-row, .bct-pl-track")) old.remove();
       return;
@@ -61,14 +78,19 @@
     const isTrack = data.item_type === "track";
     const key = `${isTrack ? "t" : "a"}${data.id}`;
     const title = data.current?.title ?? "";
-    // Not yours: Subsonic can't list the album's tracks, so the page's go with it.
-    const allIds = mine || isTrack ? null : (data.trackinfo ?? []).map((t) => t.track_id ?? t.id).filter((id) => id != null);
     const player = document.querySelector(".inline_player");
-    if (player) {
+    // No release button until a track is out (a preorder with nothing to stream yet).
+    const released = (data.trackinfo ?? []).some((t) => !t.unreleased_track);
+    if (!released) document.querySelector(".bct-pl-row")?.remove();
+    if (player && released) {
       let row = document.querySelector(".bct-pl-row");
       if (!row) {
         row = el("div", "bct-pl-row");
         const add = button("bct-pl-add", `+ Add ${isTrack ? "Track" : "Album"} to Playlist`, () => {
+          // Read at the click: the page can say it's yours after the button is drawn. Not yours:
+          // Subsonic can't list the album's tracks, so the page's go with it.
+          const now = tralbum() ?? data;
+          const allIds = now.is_purchased === true || owned() || isTrack ? null : (now.trackinfo ?? []).map((t) => t.track_id ?? t.id).filter((id) => id != null);
           PlaylistMenu.open({ anchor: add, items: [{ key, title, ...(allIds ? { trackIds: allIds } : {}) }], what: isTrack ? "this track" : "this album", defaultName: title });
         }, `Add this ${isTrack ? "track" : "album"} to one of your playlists`);
         row.append(add);
@@ -89,17 +111,22 @@
       const href = place.querySelector("a")?.getAttribute("href");
       const track = (href && tracks.find((t) => t.title_link === href)) || tracks[i];
       const id = track?.track_id ?? track?.id;
-      if (id == null) continue;
-      const link = button("bct-pl-track", "add to playlist", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        PlaylistMenu.open({ anchor: link, items: [{ key, trackIds: [id], title: track.title }], what: `“${track.title}”`, defaultName: title });
-      }, `Add “${track.title}” to one of your playlists`);
-      link.setAttribute("aria-label", link.title);
+      // Not out yet (a preorder's tracks): nothing to stream.
+      if (id == null || track.unreleased_track) continue;
       // The artist's link color, as the track's title link shows it.
-      const color = place.querySelector("a") && getComputedStyle(place.querySelector("a")).color;
-      if (color) link.style.color = color;
-      cell.append(link);
+      cell.append(trackLink(key, id, track.title, title, place.querySelector("a")));
+    }
+    // The Bonus tracks list (album-page.js): rows with no download column, titles with no link.
+    const colorFrom = document.querySelector("#track_table .title-col .title a");
+    for (const row of document.querySelectorAll(".bct-album-bonus tr.track_row_view[data-track-id]")) {
+      if (row.querySelector(".bct-pl-track")) continue;
+      const name = row.querySelector(".track-title")?.textContent.trim() ?? "";
+      let cell = row.querySelector("td.download-col");
+      if (!cell) {
+        cell = el("td", "download-col");
+        row.append(cell);
+      }
+      cell.append(trackLink(key, row.dataset.trackId, name, title, colorFrom));
     }
   }
 
