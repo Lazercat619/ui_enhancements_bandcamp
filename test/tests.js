@@ -751,6 +751,12 @@ await test("supporter cards: read a fan's profile", () => {
   // Logged out: no "in common", no follow state.
   const out = Fans.parseProfile(blob({ fan_data: { name: "x", followers_count: 3 }, collection_data: { item_count: 5 } }));
   eq([out.items, out.inCommon, out.following, out.followers, out.artists], [5, null, null, 3, null]);
+  // Your own page: everything a library read will go through, hidden items too (2026-12-22).
+  const own = Fans.parseProfile(blob({
+    fan_data: { name: "me", is_own_page: true },
+    collection_data: { item_count: 1053 }, hidden_data: { item_count: 3602 }, wishlist_data: { item_count: 21 },
+  }));
+  eq([Fans.libraryTotal(own), Fans.libraryTotal(fan)], [4676, null]);
 });
 
 await test("artist cards: read band details and the artist's page", () => {

@@ -167,8 +167,10 @@
     libraryRefresh: null, // the promise while the library is being read, so a scan can wait for it
     libraryRun: null, // { stopped }: the read in progress, so a scan can cancel it
     libraryProgress: 0,
+    libraryTotal: null, // items the read will end at, when your profile page says (2026-12-22)
     libraryError: "",
     fanId: null,
+    username: null,
     sort: { col: null, dir: 1 },
     filters: { text: "", type: "", owned: "", listened: "", favorites: false, wishlisted: false, cheap: false, physical: false },
     scanning: null,
@@ -490,10 +492,18 @@
       let over = false;
       const refresh = state.libraryRefresh.catch(() => {}).then(() => { over = true; });
       while (!over && !run.stop) {
-        const read = state.libraryProgress ? ` ${state.libraryProgress.toLocaleString()} items read` : "";
-        ui.progressText.textContent = `Waiting for your collection and wishlist…${read}`;
+        const count = libraryCount();
+        const line = `Waiting for your collection and wishlist…${count ? ` ${count}` : ""}`;
+        if (ui.progressText.textContent !== line) ui.progressText.textContent = line; // aria-live
+        // The bar fills towards the total; without one it's indeterminate, so it still moves
+        // (a batch of 500 takes several seconds, 2026-12-22).
+        if (state.libraryTotal) {
+          ui.progress.max = state.libraryTotal;
+          ui.progress.value = Math.min(state.libraryProgress, state.libraryTotal);
+        } else ui.progress.removeAttribute("value");
         await untilGone(Promise.race([refresh, sleep(500)])).catch(() => {});
       }
+      ui.progress.value = 0; // nothing left over for the scan; hidden by the stylesheet if it ends here
     }
     // One scan at a time across tabs (background/scan-lock.js): another tab scanning a
     // discography or a collection, and this one doesn't start (Bandcamp throttles two at once).
@@ -578,6 +588,9 @@
   // to it (Back), with the releases it hadn't read. Without this the request in flight was never
   // answered and the scan sat on that release for good (2026-12-14).
   addEventListener("pagehide", (event) => {
+    // A library read ends with the page. Its mark in storage is cleared too: left behind, the next
+    // page took it for another tab's read and waited for it, without hearts (2026-12-22).
+    if (state.libraryRun) cancelLibrary();
     if (!event.persisted) return;
     // Its requests are never answered either, so a scan started after Back must not wait on it;
     // the library is read again on the next load of a page that needs it.
@@ -587,8 +600,10 @@
     state.scanning.leave();
   });
   addEventListener("pageshow", async (event) => {
+    if (!event.persisted) return;
     const run = state.scanning;
-    if (!event.persisted || !run?.interrupted) return;
+    if (ui && !state.library) await checkLibrary(); // first, so a scan going on waits for it
+    if (!run?.interrupted) return;
     await run.ended; // the interrupted scan unwinds first (it releases the lock)
     const resume = state.resume;
     if (!resume || state.scanning) return;
@@ -813,11 +828,19 @@
     Toolkit.update("discographyTable", { view });
   }
 
+  // How far the library read has got: "1,500 of 4,676", "1,500 items" without a total, or "".
+  function libraryCount() {
+    const { libraryProgress: read, libraryTotal: total } = state;
+    if (total) return `${Math.min(read, total).toLocaleString()} of ${total.toLocaleString()}`;
+    return read ? `${read.toLocaleString()} items` : "";
+  }
+
   function showLibraryState() {
+    const count = libraryCount();
     ui.library.textContent =
-      state.libraryState === "refreshing" ? `Checking what is already in your collection and wishlist…${state.libraryProgress ? ` ${state.libraryProgress.toLocaleString()} items so far` : ""}` :
+      state.libraryState === "refreshing" ? `Checking what is already in your collection and wishlist…${count ? ` ${count}` : ""}` :
       state.libraryState === "logged-out" ? "Log in to Bandcamp to see what you own and your wishlist." :
-      state.libraryState === "waiting" ? `${state.libraryError} Your collection and wishlist are read once it's done; reload the page to try again.` :
+      state.libraryState === "waiting" ? `${state.libraryError} Your collection and wishlist are read once it's done.` :
       state.libraryState === "failed" ? `Couldn't check your collection and wishlist (${state.libraryError}). Reload the page to try again.` : "";
     ui.library.hidden = !ui.library.textContent;
   }
@@ -884,6 +907,7 @@
     if (!state.rows.length) return;
     const blob = pageData();
     state.fanId = blob.identities?.fan?.id ?? null;
+    state.username = blob.identities?.fan?.username ?? null;
     try { state.bandName = JSON.parse(document.querySelector("[data-band]")?.dataset.band || "{}").name ?? ""; } catch { state.bandName = ""; }
     buildUi(grid);
 
@@ -900,15 +924,32 @@
       state.library = { owned: new Set(stored.library.owned), wishlist: new Set(stored.library.wishlist) };
     }
     render();
+    await checkLibrary();
+  }
+
+  // Reads your library if it's missing or out of date. While another tab reads it, or its scan is
+  // in the way, and none is stored yet, looks again every 10 s: that tab may be closed or leave
+  // before it's done, and without a library no hearts are shown (2026-12-22).
+  let libraryTimer = null;
+  function checkLibraryLater() {
+    clearTimeout(libraryTimer);
+    libraryTimer = setTimeout(() => {
+      if (state.library || state.libraryRefresh) return;
+      if (state.scanning) return checkLibraryLater(); // one stream of requests at a time
+      checkLibrary();
+    }, 10 * 1000);
+  }
+  async function checkLibrary() {
     const answer = await send({ type: "library:state", fanId: state.fanId }).catch(() => ({ state: "" }));
     if (answer.state === "logged-out") state.libraryState = "logged-out";
-    else if (answer.state === "busy" && !state.library) state.libraryState = "refreshing"; // another tab; its result arrives by storage
-    showLibraryState();
-    if (answer.state === "stale") {
-      // Kept so a scan started while this runs waits for it instead of adding a second stream
-      // of requests (Bandcamp answers those with 429s).
-      readLibrary();
+    else if (answer.state === "busy" && !state.library) {
+      state.libraryState = "refreshing"; // another tab; its result arrives by storage
+      checkLibraryLater();
     }
+    showLibraryState();
+    // Kept so a scan started while this runs waits for it instead of adding a second stream
+    // of requests (Bandcamp answers those with 429s).
+    if (answer.state === "stale") readLibrary();
   }
 
   // Your collection (visible and hidden) and wishlist, one batch of 500 per request, the hub's
@@ -921,8 +962,10 @@
     if (run.stopped) return lock.busy ? undefined : lock.release();
     if (lock.busy) {
       if (state.libraryRun === run) state.libraryRun = null;
-      // Another tab is reading its own releases or collection; this is picked up again on the
-      // next page load, and that tab's save arrives here by storage anyway.
+      // Another tab is reading its own releases or collection: tried again later, or on the next
+      // page load when a copy is stored. Nothing is being read here, so the mark goes.
+      send({ type: "library:cancel", fanId: state.fanId }).catch(() => {});
+      if (!state.library) checkLibraryLater();
       state.libraryState = state.library ? "" : "waiting";
       state.libraryError = ScanLock.busyText(lock.busy);
       showLibraryState();
@@ -930,11 +973,22 @@
     }
     if (!state.library) state.libraryState = "refreshing";
     state.libraryProgress = 0;
+    state.libraryTotal = null;
+    if (!state.library) showLibraryState(); // at once: the first batch takes several seconds
     const lists = { owned: [], wishlist: [] };
     const delay = (await Toolkit.load()).scanSettings?.delay ?? 1000;
     let hiddenIncluded = true;
     let loaded = 0;
     try {
+      // A first read gets the total for its progress (2026-12-22); with a stored copy nothing
+      // shows it. Paced like a batch: one request at a time.
+      if (!state.library) {
+        const answer = await send({ type: "fan:counts", username: state.username }).catch(() => null);
+        if (run.stopped) return;
+        state.libraryTotal = answer?.total ?? null;
+        showLibraryState();
+        await sleep(delay);
+      }
       for (const [kind, list] of [["collection_items", "owned"], ["hidden_items", "owned"], ["wishlist_items", "wishlist"]]) {
         let token = null;
         for (;;) {

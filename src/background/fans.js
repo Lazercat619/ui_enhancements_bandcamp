@@ -4,6 +4,10 @@
 // (cache-expiry.js; each fan:get is a use). Album pages are on the artist's address and can't read bandcamp.com themselves.
 // Message "fan:get" { username } -> { name, items, wishlist, playlists, inCommon, following, followers,
 // artists, fans, genre } (null where the page doesn't say), or { error }.
+// Message "fan:counts" { username } -> { total }: everything on your own profile (collection,
+// hidden items and wishlist), for the library read's progress bar (discography-table.js); null when
+// unknown. Read fresh each time, nothing kept: the counts must be current. Checked 2026-12-22
+// logged in: collection_data counts visible items only, hidden_data the hidden ones.
 (() => {
   const key = (username) => `fan:${username.toLowerCase()}`;
   let queue = Promise.resolve();
@@ -27,6 +31,7 @@
       name: fan.name ?? fan.username ?? null,
       items: number(data.collection_data?.item_count) ?? number(you.collection_count),
       wishlist: number(data.wishlist_data?.item_count),
+      hidden: number(data.hidden_data?.item_count), // only your own page has it
       playlists: playlists ? Number(playlists[1]) : null,
       inCommon: common ? Number(common[1].replace(/,/g, "")) : null,
       following: typeof you.is_following === "boolean" ? you.is_following : null, // you follow them
@@ -64,10 +69,28 @@
     }
   }
 
+  // Only your own page counts your hidden items, so another's gives no total.
+  function libraryTotal(fan) {
+    const counts = [fan.items, fan.hidden, fan.wishlist];
+    return fan.own && counts.every((n) => typeof n === "number") ? counts.reduce((sum, n) => sum + n) : null;
+  }
+
+  async function getCounts({ username }) {
+    if (!/^[\w.-]+$/.test(username ?? "")) return { total: null };
+    const run = queue.then(() => fetchProfile(username));
+    queue = run.catch(() => {});
+    try {
+      return { total: libraryTotal(await run) };
+    } catch {
+      return { total: null }; // only the progress bar misses it
+    }
+  }
+
   Platform.onMessage((message) => {
     if (message?.type === "fan:get") return getFan(message);
+    if (message?.type === "fan:counts") return getCounts(message);
     if (message?.type === "fan:wake") return Promise.resolve({ ok: true });
   });
 
-  globalThis.Fans = { parseProfile }; // for tests
+  globalThis.Fans = { parseProfile, libraryTotal }; // for tests
 })();

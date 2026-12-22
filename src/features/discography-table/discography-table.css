@@ -80,7 +80,8 @@ html[data-bct-dtable="table"]:not(:has(meta[name="viewport"])) .leftMiddleColumn
 .bct-dt.bct-scanning .bct-dt-scaninfo { display: none; }
 .bct-dt:not(.bct-scanning) .bct-dt-scan progress:not([value]),
 .bct-dt:not(.bct-scanning) .bct-dt-scan progress[value="0"] { display: none; }
-.bct-dt-progress-text { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Not clipped: the count and the slow-down notice must be readable (2026-12-22). */
+.bct-dt-progress-text { font-variant-numeric: tabular-nums; }
 
 .bct-dt-text { width: 200px; padding: 3px 6px; border-radius: 4px; }
 .bct-dt-check { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
