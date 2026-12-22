@@ -18,11 +18,13 @@ Each of these features may be disabled individually if you prefer not to use the
 
 ## Privacy
 
-The extension talks only to Bandcamp's server the same way Bandcamp's own pages do. It collects
-nothing and sends nothing anywhere else. Everything it keeps (your settings, caches, custom
+The extension sends nothing to its developer. It talks to Bandcamp's servers the same way
+Bandcamp's own pages do, including reporting what you play in its player. If you connect a Last.fm
+account, it also sends the tracks you play there. Everything it keeps (your settings, caches, custom
 orders, favorites and "listened" marks) stays in your browser, and the cached data can be
 cleared from the settings page. For playlist editing, it reads your Subsonic login from your
-Bandcamp settings (making one if you have none) and keeps it in memory until Firefox closes.
+Bandcamp settings (making one if you have none) and keeps it in memory until the browser closes.
+See the [privacy policy](PRIVACY.md) for details.
 
 ## Install
 
