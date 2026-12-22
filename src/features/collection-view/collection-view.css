@@ -720,9 +720,9 @@ html[data-bct-cview] .missing-purchases-wrapper { display: none !important; }
    which has its own search, shows the collection: no empty gap under the tabs. */
 html[data-bct-cview]:has(#collection-grid.active .bct-cv) #owner-controls.collection-controls { display: none !important; }
 
-/* Preorders: a ribbon across the cover's top-right corner, as on Bandcamp's own grids. It lets
+/* Preorders and new purchases: a ribbon across the cover's top-right corner, as on Bandcamp's own grids. It lets
    clicks through to the cover. */
-.bct-cv-preorder {
+.bct-cv-ribbon {
   position: absolute;
   top: 0;
   right: 0;
@@ -731,8 +731,8 @@ html[data-bct-cview]:has(#collection-grid.active .bct-cv) #owner-controls.collec
   overflow: hidden;
   pointer-events: none;
 }
-.bct-cv-preorder[hidden] { display: none; }
-.bct-cv-preorder > span {
+.bct-cv-ribbon[hidden] { display: none; }
+.bct-cv-ribbon > span {
   position: absolute;
   top: 17px;
   right: -31px;

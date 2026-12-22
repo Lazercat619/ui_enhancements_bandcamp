@@ -32,6 +32,15 @@ html[data-bct-dark] :is(picture, [style*="background-image"]) img { filter: none
    line, in a centred heading, showed inverted). */
 html[data-bct-dark] .bct-emoji { display: inline-block; filter: contrast(1.14) invert(1) hue-rotate(180deg); }
 html[data-bct-dark] :is(picture, [style*="background-image"], #fan-banner) .bct-emoji { filter: none; }
+/* Cover banners ("New", "Pre-order": ours and Bandcamp's own) are turned back too, to keep
+   their blue and white like the cover they're on (2026-12-22). */
+html[data-bct-dark] .bct-cv-ribbon,
+html[data-bct-dark] .bct-nr-preorder,
+html[data-bct-dark] .collection-item-art-container .banner-container { filter: contrast(1.14) invert(1) hue-rotate(180deg); }
+/* Bandcamp's banner comes before the cover in the page, and the filter on the cover's img makes
+   that a stacking context, painted over the banner: it vanished in dark mode (2026-12-22). Not
+   for ours: they follow the image, and the eye and dismiss buttons must stay above them. */
+html[data-bct-dark] .collection-item-art-container .banner-container { z-index: 1; }
 /* Discover's genre colours (checked 2026-12-11): a light genre (electronic, ambient…) tints the page
    and the top bar with its gradient, the subgenre row with its secondary colour and the selected
    chips with its primary one, which the layer turned into bright bands. Neutral greys instead, so

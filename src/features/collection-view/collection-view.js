@@ -164,6 +164,7 @@
       settings: null,
       fanId: null,
       pageCounts: null,
+      newSince: null, // bought after this (ms): a "New" ribbon, as on Bandcamp's grid (2026-12-22)
       cache: null,
       loading: null, // while the cache is read: its marker ({ n, fetched }), the toolbar drawn already
       fetching: false,
@@ -251,9 +252,10 @@
         listened.setAttribute("aria-label", `Listened: ${item.t}`);
         cover.append(listened);
       }
-      // A ribbon across the top-right corner on preorders (updateItem shows it).
-      const ribbon = el("span", "bct-cv-preorder");
-      ribbon.append(el("span", null, "Pre-order"));
+      // A ribbon across the top-right corner on preorders and new purchases (updateItem words
+      // and shows it).
+      const ribbon = el("span", "bct-cv-ribbon");
+      ribbon.append(el("span"));
       ribbon.hidden = true;
       cover.append(ribbon);
       // Shown on hover while the player is on: a click on the cover plays the release in the bar.
@@ -471,7 +473,10 @@
         if (owned) owned.hidden = !state.mine.has(e.item.k);
         e.li.querySelector(".bct-cv-pricerow").hidden = priceLine.hidden && (!owned || owned.hidden);
       }
-      e.li.querySelector(".bct-cv-preorder").hidden = !isPreorder(e.item);
+      const ribbon = e.li.querySelector(".bct-cv-ribbon");
+      const words = ReleaseFormat.coverRibbon(isPreorder(e.item), e.item.b, state.newSince);
+      ribbon.firstChild.textContent = words;
+      ribbon.hidden = !words;
       const pick = e.li.querySelector(".bct-cv-pick");
       pick.checked = state.selected.has(e.item.k);
       pick.disabled = (state.downloading && !e.item.d) || (state.queueing && !e.item.u);
@@ -2544,6 +2549,9 @@
       state.pageCounts = WISH
         ? { visible: blob.wishlist_data?.item_count ?? null, hidden: null }
         : { visible: blob.collection_data?.item_count ?? null, hidden: blob.hidden_data?.item_count ?? null };
+      // Bandcamp gives it to the owner and visitors alike; wishlists only ever show "Pre-order"
+      // (checked 2026-12-22).
+      state.newSince = WISH ? null : Date.parse(blob.utc_for_new_banner ?? "") || null;
       // The toolbar is drawn before the cached items are read (a large collection's cache is
       // megabytes): the small things first, the cache and what's kept per item (plays, genres,
       // release dates, lengths and prices) read meanwhile, in parallel. A small marker

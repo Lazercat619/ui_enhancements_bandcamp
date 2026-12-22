@@ -71,11 +71,19 @@
     return Boolean(flagged) && !(release && release <= now);
   }
 
+  // The words for a collection cover's ribbon, by the rule of Bandcamp's own grid (checked
+  // 2026-12-22): "Pre-order" for a preorder, else "New" for one bought after `newSince` (the
+  // profile page's utc_for_new_banner), else "". Both times in ms.
+  function coverRibbon(preorder, bought, newSince) {
+    if (preorder) return "Pre-order";
+    return bought && newSince && bought > newSince ? "New" : "";
+  }
+
   // The version of the release details kept as storage.local "release:<key>" (written by
   // background/releases.js): one number for the background and the pages that read the records
   // (the discography table counts older ones as not scanned). 3: tracks say whether they can be
   // streamed (s).
   const DETAILS_VERSION = 3;
 
-  globalThis.ReleaseFormat = { money, priceLabel, priceRank, duration, longDuration, date, isPreorder, DETAILS_VERSION };
+  globalThis.ReleaseFormat = { money, priceLabel, priceRank, duration, longDuration, date, isPreorder, coverRibbon, DETAILS_VERSION };
 })();

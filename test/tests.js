@@ -298,6 +298,12 @@ await test("preorders: flagged and not released yet", () => {
   eq([P(true, null, now), P(true, now + 1, now), P(true, now - 1, now), P(false, now + 1, now), P(undefined, null, now)],
      [true, true, false, false, false]);
 });
+await test("cover ribbon: Pre-order, else New for a purchase after the page's date", () => {
+  const C = ReleaseFormat.coverRibbon, since = Date.UTC(2026, 11, 19);
+  eq([C(true, since + 1, since), C(true, null, null), C(false, since + 1, since), C(false, since - 1, since),
+      C(false, since, since), C(false, since + 1, null), C(false, null, since)],
+     ["Pre-order", "Pre-order", "New", "", "", "", ""]);
+});
 await test("durations", () => {
   eq([ReleaseFormat.duration(186), ReleaseFormat.duration(4659), ReleaseFormat.longDuration(368), ReleaseFormat.longDuration(4659)],
      ["3:06", "1:17:39", "6 min", "1 h 18 min"]);
