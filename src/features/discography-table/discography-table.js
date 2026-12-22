@@ -178,6 +178,7 @@
   // ---- Cells ---------------------------------------------------------------------------------------
 
   function fillCell(row, id, cell) {
+    if (id === "wishlist") return fillHeart(row, cell);
     cell.replaceChildren();
     const entry = row.entry;
     switch (id) {
@@ -241,18 +242,6 @@
         else if (state.libraryState === "refreshing") cell.append(el("span", "bct-muted", "…"));
         break;
       }
-      case "wishlist": {
-        if (!state.library || state.library.owned.has(row.key)) break;
-        const on = state.library.wishlist.has(row.key);
-        const heart = el("button", `bct-heart${on ? " bct-on" : ""}`); // drawn in CSS
-        heart.type = "button";
-        heart.setAttribute("aria-pressed", String(on));
-        heart.setAttribute("aria-label", `${on ? "Remove from" : "Add to"} your wishlist: ${row.title}`);
-        heart.title = on ? "On your wishlist (click to remove)" : "Add to your wishlist";
-        heart.addEventListener("click", () => toggleWishlist(row));
-        cell.append(heart);
-        break;
-      }
       case "listened": {
         const box = el("input");
         box.type = "checkbox";
@@ -276,6 +265,24 @@
         break;
       }
     }
+  }
+
+  // The heart is kept and repainted, not made again: replaced between press and release, a button
+  // gets no click.
+  function fillHeart(row, cell) {
+    if (!state.library || state.library.owned.has(row.key)) return cell.replaceChildren();
+    const on = state.library.wishlist.has(row.key);
+    let heart = cell.querySelector(".bct-heart");
+    if (!heart) {
+      heart = el("button", "bct-heart"); // drawn in CSS
+      heart.type = "button";
+      heart.addEventListener("click", () => toggleWishlist(row));
+      cell.replaceChildren(heart);
+    }
+    heart.classList.toggle("bct-on", on);
+    heart.setAttribute("aria-pressed", String(on));
+    heart.setAttribute("aria-label", `${on ? "Remove from" : "Add to"} your wishlist: ${row.title}`);
+    heart.title = on ? "On your wishlist (click to remove)" : "Add to your wishlist";
   }
 
   // Every column is shown (the hub's column checkboxes were removed 2026-12-08; any saved
@@ -619,21 +626,42 @@
 
   // ---- Wishlist heart ------------------------------------------------------------------------------
 
-  async function toggleWishlist(row) {
+  // The heart changes at once; Bandcamp is told behind it, and told again if it fails, without a
+  // message (2026-12-22). Every other try goes through the bandcamp.com frame with the band ID
+  // looked up again, in case the artist's own site is what doesn't take it. Only when every try
+  // fails does the heart go back.
+  const wishes = Wishlist.queue({
+    send: (row, on, attempt) => {
+      const viaFrame = attempt % 2 === 1;
+      return Wishlist.set({ fanId: state.fanId, key: row.key, bandId: viaFrame ? null : row.bandId, url: row.url, on, viaFrame });
+    },
+    done: (row, on) => {
+      send({ type: "library:wishlisted", key: row.key, on }).catch(() => {});
+      wishesSettled();
+    },
+    failed: (row, on, err) => {
+      console.warn(`Wishlist: gave up on ${row.key}: ${err.message}`);
+      showWish(row, on);
+      wishesSettled();
+    },
+  });
+
+  function showWish(row, on) {
     const list = state.library.wishlist;
-    const on = !list.has(row.key);
-    const apply = (value) => {
-      if (value) list.add(row.key); else list.delete(row.key);
-      updateRow(row);
-    };
-    apply(on);
-    try {
-      await Wishlist.set({ fanId: state.fanId, key: row.key, bandId: row.bandId, url: row.url, on });
-      await send({ type: "library:wishlisted", key: row.key, on });
-    } catch (err) {
-      apply(!on);
-      showMessage(`Couldn't ${on ? "add" : "remove"} “${row.title}” ${on ? "to" : "from"} your wishlist: ${err.message}`);
-    }
+    if (on) list.add(row.key); else list.delete(row.key);
+    if (row.cells) fillHeart(row, row.cells.wishlist);
+  }
+
+  function toggleWishlist(row) {
+    const on = !state.library.wishlist.has(row.key);
+    showWish(row, on);
+    wishes.set(row.key, row, on);
+  }
+
+  // Rows move (sorted or filtered by wishlist) only once no click is waiting, not under the pointer
+  // between two clicks.
+  function wishesSettled() {
+    if (!wishes.busy() && (state.filters.wishlisted || state.sort.col === "wishlist")) applyView();
   }
 
   // ---- Toolbar -----------------------------------------------------------------------------------------
@@ -808,9 +836,13 @@
 
   function useLibrary(library) {
     if (!library || library.fanId !== state.fanId) return;
-    state.library = { owned: new Set(library.owned), wishlist: new Set(library.wishlist) };
+    const before = state.library;
+    state.library = { owned: new Set(library.owned), wishlist: wishes.overlay(new Set(library.wishlist)) };
     state.libraryState = "";
     showLibraryState();
+    // Usually a heart clicked here being saved: what's shown is right already.
+    if (before && state.rows.every((r) => before.owned.has(r.key) === state.library.owned.has(r.key)
+      && before.wishlist.has(r.key) === state.library.wishlist.has(r.key))) return;
     updateColumn("owned");
     updateColumn("wishlist");
     updateColumn("listened");

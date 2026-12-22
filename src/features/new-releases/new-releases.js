@@ -19,7 +19,9 @@
 // Scrolling to the bottom looks further back: it walks the feed's older stories (the request
 // Bandcamp's feed uses to load more, 20 stories each) and keeps the "nr" ones, new releases
 // from artists you follow. The feed is mostly other stories, so this takes a few requests per
-// release; store.back remembers how far back it has looked.
+// release; store.back remembers how far back it has looked. After Dismiss all it doesn't look on
+// its own (store.back.paused, else the emptied list would refill at once) until "Look further
+// back" is clicked.
 (() => {
   const root = document.documentElement;
   const FAVORITES_KEY = "favoriteArtists"; // written by favorite-artists.js
@@ -228,8 +230,11 @@
     return Boolean(box && box.height && box.top < innerHeight + 400);
   }
 
-  function lookFurtherBack() {
+  // asked: the button was clicked, the only thing that ends Dismiss all's pause.
+  function lookFurtherBack(asked = false) {
     if (state.lookingBack || !state.open || state.store.back?.end) return;
+    if (state.store.back?.paused && !asked) return;
+    if (state.store.back?.paused) state.store.back = { ...state.store.back, paused: false };
     state.lookingBack = true;
     showMore();
     inTurn(() => lookBack());
@@ -245,8 +250,12 @@
     let added = 0;
     try {
       for (let page = 0; page < OLDER_PAGES && added < OLDER_ENOUGH; page++) {
+        // Dismiss all can be clicked while this look is queued or running: going on would
+        // refill the list and overwrite the pause.
+        if (state.store.back?.paused) break;
         const before = Object.keys(state.store.items).length;
         const { entries, oldest } = await feedStories(backFrom());
+        if (state.store.back?.paused) break;
         if (!entries.length) {
           state.store.back = { at: backFrom(), end: true };
           break;
@@ -275,6 +284,7 @@
     let text;
     if (state.lookingBack) text = `Looking further back… ${day}`;
     else if (state.store.back?.end) text = "That's the start of your feed.";
+    else if (state.store.back?.paused) text = `Looked back to ${day}.`; // scrolling won't look further
     else text = `Looked back to ${day}. Scroll down to look further.`;
     ui.more.textContent = text;
     ui.moreButton.hidden = state.lookingBack || Boolean(state.store.back?.end);
@@ -359,6 +369,9 @@
     if (!list.length) return;
     const which = list.length === Object.keys(state.store.items).length ? "all" : "the";
     if (!confirm(`Dismiss ${which} ${list.length.toLocaleString()} release${list.length === 1 ? "" : "s"} shown? This can't be undone.`)) return;
+    // No looking back on its own now: set before the list empties. at: kept now, as the dismissed
+    // releases' dates go with them; dismissLocally saves it, so a reload doesn't look back either.
+    state.store.back = { at: backFrom(), end: Boolean(state.store.back?.end), paused: true };
     await dismissLocally(list);
   }
 
@@ -921,6 +934,7 @@
     showMore();
     // Lets player-bar.js check whether more releases were just added past a queue's growTail.
     document.dispatchEvent(new CustomEvent("bct-player-grow"));
+    document.dispatchEvent(new CustomEvent("bct-player-covers")); // marks the one playing
   }
 
   // ---- Genres ----
@@ -1270,13 +1284,14 @@
     empty.hidden = true;
     const grid = el("ol", "bct-nr-grid");
     const ui0 = {};
-    // Reaching the bottom looks further back; the button does the same.
+    // Reaching the bottom looks further back; the button does the same, and alone does after
+    // Dismiss all.
     const moreRow = el("div", "bct-nr-morerow");
     const more = el("span", "bct-nr-more");
     more.setAttribute("aria-live", "polite");
     const moreButton = el("button", "bct-nr-button", "Look further back");
     moreButton.type = "button";
-    moreButton.addEventListener("click", () => lookFurtherBack());
+    moreButton.addEventListener("click", () => lookFurtherBack(true));
     moreRow.append(more, moreButton);
     ui0.moreRow = moreRow;
     new IntersectionObserver((seen) => {

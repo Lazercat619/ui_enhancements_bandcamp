@@ -741,6 +741,7 @@
       }
       drawn = Math.min(drawn + CHUNK, matched.length);
       ui.grid.append(fragment);
+      document.dispatchEvent(new CustomEvent("bct-player-covers")); // player-bar.js marks the one playing
     }
 
     // The collection sorted one way, kept until the sort, the custom order or the items change:
@@ -782,6 +783,7 @@
         const kids = ui.grid.children;
         list.forEach((e, i) => { if (kids[i] !== e.li) ui.grid.insertBefore(e.li, kids[i] ?? null); });
         while (kids.length > list.length) kids[kids.length - 1].remove();
+        document.dispatchEvent(new CustomEvent("bct-player-covers")); // items brought back may be stale
       } else {
         drawn = 0;
         ui.grid.replaceChildren();

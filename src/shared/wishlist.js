@@ -82,11 +82,12 @@
   }
 
   // key: "a123" / "t456"; url: the release page; on: add (true) or remove (false).
-  async function set({ fanId, key, bandId, url, on }) {
+  // viaFrame: send it from the bandcamp.com frame even for this site's own release.
+  async function set({ fanId, key, bandId, url, on, viaFrame = false }) {
     const endpoint = on ? "collect_item_cb" : "uncollect_item_cb";
     // From bandcamp.com (your profile page) any release's works; from an artist's or label's
     // site, only its own releases'.
-    if (location.hostname !== "bandcamp.com" && url && new URL(url).origin !== location.origin) {
+    if (location.hostname !== "bandcamp.com" && url && (viaFrame || new URL(url).origin !== location.origin)) {
       return setElsewhere({ fanId, key, bandId, url, on });
     }
     let crumbs = crumbsIn();
@@ -127,6 +128,69 @@
     throw new Error("Bandcamp didn't accept it");
   }
 
+  // Clicks shown at once and sent behind them (2026-12-22, the discography table): a change that
+  // fails is tried again silently, after each of `waits` in turn. Clicking again meanwhile changes
+  // what is wanted, and the last click wins.
+  // send(item, on, attempt): makes the change, throws if it failed. done(item, on): it's made.
+  // failed(item, on, err): given up; `on` is what the release was before.
+  function queue({ send, done, failed, waits = [2000, 5000, 15000, 30000, 60000] }) {
+    const entries = new Map(); // key: { on, was, busy, wake }
+
+    async function run(key, item, entry) {
+      let attempt = 0;
+      while (entry.busy) {
+        const on = entry.on;
+        try {
+          await send(item, on, attempt);
+        } catch (err) {
+          if (entry.on !== on) { attempt = 0; continue; }
+          if (attempt >= waits.length) {
+            entries.delete(key);
+            entry.busy = false;
+            failed(item, entry.was, err);
+            return;
+          }
+          await new Promise((resolve) => { // ended early by another click
+            entry.wake = resolve;
+            setTimeout(resolve, waits[attempt]);
+          });
+          attempt = entry.on === on ? attempt + 1 : 0;
+          continue;
+        }
+        entry.was = on;
+        attempt = 0;
+        if (entry.on !== on) continue; // clicked again meanwhile
+        entry.busy = false;
+        done(item, on);
+      }
+    }
+
+    return {
+      set(key, item, on) {
+        const entry = entries.get(key);
+        if (entry?.busy) {
+          entry.on = on;
+          entry.wake?.();
+          return;
+        }
+        const fresh = { on, was: !on, busy: true, wake: null };
+        entries.set(key, fresh);
+        run(key, item, fresh);
+      },
+      // A wishlist read from storage, with the clicks it doesn't have yet put in. A click is
+      // forgotten once it's made and the stored list has it.
+      overlay(list) {
+        for (const [key, entry] of entries) {
+          if (!entry.busy && list.has(key) === entry.on) entries.delete(key);
+          else if (entry.on) list.add(key);
+          else list.delete(key);
+        }
+        return list;
+      },
+      busy: () => [...entries.values()].some((entry) => entry.busy),
+    };
+  }
+
   // Bandcamp's "send as gift" address for a release, to the owner of a wishlist (2026-12-20):
   // the release's URL with action=gift, fan_id and recipient. "" for an address that isn't one.
   function giftLink(releaseUrl, fanId, username) {
@@ -141,5 +205,5 @@
     }
   }
 
-  globalThis.Wishlist = { set, crumbsIn, giftLink };
+  globalThis.Wishlist = { set, queue, crumbsIn, giftLink };
 })();

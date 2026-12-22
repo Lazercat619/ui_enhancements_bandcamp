@@ -337,7 +337,15 @@
 
   // After a wishlist heart is clicked on a page: keep the stored lists in step (the library's,
   // and the player bar's session copy, below).
-  async function setWishlisted({ key, on }) {
+  // One at a time: each reads the lists and writes them back, so two at once lost one's change.
+  let wishlistSaving = Promise.resolve();
+  function setWishlisted(message) {
+    const mine = wishlistSaving.then(() => saveWishlisted(message));
+    wishlistSaving = mine.catch(() => {});
+    return mine;
+  }
+
+  async function saveWishlisted({ key, on }) {
     const change = (keys) => {
       const list = new Set(keys);
       if (on) list.add(key); else list.delete(key);

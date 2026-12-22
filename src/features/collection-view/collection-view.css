@@ -486,6 +486,12 @@ html[data-bct-cview] .collection-grid .collection-item-art-container .item_link_
   opacity: 0 !important;
 }
 html[data-bct-cview] .collection-grid .collection-item-art-container:is(:hover, :focus-within) :is(.item_link_play_bkgd, .item_link_play_widget) { opacity: 1 !important; }
+/* The release playing in the bar (player-bar.js): the button stays, as pause (2026-12-22). */
+html[data-bct-cview][data-bct-player-on] .collection-grid li.bct-cover-playing .collection-item-art-container :is(.item_link_play_bkgd, .item_link_play_widget) { opacity: 1 !important; }
+html[data-bct-cview][data-bct-player-on] .collection-grid li.bct-cover-playing .collection-item-art-container .item_link_play_widget {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 5h4v14H6zM14 5h4v14h-4z'/%3E%3C/svg%3E") !important;
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 5h4v14H6zM14 5h4v14h-4z'/%3E%3C/svg%3E") !important;
+}
 /* Your wishlist: the ♥ (to remove it) in the bottom-left corner, the favorite star keeps the right. */
 .bct-cv-wish .bct-cv-heart { right: auto; left: 4px; }
 /* Another fan's collection (read-only): no favorites, selection or moves. */
@@ -663,6 +669,12 @@ html:not([data-bct-player-on]) .bct-cv-queue, html:not([data-bct-player-on]) .bc
 }
 html[data-bct-player-on] .bct-cv:not(.bct-cv-arranging):not(.bct-cv-downloading):not(.bct-cv-queueing) .bct-cv-cover:hover .bct-cv-play { display: flex; }
 html[data-bct-player-on] .bct-cv:not(.bct-cv-arranging):not(.bct-cv-downloading):not(.bct-cv-queueing) .bct-cv-cover { cursor: pointer; }
+/* The release playing in the bar (player-bar.js): a pause icon that stays (2026-12-22). */
+html[data-bct-player-on] .bct-cv:not(.bct-cv-arranging):not(.bct-cv-downloading):not(.bct-cv-queueing) .bct-cover-playing .bct-cv-play { display: flex; }
+html[data-bct-player-on] .bct-cv:not(.bct-cv-arranging):not(.bct-cv-downloading):not(.bct-cv-queueing) .bct-cover-playing .bct-cv-play::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 5h4v14H6zM14 5h4v14h-4z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 5h4v14H6zM14 5h4v14h-4z'/%3E%3C/svg%3E");
+}
 
 /* With the toolkit view on and "Use the full window width" (data-bct-cview-wide, set by
    collection-view.js), the profile page uses the full window width (Bandcamp centres it at

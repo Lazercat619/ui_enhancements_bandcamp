@@ -76,7 +76,8 @@
   // The cleanup (background/cache-expiry.js, decided 2026-12-10): the stored list without the
   // releases published (or, with no date, first seen) more than `months` ago. Where looking back
   // got to is forgotten once it's past that, so the next look starts again from the oldest
-  // release kept instead of leaving a gap. -> { store, changed } (store unchanged if not changed).
+  // release kept instead of leaving a gap; the pause Dismiss all leaves (back.paused, 2026-12-22)
+  // stays. -> { store, changed } (store unchanged if not changed).
   function prune(store, now, months) {
     if (!store?.items) return { store, changed: false };
     const oldest = now - Math.max(1, Number(months) || 6) * MONTH_DAYS * DAY;
@@ -88,8 +89,9 @@
       else items[key] = item;
     }
     const next = { ...store, items };
-    if (store.back && (store.back.at ?? 0) < oldest) {
-      delete next.back;
+    if (store.back && (store.back.at ?? (store.back.paused ? now : 0)) < oldest) {
+      if (store.back.paused) next.back = { paused: true };
+      else delete next.back;
       changed = true;
     }
     return changed ? { store: next, changed } : { store, changed };

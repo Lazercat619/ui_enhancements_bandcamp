@@ -836,6 +836,10 @@ await test("new releases: the cleanup removes releases older than the range, and
   const recent = { items: { a1: store.items.a1 }, back: { at: now - 100 * day } };
   eq(N.prune(recent, now, 6), { store: recent, changed: false });
   eq(N.prune(recent, now, 3).changed, true); // 100 days back is past 3 months
+  // The pause left by Dismiss all outlives the place, and isn't a change the next time.
+  const paused = N.prune({ items: {}, back: { at: now - 100 * day, end: false, paused: true } }, now, 3);
+  eq([paused.changed, paused.store.back], [true, { paused: true }]);
+  eq(N.prune(paused.store, now, 3).changed, false);
 });
 
 // --- Collection search trimming (src/features/collection-search/search-trim-main.js) --------
@@ -1600,6 +1604,69 @@ await test("PlayerData: statParams and captureUrl", () => {
   eq(PlayerData.captureUrl("https://bandcamp.com/x"), "https://bandcamp.com/capture_play");
   eq(PlayerData.captureUrl("https://music.artist.com/album/y"), "https://bandcamp.com/capture_play");
   eq(PlayerData.captureUrl("https://evilbandcamp.com/a"), "https://bandcamp.com/capture_play");
+});
+
+// --- Wishlist clicks sent behind the heart (src/shared/wishlist.js) ----------------------------
+function wishQueue(send, waits = [0, 0]) {
+  const calls = [], ends = [];
+  const ended = () => new Promise((resolve) => { ends.wake = resolve; });
+  const end = (...what) => { ends.push(what); ends.wake?.(); };
+  const queue = Wishlist.queue({
+    send: (item, on, attempt) => { calls.push([item, on, attempt]); return send(calls.length, item); },
+    done: (item, on) => end("done", item, on),
+    failed: (item, on) => end("failed", item, on),
+    waits,
+  });
+  return { queue, calls, ends, ended };
+}
+await test("Wishlist.queue: a failure is tried again silently", async () => {
+  const q = wishQueue(async (n) => { if (n < 3) throw new Error("no"); });
+  const end = q.ended();
+  q.queue.set("a1", "x", true);
+  await end;
+  eq(q.calls, [["x", true, 0], ["x", true, 1], ["x", true, 2]]);
+  eq([q.ends, q.queue.busy()], [[["done", "x", true]], false]);
+});
+await test("Wishlist.queue: given up after the last try, back to what it was", async () => {
+  const q = wishQueue(async () => { throw new Error("no"); });
+  const end = q.ended();
+  q.queue.set("a1", "x", true);
+  await end;
+  eq([q.calls.length, q.ends, q.queue.busy()], [3, [["failed", "x", false]], false]);
+  eq([...q.queue.overlay(new Set(["a2"]))], ["a2"]);
+});
+await test("Wishlist.queue: a stored list without the waiting clicks doesn't undo them", async () => {
+  const release = {};
+  const q = wishQueue((n, item) => new Promise((resolve) => { release[item] = resolve; }));
+  q.queue.set("a1", "x", true);
+  q.queue.set("a2", "y", true);
+  q.queue.set("a3", "z", false);
+  const end = q.ended();
+  release.x();
+  await end;
+  eq([...q.queue.overlay(new Set(["a1", "a3"]))].sort(), ["a1", "a2"]); // a1 saved, a2 and a3 waiting
+  eq([...q.queue.overlay(new Set(["a3"]))], ["a2"]); // a1 removed elsewhere since
+});
+await test("Wishlist.queue: clicked again while waiting, the last click wins", async () => {
+  const release = [];
+  const q = wishQueue(() => new Promise((resolve) => release.push(resolve)));
+  const end = q.ended();
+  q.queue.set("a1", "x", true);
+  q.queue.set("a1", "x", false);
+  release[0]();
+  while (release.length < 2) await new Promise((r) => setTimeout(r));
+  release[1]();
+  await end;
+  eq([q.calls, q.ends], [[["x", true, 0], ["x", false, 0]], [["done", "x", false]]]);
+});
+await test("Wishlist.queue: a click ends the wait before the next try", async () => {
+  const q = wishQueue(async (n) => { if (n === 1) throw new Error("no"); }, [60000]);
+  const end = q.ended();
+  q.queue.set("a1", "x", true);
+  await new Promise((r) => setTimeout(r, 10));
+  q.queue.set("a1", "x", false);
+  await end;
+  eq([q.calls, q.ends], [[["x", true, 0], ["x", false, 0]], [["done", "x", false]]]);
 });
 
 print(`\n${report.passed} passed, ${report.failed.length} failed`, report.failed.length ? "fail" : "");

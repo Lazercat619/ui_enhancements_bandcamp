@@ -719,6 +719,38 @@
   }
 
   const samePage = PlayerData.samePage;
+  // Is a page item (its key and address) the queue entry's release? Keys when both are known.
+  const isRelease = (r, key, url) => (r.key && key ? key === r.key : Boolean(url && r.url && samePage(url, r.url)));
+
+  // Release covers on profile pages (2026-12-22: the pause icon stays on the one playing, after
+  // the pointer leaves): Bandcamp's grids, the toolkit view's and the new releases tab's, each
+  // with where its items keep their address.
+  const PROFILE_COVERS = [
+    [".collection-grid li.collection-item-container", "a.item-link", itemKey],
+    [".bct-cv-grid > li[data-key]", ":scope > a[href]", (li) => li.dataset.key],
+    [".bct-nr-grid > li[data-key]", "a.bct-nr-coverlink", (li) => li.dataset.key],
+  ];
+  function markProfileCovers() {
+    const r = enabled && state?.playing ? state.queue?.[state.at?.r] : null;
+    if (!r) {
+      for (const li of document.querySelectorAll(".bct-cover-playing")) li.classList.remove("bct-cover-playing");
+    } else {
+      for (const [items, link, keyOf] of PROFILE_COVERS) {
+        for (const li of document.querySelectorAll(items)) {
+          const key = keyOf(li);
+          const mine = isRelease(r, key, r.key && key ? null : li.querySelector(link)?.href);
+          if (li.classList.contains("bct-cover-playing") !== mine) li.classList.toggle("bct-cover-playing", mine);
+        }
+      }
+    }
+    // Bandcamp adds items to its own grids on scrolling: mark those too (once per grid; a class
+    // change isn't a childList change, so this can't set itself off).
+    for (const grid of document.querySelectorAll("ol.collection-grid")) {
+      if (grid.bctCoversWatched) continue;
+      grid.bctCoversWatched = true;
+      new MutationObserver(markProfileCovers).observe(grid, { childList: true });
+    }
+  }
 
   // The cover of the release playing in the bar shows a pause icon, and in the feed's track lists the
   // track in the bar is marked (bold, by feed-layout.css).
@@ -739,6 +771,7 @@
       const mine = Boolean(r && state.playing && samePage(r.url, b.dataset.url));
       if (b.classList.contains("bct-pb-playing") !== mine) b.classList.toggle("bct-pb-playing", mine); // only real changes: the grid is watched
     }
+    markProfileCovers();
   }
 
   document.addEventListener("click", (event) => {
@@ -1491,7 +1524,7 @@
     const { r, t } = current();
     if (!r) return null;
     const shown = (node) => Boolean(node?.getClientRects().length);
-    const same = (key, url) => (r.key && key ? key === r.key : Boolean(url && r.url && PlayerData.samePage(url, r.url)));
+    const same = (key, url) => isRelease(r, key, url);
     if (discoverPage()) {
       const id = t?.id ?? (r.pick !== "featured" ? r.pick : null);
       for (const li of document.querySelectorAll("#DiscoverApp li.results-grid-item")) {
@@ -1588,6 +1621,7 @@
         restoreDiscoverLinks();
         showPagePlaying();
       }
+      showCoversPlaying(); // a page opened while music plays; the player turned off: marks cleared
       showPlaylistPlaying();
       showDiscoverPlaying();
     };
