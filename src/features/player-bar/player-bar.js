@@ -1516,6 +1516,40 @@
     }
   }
 
+  // Bandcamp's own Wishlist button on an album or track page (li#collect-item) must move the
+  // bar's heart too (2026-12-24). Its click swaps the class wishlist / wishlisted at once, and
+  // swaps it back if Bandcamp refuses, so watching the class covers both.
+  function pageKey() {
+    try {
+      const { id, type } = JSON.parse(document.querySelector("script[data-tralbum]")?.dataset.tralbum || "null")?.current ?? {};
+      return id != null && (type === "album" || type === "track") ? `${type[0]}${id}` : null;
+    } catch {
+      return null;
+    }
+  }
+
+  let watchedCollect = null;
+  // Capture: runs before Bandcamp's handler, so the state read is the one before the click.
+  document.addEventListener("click", (event) => {
+    if (!enabled) return;
+    const item = event.target.closest?.("#collect-item");
+    if (!item || item === watchedCollect) return;
+    watchedCollect = item;
+    let was = item.classList.contains("wishlisted");
+    new MutationObserver(() => {
+      const on = item.classList.contains("wishlisted");
+      if ((!on && !item.classList.contains("wishlist")) || on === was) return;
+      was = on;
+      const key = pageKey();
+      if (!key) return;
+      if (wish.keys) {
+        if (on) wish.keys.add(key); else wish.keys.delete(key);
+      }
+      drawLinks();
+      browser.runtime.sendMessage({ type: "library:wishlisted", key, on, fanId: pageFan() }).catch(() => {});
+    }).observe(item, { attributes: true, attributeFilter: ["class"] });
+  }, true);
+
   // ---- Cover, title and artist: to the item playing on this page (2026-12-14) ----
   // As on Bandcamp's own bar: on the music feed, Discover, your wishlist tab and the new releases
   // tab, a click scrolls the page to the item playing instead of opening its page. When it isn't

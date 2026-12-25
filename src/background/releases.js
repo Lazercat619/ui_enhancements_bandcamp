@@ -345,16 +345,19 @@
     return mine;
   }
 
-  async function saveWishlisted({ key, on }) {
+  // A fanId, when sent (Bandcamp's own button, for the page's fan), limits the change to that
+  // fan's lists.
+  async function saveWishlisted({ key, on, fanId }) {
+    const theirs = (lists) => fanId == null || String(lists.fanId) === String(fanId);
     const change = (keys) => {
       const list = new Set(keys);
       if (on) list.add(key); else list.delete(key);
       return [...list];
     };
     const { [SESSION_WISHLIST]: kept } = await browser.storage.session.get(SESSION_WISHLIST);
-    if (kept?.keys) await browser.storage.session.set({ [SESSION_WISHLIST]: { ...kept, keys: change(kept.keys) } });
+    if (kept?.keys && theirs(kept)) await browser.storage.session.set({ [SESSION_WISHLIST]: { ...kept, keys: change(kept.keys) } });
     const { library } = await browser.storage.local.get("library");
-    if (!library) return { ok: false };
+    if (!library || !theirs(library)) return { ok: false };
     library.wishlist = change(library.wishlist);
     await browser.storage.local.set({ library });
     return { ok: true };
