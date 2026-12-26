@@ -17,6 +17,8 @@ html[data-bct-dark] #bct-dark-layer {
 /* <body> only with a picture: Discover's genre pages (2026-12-11) leave "background-image: ;"
    (empty) in its style, which turned the whole page back, so the layer made it light again. */
 html[data-bct-dark] :is(img, picture, video, canvas, iframe, embed, object, #fan-banner, .flag-icon),
+/* The genre picker's tiles ("manage genres"): their pictures come from Bandcamp's stylesheet. */
+html[data-bct-dark] .ui-dialog .genre.top-level > .content,
 html[data-bct-dark] :not(body)[style*="background-image"],
 html[data-bct-dark] body[style*="background-image"][style*="url("],
 html[data-bct-dark] :not(body)[style*="background: url"],
