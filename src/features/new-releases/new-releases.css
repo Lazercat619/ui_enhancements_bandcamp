@@ -229,9 +229,11 @@ html[data-bct-following-search] .bct-fs-bar { display: flex; align-items: center
    the button under the control, both in
    the row's flow rather than over the list. */
 html[data-bct-following-search] .bct-fg-side { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+/* Bandcamp's box around the button, moved with it: no layout of its own. */
+html[data-bct-following-search] .bct-fg-side > .bct-fg-manage-box { display: contents; }
 /* The button about a quarter less tall than Bandcamp's (44 px in its stylesheet's look): 33 px,
    its text centred. */
-html[data-bct-following-search] .bct-fg-side > .bct-fg-manage {
+html[data-bct-following-search] .bct-fg-side .bct-fg-manage {
   height: 33px !important; min-height: 0 !important; box-sizing: border-box !important;
   padding-top: 0 !important; padding-bottom: 0 !important; line-height: 1 !important;
   display: inline-flex !important; align-items: center; justify-content: center;
@@ -239,7 +241,7 @@ html[data-bct-following-search] .bct-fg-side > .bct-fg-manage {
 /* Lined up with the "new releases" tab above (the script sets the left margin): left-aligned. */
 html[data-bct-following-search] .bct-fg-side.bct-fg-side-aligned { align-items: flex-start; }
 html[data-bct-following-search] .bct-fg-side > .bct-fg-visibility,
-html[data-bct-following-search] .bct-fg-side > .bct-fg-manage {
+html[data-bct-following-search] .bct-fg-side .bct-fg-manage {
   position: static !important; float: none !important; margin: 0 !important; inset: auto !important; transform: none !important;
 }
 /* No gap between the sub-tabs (artists & labels, fans, genres) and the search row: Bandcamp

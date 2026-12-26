@@ -275,7 +275,10 @@
       if (found) {
         manage = found;
         manage.classList.add("bct-fg-manage");
-        side.append(manage);
+        // With its box: Bandcamp's click handler only answers to ".preference-container .open-prefs".
+        const holder = manage.closest(".preference-container");
+        holder?.classList.add("bct-fg-manage-box");
+        side.append(holder ?? manage);
       }
     }
     alignSide();
