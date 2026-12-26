@@ -50,8 +50,6 @@ button.link { background: none; border: none; padding: 0; color: var(--accent); 
 .error { color: var(--bad); }
 .notice { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 0.5rem 0.75rem; }
 .notice p { margin: 0; }
-#flagged-list { margin: 0.25rem 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
-#flagged-list li { font-family: ui-monospace, monospace; }
 .found { border: 2px solid var(--good); border-radius: 8px; padding: 0.5rem 0.75rem 0.75rem; }
 .player { display: block; border: 0; width: 100%; max-width: 700px; height: 470px; margin-top: 0.75rem; }
 .found strong { font-family: ui-monospace, monospace; font-size: 1.1em; }

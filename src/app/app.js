@@ -1,4 +1,4 @@
-import { extractCodes, mergeCodes, hasLookalikes, lookalikeVariants } from "../lib/codes.js";
+import { extractCodes, mergeCodes, lookalikeVariants } from "../lib/codes.js";
 import { runChecks, remainingCodes, describe } from "../lib/checker.js";
 import { createOcr } from "../lib/ocr.js";
 
@@ -15,7 +15,7 @@ const ui = {
   permission: el("permission"), grant: el("grant"),
   drop: el("drop"), dropHint: el("drop-hint"), file: el("file"), urlForm: el("url-form"), url: el("url"),
   ocrProgress: el("ocr-progress"), ocrText: el("ocr-text"),
-  codes: el("codes"), summary: el("summary"), flagged: el("flagged"), flaggedList: el("flagged-list"),
+  codes: el("codes"), summary: el("summary"),
   find: el("find"), all: el("all"), stop: el("stop"), run: el("run"),
   found: el("found"), foundCode: el("found-code"), redeem: el("redeem"), listen: el("listen"),
   player: el("player"), albumNote: el("album-note"),
@@ -32,7 +32,6 @@ Toolkit.follow("darkMode", (s) => document.documentElement.toggleAttribute("data
 // The list starts empty each time the page opens; only the retry setting is kept.
 const saved = await browser.storage.local.get({ retry: false });
 browser.storage.local.remove(["codesText", "unsure"]); // left by versions that kept the list
-let unsure = new Set(); // codes OCR was unsure of
 ui.codes.value = "";
 
 let saveTimer;
@@ -55,11 +54,7 @@ function setCodes(codes) {
 
 function listChanged() {
   const codes = currentCodes();
-  unsure = new Set(codes.filter((c) => unsure.has(c)));
   ui.summary.textContent = codes.length === 1 ? "1 code" : `${codes.length} codes`;
-  const flagged = codes.filter((c) => unsure.has(c) || hasLookalikes(c));
-  ui.flaggedList.replaceChildren(...flagged.map((c) => Object.assign(document.createElement("li"), { textContent: c })));
-  ui.flagged.hidden = flagged.length === 0;
   save();
 }
 
@@ -99,7 +94,6 @@ function readPictures(items) {
         }
         const before = currentCodes();
         const added = result.codes.filter((c) => !before.includes(c));
-        result.unsure.forEach((c) => unsure.add(c));
         setCodes(mergeCodes(before, result.codes));
         ocrStatus(result.codes.length === 0
           ? `No codes found in ${name}. A sharper or closer picture may help.`
