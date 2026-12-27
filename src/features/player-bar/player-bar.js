@@ -101,10 +101,10 @@
     svg.line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     .bar .mode.on { color: #1da0c3 !important; } /* over dark mode's button colour */
     input[type=range] { accent-color: #1da0c3; }
-    .queue { position: fixed; right: 12px; bottom: 68px; z-index: 2147483000; width: max-content; min-width: 360px; max-width: calc(100vw - 24px); max-height: 60vh; overflow: auto; box-sizing: border-box;
+    .queue { position: fixed; right: 12px; bottom: 68px; z-index: 2147483000; width: max-content; min-width: 360px; max-width: min(560px, calc(100vw - 24px)); max-height: 60vh; overflow: auto; box-sizing: border-box;
       background: #fff; color: #222; border: 1px solid #ddd; border-radius: 6px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2); padding: 8px 0;
       font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; }
-    .queue h3 { font-size: 12px; margin: 8px 12px 4px; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .queue h3 { font-size: 12px; margin: 8px 12px 4px; display: flex; justify-content: space-between; align-items: center; gap: 6px; min-height: 22px; } /* 22px: with or without its button */
     .queue h3 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .queue h3 button { width: 22px; height: 22px; font-size: 13px; }
     .queue ol { list-style: none; margin: 0; padding: 0; }
@@ -116,11 +116,13 @@
     .queue .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .queue .d { color: #888; flex: none; font-variant-numeric: tabular-nums; }
     .queue li.wait .t { color: #888; font-style: italic; }
+    /* A shuffled release on its own: its usual rows, each with a ✕. */
+    .queue li.one { align-items: center; padding-top: 1px; padding-bottom: 1px; }
+    .queue li.one button { width: 22px; height: 22px; font-size: 13px; flex: none; }
     .queue li.single { align-items: center; gap: 0; }
     .queue li.single .a { width: var(--artist-w, auto); flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .queue li.single .sep { flex: none; padding: 0 6px; color: #888; }
     .queue li.single .n { width: var(--num-w, auto); box-sizing: content-box; padding-right: 8px; font-variant-numeric: tabular-nums; }
-    .queue li.single .t { white-space: normal; overflow: visible; }
     .queue li.single .d { padding-left: 8px; width: var(--dur-w, auto); box-sizing: content-box; text-align: right; }
     .queue li.single button { width: 22px; height: 22px; font-size: 13px; flex: none;
       margin-left: calc(4px + (var(--x-w, 22px) - 22px) / 2); margin-right: calc((var(--x-w, 22px) - 22px) / 2); }
@@ -300,8 +302,38 @@
       tools.append(save);
     }
     if (tools.childElementCount) parts.push(tools);
+    const removeButton = (ri, name) => button("", `Remove ${name} from the queue`, "✕", (event) => {
+      event.stopPropagation();
+      send("remove", { r: ri });
+    });
+    const blocked = "The artist doesn't allow streaming this track";
+    // Nothing but one-track entries of one release (it was shuffled): its heading once and its
+    // usual rows, in queue order. A featured track queued on its own stays a one-track row.
+    const first = state.queue[0];
+    const oneRelease = Boolean(first?.key) && (state.queue.length > 1 || Boolean(first.was))
+      && state.queue.every((r) => r.key === first.key && r.pick != null && r.tracks.length === 1);
+    if (oneRelease) {
+      const head = el("h3");
+      head.append(el("span", null, `${first.artist} · ${first.title}`)); // no ✕: nothing removes them all at once
+      const list = el("ol");
+      state.queue.forEach((r, ri) => {
+        const t = r.tracks[0];
+        const read = "file" in t;
+        const li = el("li", `one${ri === state.at.r ? " now" : t.file === null ? " off" : ""}`);
+        li.title = t.file === null ? blocked : t.title;
+        li.append(
+          el("span", "n", read && t.n != null ? String(t.n) : ""),
+          el("span", "t", t.title),
+          el("span", "d", read ? PlayerData.time(t.d) : ""),
+          removeButton(ri, t.title),
+        );
+        if (t.file !== null) li.addEventListener("click", () => send("jump", { r: ri, t: 0 }));
+        list.append(li);
+      });
+      parts.push(head, list);
+    }
     let titled = false; // the column titles, once, over the first one-track row
-    state.queue.forEach((r, ri) => {
+    if (!oneRelease) state.queue.forEach((r, ri) => {
       // One track (shuffled, or a featured track from the feed or a discography page): one row,
       // "<Artist> - <Track Number> <Track Name>" (asked 2026-12-09). The number only once read:
       // a stub's is a placeholder.
@@ -309,17 +341,14 @@
         const t = r.tracks[0];
         const read = "file" in t;
         const li = el("li", `single${ri === state.at.r ? " now" : ""}${t.file === null ? " off" : ""}`);
-        li.title = t.file === null ? "The artist doesn't allow streaming this track" : `${r.artist} · ${r.title}`;
+        li.title = t.file === null ? blocked : [r.artist, t.title, r.title !== t.title ? r.title : null].filter(Boolean).join(" · ");
         li.append(
           el("span", "a", r.artist),
           el("span", "sep", "-"),
           el("span", "n", read && t.n != null ? String(t.n) : ""),
           el("span", "t", t.title),
           el("span", "d", read ? PlayerData.time(t.d) : ""),
-          button("", `Remove ${t.title} from the queue`, "✕", (event) => {
-            event.stopPropagation();
-            send("remove", { r: ri });
-          }),
+          removeButton(ri, t.title),
         );
         if (t.file !== null) li.addEventListener("click", () => send("jump", { r: ri, t: 0 }));
         const list = el("ol", "single");
@@ -350,7 +379,7 @@
       r.tracks.forEach((t, ti) => {
         const li = el("li", ri === state.at.r && ti === state.at.t ? "now" : t.file === null ? "off" : "");
         li.append(el("span", "n", String(t.n)), el("span", "t", t.title), el("span", "d", PlayerData.time(t.d)));
-        if (t.file === null) li.title = "The artist doesn't allow streaming this track";
+        if (t.file === null) li.title = blocked;
         else li.addEventListener("click", () => send("jump", { r: ri, t: ti }));
         list.append(li);
       });
@@ -365,7 +394,7 @@
   // duration and remove columns as wide as their widest too, the column titles included.
   // In pixels: the playing row is bold, so a width in ch would differ on it. Then the panel, as
   // wide as its content, is widened by its scrollbar, which that width doesn't count (else the
-  // longest track name wraps).
+  // longest track name is cut); never past the panel's max-width.
   function alignSingles() {
     const q = ui.queue;
     q.style.width = "";
