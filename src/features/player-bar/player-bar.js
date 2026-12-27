@@ -1498,14 +1498,19 @@
     if (!release || !wish.keys || wish.busy) return;
     const key = wish.keys.has(release) ? release : track && wish.keys.has(track) ? track : release;
     const on = !wish.keys.has(key);
+    // new-releases.js moves its heart (the stored library may not exist, so its change event
+    // isn't enough).
+    const tell = (value, saved) => document.dispatchEvent(new CustomEvent("bct-wishlist-changed", { detail: { key, on: value, saved, fanId: wish.fan } }));
     const show = (value) => {
       if (value) wish.keys.add(key); else wish.keys.delete(key);
       drawLinks();
+      tell(value, false);
     };
     wish.busy = true;
     show(on);
     try {
       await Wishlist.set({ fanId: wish.fan, key, bandId: null, url: r.url, on });
+      tell(on, true);
       browser.runtime.sendMessage({ type: "library:wishlisted", key, on }).catch(() => {});
     } catch (err) {
       show(!on);
@@ -1515,6 +1520,14 @@
       drawLinks();
     }
   }
+
+  // Your wishlist as the new releases tab just read it from Bandcamp: newer than the stored copy.
+  document.addEventListener("bct-wishlist-read", (event) => {
+    const { fanId, keys } = event.detail ?? {};
+    if (!keys || wish.fan == null || String(fanId) !== String(wish.fan)) return;
+    wish.keys = new Set(keys);
+    drawLinks();
+  });
 
   // Bandcamp's own Wishlist button on an album or track page (li#collect-item) must move the
   // bar's heart too (2026-12-24). Its click swaps the class wishlist / wishlisted at once, and

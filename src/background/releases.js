@@ -339,11 +339,28 @@
   // and the player bar's session copy, below).
   // One at a time: each reads the lists and writes them back, so two at once lost one's change.
   let wishlistSaving = Promise.resolve();
-  function setWishlisted(message) {
-    const mine = wishlistSaving.then(() => saveWishlisted(message));
+  const inWishlistTurn = (job) => {
+    const mine = wishlistSaving.then(job);
     wishlistSaving = mine.catch(() => {});
     return mine;
-  }
+  };
+  const setWishlisted = (message) => inWishlistTurn(() => saveWishlisted(message));
+
+  // Your whole wishlist, just read from Bandcamp by the new releases tab, replaces the stored
+  // copy: the library's when it's this fan's, else the session's.
+  const wishlistRead = ({ fanId, keys }) => inWishlistTurn(async () => {
+    if (!/^\d+$/.test(String(fanId)) || !Array.isArray(keys)) return { ok: false };
+    const { library } = await browser.storage.local.get("library");
+    if (String(library?.fanId) !== String(fanId)) {
+      await browser.storage.session.set({ [SESSION_WISHLIST]: { fanId, keys } });
+      return { ok: true };
+    }
+    const had = new Set(library.wishlist ?? []);
+    if (had.size !== keys.length || keys.some((key) => !had.has(key))) {
+      await browser.storage.local.set({ library: { ...library, wishlist: keys } });
+    }
+    return { ok: true };
+  });
 
   // A fanId, when sent (Bandcamp's own button, for the page's fan), limits the change to that
   // fan's lists.
@@ -415,6 +432,7 @@
       case "library:save": return saveLibrary(message);
       case "library:cancel": return libraryCancel(message);
       case "library:wishlisted": return setWishlisted(message);
+      case "library:wishlistRead": return wishlistRead(message);
       case "library:wishlistOnce": return wishlistOnce(message);
       case "frame:post": return framePost(message, sender);
       case "collection:item": return collectionItem(message);

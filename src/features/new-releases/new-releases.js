@@ -100,6 +100,7 @@
     fetching: false,
     lookingBack: false,
     wishlistKnown: false,
+    wishlistChanges: new Map(), // key -> on: changes made while the wishlist is being read
   };
   let ui = null;
   const storeKey = () => `newReleases:${state.fanId}`;
@@ -443,8 +444,11 @@
   });
 
   // Your whole wishlist, fresh each time the tab opens (usually one request: 500 per batch).
-  // Hearts show once it's known; until then (or if it fails) they're left out.
+  // Hearts show once it's known; until then (or if it fails) they're left out. The stored copy
+  // can be older, so the player bar and the background are given this one (2026-12-27): the bar
+  // said "♡ wishlist" for a release whose heart here was on.
   async function loadWishlist() {
+    state.wishlistChanges.clear();
     const keys = [];
     let token = null;
     for (;;) {
@@ -455,8 +459,14 @@
       await sleep(1000);
     }
     state.wishlist = new Set(keys);
+    for (const [key, on] of state.wishlistChanges) {
+      if (on) state.wishlist.add(key); else state.wishlist.delete(key);
+    }
     state.wishlistKnown = true;
     draw();
+    const read = { fanId: state.fanId, keys: [...state.wishlist] };
+    document.dispatchEvent(new CustomEvent("bct-wishlist-read", { detail: read }));
+    send({ type: "library:wishlistRead", ...read }).catch(() => {});
   }
 
   // Adds to the wishlist, or removes when it's already there; the heart changes at once and
@@ -485,6 +495,15 @@
     } finally {
       heart.disabled = false;
     }
+  }
+
+  // A wishlist change made outside this tab's own hearts (the player bar, another browser tab).
+  function followWishlist(key, on) {
+    if (!state.wishlistKnown) state.wishlistChanges.set(key, on);
+    if (on) state.wishlist.add(key); else state.wishlist.delete(key);
+    const kept = elements.get(key);
+    const heart = kept?.li.querySelector(".bct-nr-heart");
+    if (heart) paintHeart(heart, kept.item);
   }
 
   // ---- Dismiss ----
@@ -1518,6 +1537,29 @@
       if (area !== "local" || !changes.plays) return;
       state.plays = changes.plays.newValue ?? {};
       listenedChanged();
+    });
+    // The player bar's wishlist link. The tab's count and Bandcamp's grid change only once
+    // Bandcamp has accepted.
+    document.addEventListener("bct-wishlist-changed", (event) => {
+      const { key, on, saved, fanId } = event.detail ?? {};
+      if (!key || String(fanId) !== String(state.fanId)) return;
+      followWishlist(key, on);
+      if (!saved) return;
+      bumpWishlistTab(on ? 1 : -1);
+      const item = state.store.items?.[key];
+      if (item) showInWishlistGrid(item, on);
+    });
+    // Wishlist changes from other tabs. Only the difference is taken, as the stored list can be
+    // older than the one read when the tab opened.
+    browser.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local" || !changes.library) return;
+      const { oldValue, newValue } = changes.library;
+      if (!oldValue || !newValue) return;
+      if (String(oldValue.fanId) !== String(state.fanId) || String(newValue.fanId) !== String(state.fanId)) return;
+      const before = new Set(oldValue.wishlist ?? []);
+      const after = new Set(newValue.wishlist ?? []);
+      for (const key of after) if (!before.has(key)) followWishlist(key, true);
+      for (const key of before) if (!after.has(key)) followWishlist(key, false);
     });
     browser.storage.onChanged.addListener((changes, area) => {
       if (area !== "local" || !changes[FAVORITES_KEY]) return;
