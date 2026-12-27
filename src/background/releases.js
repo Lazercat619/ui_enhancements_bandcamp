@@ -35,12 +35,14 @@
     return "other";
   }
 
-  function fromApi(data) {
+  // url: the release page's address, when the answer or the request has it.
+  function fromApi(data, url) {
     const lite = data.package_details_lite ?? {};
     return {
       v: VERSION,
       fetched: Date.now(),
       type: data.type === "t" ? "t" : "a",
+      url: data.bandcamp_url || url || null,
       title: data.title ?? data.album_title ?? "",
       artist: data.tralbum_artist ?? data.band?.name ?? "",
       tracks: (data.tracks ?? []).map((t) => ({ n: t.track_num, title: t.title ?? "", d: t.duration ?? 0, id: t.track_id, s: t.is_streamable !== false })),
@@ -128,7 +130,7 @@
       const data = await response.json();
       if (data.error || !Array.isArray(data.tracks)) throw new Error(data.error_message || "no details");
       const old = entry;
-      entry = fromApi(data);
+      entry = fromApi(data, url || old?.url);
       // Supporters read before stay unless they're read again now (a rescan asks for them).
       if (old?.fans !== undefined && !(force && fans)) entry.fans = old.fans;
       network = true;

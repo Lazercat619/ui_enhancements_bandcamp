@@ -154,7 +154,7 @@ counts as other data.
 | Key | Kind | Contents |
 |---|---|---|
 | `features` | settings | every feature's settings |
-| `release:<key>` | cache (either kind) | release details (tracks, durations, price, date, physical editions, supporters `fans: { n, more }`) |
+| `release:<key>` | cache (either kind) | release details (tracks, durations, price, date, physical editions, supporters `fans: { n, more }`, and since 2026-12-27 `url`, the release page's address) |
 | `cacheUsed` | index | the day each cached entry was last used (`cache-expiry.js`, the only writer; pages report what they read from storage with `release:seen` or `cache:used`). Replaced `releaseSeen` and `visits` on 2026-12-10 |
 | `library` | cache (yours) | your owned and wishlisted keys, refreshed after 6 hours |
 | `collection:<fan>`, `wishlistview:<fan>`, `othercollection:<fan>`, `otherwishlist:<fan>` | cache (yours; another fan's: other) | the toolkit view's items (1.7 MB for 4,600 items), with your favorite track and comment on each (`ft`, `ftt`, `ftn`, `w`) |
@@ -167,13 +167,15 @@ counts as other data.
 | `order:<fan>`, `folders:<fan>`, `wishorder:<fan>`, `wishfolders:<fan>` | user data | custom orders and folders |
 | `marks` | user data | per release: `l` listened, `f` favorite (shared by every feature) |
 | `dislikedArtists` | user data | artists and labels you dislike, by band id (`shared/disliked.js`): the Discover and feed filters |
-| `favoriteArtists`, `browsedArtists`, `plays`, `genres`, `released`, `facts` | user data / index | favorite artists and artists ticked as browsed (`{ band id: { name, url, label, at } }`, at: when marked; as `dislikedArtists`); play counts; genre tags, release dates, lengths and prices read by scans |
+| `favoriteArtists`, `browsedArtists`, `plays`, `genres`, `released`, `facts` | user data / index | favorite artists and artists ticked as browsed (`{ band id: { name, url, label, at } }`, at: when marked; as `dislikedArtists`); play counts (`plays`: `{ key: { n, at, t, a, u, art } }`, n plays, the last at `at`; since 2026-12-27 also the release's title, artist, page address and picture, absent from older entries); genre tags, release dates, lengths and prices read by scans |
 | `player:state` | state | the player's queue and position |
 | `playlistBackup:<playlist id>` | user data | each playlist as it was before the extension's latest change to it (one per playlist), restored from the hub |
 | `subsonicLogin` (storage.session) | secret | your Subsonic login, in memory only (gone when Firefox closes; content scripts can't read storage.session) |
 | `lastfmSession` | secret | your Last.fm session key and user name (`{ key, name }`), from the hub's Connect; never logged or synced, sent only to ws.audioscrobbler.com; removed by Disconnect or when Last.fm says it was revoked |
 | `scrobbleQueue`, `lastfmStatus` | state | scrobbles not sent yet (at most a day old, 2,000); the last problem and how many were sent, for the hub |
-| `scanLock` (storage.session) | state | the tab holding the scan lock (`background/scan-lock.js`) |
+| `scanLock` (storage.session) | state | the tab holding the scan lock (`background/scan-lock.js`); a holder with `yields` (the Saved lists name lookups) is taken over by any request that doesn't yield |
+| `releaseNames` | index | names and addresses looked up for Saved lists rows missing either (`hub/release-names.js`): `{ key: { t, a, u, art } }`, or `{ none: ms }`, not asked again before then (30 days; a day after an HTTP 500); dropped when a removal there leaves the release in neither `plays` nor `marks` |
+| `releaseNamesNext` (storage.session) | state | no name lookup starts before this time, in any Saved lists tab |
 | `…State` (e.g. `collectionViewState`) | state | remembered sorts and filters |
 
 ## The persistent player
@@ -202,6 +204,16 @@ counts as other data.
 - **Play buttons** go through one decision, `PlayerData.playDecision`: the release playing
   toggles; one already queued is jumped to; otherwise it replaces a queue of one release, or asks
   (Clear queue and play / Add to end) when more are queued. Covered by unit tests.
+- **Shuffle and Repeat** (the bar's two buttons) are `player:state`'s `shuffle` and `repeat`
+  (null, "all", "one"), so every bar agrees; both carry over to a new queue and end when the
+  player is closed. Shuffle splits the queue into one entry per track (`PlayerData.shuffleTracks`)
+  and each entry notes its place (`was`), so turning it off restores the order
+  (`unshuffleTracks`) without a second copy of the queue in the state. Anything that replaces a
+  queue entry must keep `was` (`PlayerData.reread`, `withWas`), and anything that depends on the
+  queue's order works on `unshuffleTracks(...)` (growing lists, `playDecision`). The Player tab
+  reorders without touching the audio. What plays by itself next is `PlayerData.following`;
+  after a track that fails it's never the same one again, and repeat all goes round only once
+  until something plays.
 - **Seamless playback** (`docs/plan-seamless-playback.md`): the Player tab has two `<audio>`; the
   current one plays and the spare holds the next track, loaded 30 s before the end (`prepareNext`),
   which starts the moment the current one ends, or earlier with a crossfade (`startPrepared`,

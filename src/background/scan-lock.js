@@ -9,6 +9,9 @@
 // each holder has an id, so the page before's late "scan:end" doesn't free the newer one's lock.
 // The new releases tab's catch-up has a lock of its own ("feed", 2026-12-26): it can go on for an
 // hour, and shouldn't keep scans waiting.
+// A holder that asked with `yields` (the Saved lists name lookups, one request at a time) doesn't
+// refuse a scan: any other tab's request that doesn't yield takes the lock over. Another yielding
+// one waits, as anyone else would.
 (() => {
   const KEYS = { scan: "scanLock", feed: "feedLock" };
   const keyOf = (lock) => KEYS[lock] ?? KEYS.scan;
@@ -27,8 +30,8 @@
     const key = keyOf(message.lock);
     return inTurn(async () => {
       const h = await holder(key);
-      if (live(h) && h.tabId !== tabId) return { busy: { what: h.what, title: h.title, url: h.url } };
-      await browser.storage.session.set({ [key]: { tabId, id: message.id ?? null, what: message.what ?? "", title: message.title ?? "", url: message.url ?? "", at: Date.now() } });
+      if (live(h) && h.tabId !== tabId && !(h.yields && !message.yields)) return { busy: { what: h.what, title: h.title, url: h.url } };
+      await browser.storage.session.set({ [key]: { tabId, id: message.id ?? null, what: message.what ?? "", title: message.title ?? "", url: message.url ?? "", at: Date.now(), ...(message.yields ? { yields: true } : {}) } });
       return { ok: true };
     });
   }

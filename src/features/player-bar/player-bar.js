@@ -38,13 +38,17 @@
 
   // The play/pause icon is drawn, not a text glyph: a font's ▶ sits off centre in a round button.
   const ICONS = { play: "M8 5v14l11-7z", pause: "M6 5h4v14H6zM14 5h4v14h-4z" };
+  // Shuffle and repeat are line drawings, as in Bandcamp's app; repeat one has a small 1 inside.
+  const LOOP = "M10 18H8A6 6 0 0 1 8 6h8a6 6 0 0 1 0 12h-2M17 15l-3 3 3 3";
+  const LINES = { shuffle: "M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5", repeat: LOOP, repeatOne: `${LOOP}M10.5 10.5L12.5 9v6` };
   function setIcon(b, name) {
     const NS = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(NS, "svg");
     svg.setAttribute("viewBox", "0 0 24 24");
     svg.setAttribute("aria-hidden", "true");
     const path = document.createElementNS(NS, "path");
-    path.setAttribute("d", ICONS[name]);
+    path.setAttribute("d", ICONS[name] ?? LINES[name]);
+    if (name in LINES) svg.classList.add("line");
     svg.append(path);
     b.replaceChildren(svg);
   }
@@ -88,11 +92,14 @@
     button:focus-visible { outline: 2px solid #1da0c3; }
     .play { width: 36px; height: 36px; font-size: 18px; background: rgba(127, 127, 127, 0.15); }
     .play svg { width: 20px; height: 20px; fill: currentColor; display: block; }
-    .seek { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 120px; }
-    .seek input { flex: 1; }
+    .seek { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 180px; }
+    .seek input { flex: 1; min-width: 0; } /* else its own width spills over the volume when narrow */
     .time { font-variant-numeric: tabular-nums; color: #666; font-size: 12px; flex: none; }
     .vol { width: 80px; flex: none; }
     .msg { color: #c0392b; font-size: 12px; max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mode svg { width: 18px; height: 18px; display: block; }
+    svg.line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .bar .mode.on { color: #1da0c3 !important; } /* over dark mode's button colour */
     input[type=range] { accent-color: #1da0c3; }
     .queue { position: fixed; right: 12px; bottom: 68px; z-index: 2147483000; width: max-content; min-width: 360px; max-width: calc(100vw - 24px); max-height: 60vh; overflow: auto; box-sizing: border-box;
       background: #fff; color: #222; border: 1px solid #ddd; border-radius: 6px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2); padding: 8px 0;
@@ -162,6 +169,9 @@
     info.append(title, sub, links);
     // The cover, title and artist scroll to the item playing when it's on this page.
     for (const link of [artLink, title, sub]) link.addEventListener("click", scrollToPlaying);
+    const shuffle = button("mode", "Shuffle", null, () => send("shuffle"));
+    setIcon(shuffle, "shuffle");
+    const repeat = button("mode", "Repeat: off", null, () => send("repeat"));
     const prev = button("", "Previous", "⏮", () => send("prev"));
     const play = button("play", "Play", null, () => send("toggle"));
     setIcon(play, "play");
@@ -188,19 +198,12 @@
     vol.addEventListener("input", () => send("volume", { volume: Number(vol.value) }));
     const queueButton = button("", "Queue", "☰", () => { queue.hidden = !queue.hidden; drawQueue(); });
     const close = button("", "Close the player (stops the music)", "✕", () => send("stop"));
-    bar.append(artLink, info, prev, play, next, seek, msg, vol, queueButton, close);
+    bar.append(artLink, info, shuffle, prev, play, next, repeat, seek, msg, vol, queueButton, close);
     const queue = el("div", "queue");
     queue.hidden = true;
     shadow.append(style, bar, queue);
-    // Space plays or pauses while the bar has focus.
-    bar.addEventListener("keydown", (event) => {
-      if (event.key === " " && event.target.tagName !== "INPUT") {
-        event.preventDefault();
-        send("toggle");
-      }
-    });
     (document.body ?? root).append(host);
-    ui = { host, bar, art, artLink, title, sub, links, buy, heartSep, heart, play, range, elapsed, total, msg, vol, queue, isDragging: () => dragging };
+    ui = { host, bar, art, artLink, title, sub, links, buy, heartSep, heart, shuffle, repeat, play, range, elapsed, total, msg, vol, queue, isDragging: () => dragging };
   }
 
   function showError(text) {
@@ -235,6 +238,7 @@
     setIcon(ui.play, state.playing ? "pause" : "play");
     ui.play.title = state.playing ? "Pause" : "Play";
     ui.play.setAttribute("aria-label", ui.play.title);
+    drawModes();
     ui.vol.value = String(state.volume ?? 1);
     ui.msg.textContent = state.error ? `⚠ ${state.error}` : "";
     ui.range.max = String(Math.max(1, Math.round(t?.d ?? 0)));
@@ -243,6 +247,16 @@
     if (!ui.queue.hidden) drawQueue();
     clearInterval(tick);
     tick = state.playing ? setInterval(updatePosition, 500) : null;
+  }
+
+  function drawModes() {
+    ui.shuffle.classList.toggle("on", Boolean(state.shuffle));
+    ui.shuffle.setAttribute("aria-pressed", String(Boolean(state.shuffle)));
+    const repeat = state.repeat ?? null;
+    ui.repeat.classList.toggle("on", Boolean(repeat));
+    ui.repeat.title = `Repeat: ${repeat ?? "off"}`;
+    ui.repeat.setAttribute("aria-label", ui.repeat.title);
+    setIcon(ui.repeat, repeat === "one" ? "repeatOne" : "repeat");
   }
 
   function updatePosition() {
@@ -277,17 +291,6 @@
     if (!ui || ui.queue.hidden || !state) return;
     const parts = [];
     const tools = el("div", "tools");
-    const one = state.queue.length === 1 && (PlayerData.isRead(state.queue[0]) || state.queue[0].pick != null) ? state.queue[0] : null;
-    if (state.queue.length > 1 || (state.queue.length === 1 && (!one || one.tracks.length > 1))) {
-      const shuffle = button("", "Every track of the queue in random order (the track playing now stays first)", "Shuffle", async () => {
-        shuffle.disabled = true;
-        shuffle.textContent = "Shuffling…";
-        await send("shuffle");
-        shuffle.disabled = false;
-        shuffle.textContent = "Shuffle";
-      });
-      tools.append(shuffle);
-    }
     // Not for a queue all from the music feed, discography pages, Discover or the new releases
     // tab: not your releases. Unless the hub allows adding tracks you don't own
     // (html[data-bct-playlists-any], playlists.js; asked 2026-12-19).
@@ -454,7 +457,7 @@
     const box = el("div", "ask");
     box.setAttribute("role", "dialog");
     box.setAttribute("aria-label", "Play now or add to the queue");
-    const n = state.queue.length;
+    const n = PlayerData.unshuffleTracks(state.queue, state.at).queue.length; // releases, shuffled or not
     const kind = state.queue.every((r) => r.key?.startsWith("a")) ? "albums" : "releases";
     const text = el("p", null, `Your queue has ${n.toLocaleString()} ${kind}.`);
     let timer = null;
@@ -497,6 +500,29 @@
     closeAsk = () => close(false);
     clear.focus();
   }
+
+  // ---- Space plays or pauses, instead of scrolling, while the bar is shown ----
+  // On window, bubbling: whatever on the page takes Space first has had its turn. In the bar it
+  // always plays or pauses, the sliders and buttons too.
+
+  let swallowSpaceUp = false;
+  window.addEventListener("keydown", (event) => {
+    if (event.key !== " ") return;
+    swallowSpaceUp = false;
+    if (!enabled || !ui?.host.isConnected) return;
+    if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.defaultPrevented || event.isComposing) return;
+    const path = event.composedPath();
+    if (!path.includes(ui.bar) && PlayerData.usesSpace(path)) return;
+    event.preventDefault();
+    swallowSpaceUp = true;
+    if (!event.repeat) send("toggle"); // held down: once, and still no scrolling
+  });
+  // And its release: a focused button may click on keyup though the keydown was prevented.
+  window.addEventListener("keyup", (event) => {
+    if (event.key !== " " || !swallowSpaceUp) return;
+    swallowSpaceUp = false;
+    event.preventDefault();
+  });
 
   // ---- Bandcamp's own play buttons play in the bar ----
   // While the player is on, the big play button and the track list's play buttons on album and
@@ -924,7 +950,8 @@
   async function appendGrown() {
     if (!enabled || !grow || growSending) return;
     const { tail } = grow;
-    const last = state?.queue?.at(-1);
+    // In the order from before shuffling: shuffled, the queue's last entry is any one.
+    const last = state?.queue && PlayerData.unshuffleTracks(state.queue, state.at).queue.at(-1);
     if (!last || last.from !== tail.from || !sameItem(last, tail)) return;
     const list = grow.list();
     const i = list.findIndex((x) => sameItem(x, tail));

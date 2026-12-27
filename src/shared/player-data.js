@@ -204,6 +204,10 @@
 
   const playable = (release, t) => Boolean(release?.tracks?.[t]?.file);
 
+  // Shuffled (shuffleTracks), a release's tracks are entries of their own: whose release is this
+  // entry's? null when it isn't one of them.
+  const splitFrom = (entry) => (entry?.was?.t != null ? entry.was.o : null);
+
   // The next track to play after `at`, skipping tracks that can't be streamed; across releases
   // when `continueQueue`. null at the end.
   function next(queue, at, continueQueue = true) {
@@ -211,6 +215,12 @@
     for (;;) {
       t += 1;
       if (t >= (queue[r]?.tracks.length ?? 0)) {
+        // Shuffled, with continueQueue off: on through the rest of the release's own tracks.
+        const own = continueQueue ? null : splitFrom(queue[r]);
+        if (own != null) {
+          const i = queue.findIndex((x, n) => n > r && splitFrom(x) === own && playable(x, 0));
+          return i < 0 ? null : { r: i, t: 0 };
+        }
         if (!continueQueue || r + 1 >= queue.length) return null;
         r += 1;
         t = 0;
@@ -267,6 +277,10 @@
     if (pick == null) return withFrom(release, from);
     return withFrom(picked(release, pick), from);
   }
+  // `was`: a shuffled entry's place in the original order (shuffleTracks), kept when it's read.
+  const withWas = (entry, was) => (was ? { ...entry, was } : entry);
+  // A queue entry read again from its `release`.
+  const reread = (old, release) => withWas(onlyPicked(release, old.pick, old.from), old.was);
   function picked(release, pick) {
     const id = pick === "featured" ? release.featured : pick;
     const found = id != null ? release.tracks.filter((t) => String(t.id) === String(id)) : [];
@@ -308,22 +322,52 @@
     return Boolean(entry?.url && item?.url && samePage(entry.url, item.url));
   }
 
+  // Repeat (the bar's button): off -> all (the queue) -> one (the track) -> off.
+  const nextRepeat = (repeat) => (repeat === "all" ? "one" : repeat === "one" ? null : "all");
+
+  // What plays by itself after `at`: with "one" the same track; else next(), and with "all" round
+  // to the first track again at the end (with continueQueue off: of the release playing). null:
+  // stop.
+  function following(queue, at, continueQueue = true, repeat = null) {
+    if (!queue?.length || !at) return null;
+    if (repeat === "one") return { r: at.r, t: at.t };
+    const found = next(queue, at, continueQueue);
+    if (found || repeat !== "all") return found;
+    const own = splitFrom(queue[at.r]);
+    for (const [r, release] of queue.entries()) {
+      if (!continueQueue && r !== at.r && (own == null || splitFrom(release) !== own)) continue;
+      if (!release?.tracks.length) continue;
+      // Not next() from t -1: that skips an unread first entry, which counts as playable.
+      if (!release.tracks.some((x) => "file" in x)) return { r, t: 0 };
+      const t = firstPlayable(release);
+      if (t != null) return { r, t };
+    }
+    return null;
+  }
+
   // Shuffle (asked 2026-12-09): every track of the queue in random order, each its own entry (a
   // release with only that track, pick = its id, as a track queued from the feed), the track
   // playing first (it keeps playing). Releases whose tracks aren't read yet (isRead false, pick
-  // null) can't be split: they stay whole, after the shuffled tracks. Returns { queue (a new
-  // array), at }. Fisher–Yates; `random` is the caller's (tests pass their own).
+  // null) can't be split: they stay whole, after the shuffled tracks. Each entry gets `was`, what
+  // unshuffleTracks needs to put the order back, rather than the state keeping a second queue:
+  // { o: its entry's place, t: the track's, n: the entry's track count, pick: the entry's pick }
+  // (a whole one only { o }). Returns { queue (a new array), at }. Fisher–Yates; `random` is the
+  // caller's (tests pass their own).
   function shuffleTracks(queue, at, random = Math.random) {
+    // Shuffled already: from the original order, or `was` would record the shuffled one.
+    if (queue?.some((r) => r.was)) ({ queue, at } = unshuffleTracks(queue, at));
     const singles = [];
     const whole = [];
     let now = null;
     (queue ?? []).forEach((r, ri) => {
       if (!isRead(r) && r.pick == null) {
-        whole.push(r);
+        const entry = { ...r, was: { o: ri } };
+        if (ri === at?.r) now = entry;
+        else whole.push(entry);
         return;
       }
       r.tracks.forEach((t, ti) => {
-        const entry = { ...r, pick: t.id != null ? String(t.id) : r.pick, tracks: [t] };
+        const entry = { ...r, pick: t.id != null ? String(t.id) : r.pick, tracks: [t], was: { o: ri, t: ti, n: r.tracks.length, pick: r.pick ?? null } };
         if (ri === at?.r && ti === at?.t) now = entry;
         else singles.push(entry);
       });
@@ -333,7 +377,41 @@
       [singles[i], singles[j]] = [singles[j], singles[i]];
     }
     if (!now) return { queue: [...singles, ...whole], at: { r: 0, t: 0 } };
-    return { queue: [now, ...singles, ...whole], at: { r: 0, t: 0 } };
+    return { queue: [now, ...singles, ...whole], at: { r: 0, t: now.was.t == null ? at.t : 0 } };
+  }
+
+  // The order from before shuffleTracks; the track playing stays the one playing. A release with
+  // tracks removed since stays as its remaining tracks, one each: merged, the next read of its
+  // page would bring the removed ones back and move the places. Entries added since (no `was`) go
+  // at the end. Returns { queue (a new array), at }.
+  function unshuffleTracks(queue, at) {
+    const playing = queue?.[at?.r];
+    const groups = new Map();
+    const added = [];
+    for (const entry of queue ?? []) {
+      if (!entry.was) added.push(entry);
+      else if (groups.has(entry.was.o)) groups.get(entry.was.o).push(entry);
+      else groups.set(entry.was.o, [entry]);
+    }
+    const out = [];
+    let now = null;
+    const keep = (entry) => {
+      if (entry === playing) now = { r: out.length, t: at.t };
+      const { was, ...rest } = entry;
+      out.push(was ? rest : entry);
+    };
+    for (const o of [...groups.keys()].sort((a, b) => a - b)) {
+      const items = groups.get(o).sort((a, b) => a.was.t - b.was.t);
+      const { was: { t, n, pick }, ...first } = items[0];
+      if (t == null || items.length !== n) {
+        items.forEach(keep);
+        continue;
+      }
+      if (items.includes(playing)) now = { r: out.length, t: items.indexOf(playing) };
+      out.push({ ...first, pick, tracks: items.flatMap((x) => x.tracks) });
+    }
+    added.forEach(keep);
+    return { queue: out, at: now ?? { r: 0, t: 0 } };
   }
 
   // Before shuffling: each whole release not read yet, read with `read(entry)` (→ a release or
@@ -344,7 +422,7 @@
     const work = async () => {
       for (let i = todo.shift(); i !== undefined; i = todo.shift()) {
         const got = await Promise.resolve().then(() => read(out[i])).catch(() => null);
-        if (got?.tracks?.length) out[i] = withFrom(got, out[i].from);
+        if (got?.tracks?.length) out[i] = withWas(withFrom(got, out[i].from), out[i].was);
       }
     };
     await Promise.all(Array.from({ length: Math.min(lanes, todo.length) }, work));
@@ -376,6 +454,20 @@
   // queue" when only one of its tracks is (a featured track from the feed or the wishlist): it's
   // played as a release not queued. (A single track's release is whole either way.)
   function playDecision(queue, at, clicked) {
+    if (!queue?.some((x) => x.was)) return decide(queue, at, clicked);
+    // Shuffled: decided on the original order (the album playing is still that album, and one
+    // release queued is still one), then a jump goes to where that track is now.
+    const back = unshuffleTracks(queue, at);
+    const decision = decide(back.queue, back.at, clicked);
+    if (!decision.jump) return decision;
+    const { tracks } = back.queue[decision.jump.r];
+    const whole = queue.findIndex((x) => x.tracks === tracks);
+    if (whole >= 0) return { jump: { r: whole, t: decision.jump.t } };
+    const track = tracks[decision.jump.t] ?? tracks[0];
+    const r = queue.findIndex((x) => x.tracks.includes(track));
+    return { jump: { r, t: queue[r].tracks.indexOf(track) } };
+  }
+  function decide(queue, at, clicked) {
     if (!queue?.length) return "replace";
     const partOf = (x) => x.pick != null && clicked.pick == null && !isTrackRelease(x) && !isTrackRelease(clicked);
     // clicked.only: that one track and nothing more (the feed's cover with its track lists off,
@@ -419,8 +511,12 @@
   // collection toolkit view sorts by them). Long enough: 30 seconds, or half of a shorter track.
   const PLAYS_KEY = "plays";
   const playedEnough = (seconds, duration) => seconds >= Math.min(30, duration > 0 ? duration / 2 : 30);
-  function addPlay(plays, key, now = Date.now()) {
-    return { ...plays, [key]: { n: (plays?.[key]?.n ?? 0) + 1, at: now } };
+  // With `release` (the queue entry played), its title, artist, address and picture are kept too
+  // (t, a, u, art), to name it in the Recently played list; a missing one leaves what was there.
+  function addPlay(plays, key, now = Date.now(), release = null) {
+    const was = plays?.[key];
+    const names = Object.entries({ t: release?.title, a: release?.artist, u: release?.url, art: release?.art }).filter(([, v]) => v);
+    return { ...plays, [key]: { ...was, ...Object.fromEntries(names), n: (was?.n ?? 0) + 1, at: now } };
   }
 
   // Seamless playback and crossfade (docs/plan-seamless-playback.md). The Player tab loads the next
@@ -431,9 +527,9 @@
   const PREPARE_AHEAD = 30;
   const CROSSFADE_DEFAULT = 4; // seconds, as in settings.js (player.crossfadeSeconds)
   const shouldPrepare = (timeLeft, fadeSeconds = 0) => Number.isFinite(timeLeft) && timeLeft <= PREPARE_AHEAD + fadeSeconds;
-  function preparedMatches(queue, at, continueQueue, prepared) {
+  function preparedMatches(queue, at, continueQueue, prepared, repeat = null) {
     if (!prepared || !queue?.length || !at) return false;
-    const n = next(queue, at, continueQueue);
+    const n = following(queue, at, continueQueue, repeat);
     return Boolean(n) && queue[n.r] === prepared.release && firstPlayable(queue[n.r], n.t) === prepared.t;
   }
   // The crossfade's length in seconds for one track change, 0 for none: when it's off, between
@@ -454,10 +550,18 @@
     return { from: round(Math.cos((p * Math.PI) / 2) * volume), to: round(Math.sin((p * Math.PI) / 2) * volume) };
   }
 
+  // Does a key event's composedPath() include something that uses Space itself? The player bar
+  // leaves Space to it. Not plain links: Space on one only scrolls the page.
+  const SPACE_USERS = "input, textarea, select, button, summary, audio, video, iframe, embed, object, " +
+    ["button", "checkbox", "radio", "switch", "tab", "menuitem", "menuitemcheckbox", "menuitemradio", "option", "combobox", "listbox",
+      "textbox", "searchbox", "slider", "spinbutton", "treeitem"].map((role) => `[role="${role}"]`).join(", ");
+  // The path also holds shadow roots, the document and the window, which have no matches().
+  const usesSpace = (path) => path.some((node) => Boolean(node.isContentEditable || node.matches?.(SPACE_USERS)));
+
   globalThis.PlayerData = {
     PREPARE_AHEAD, CROSSFADE_DEFAULT, shouldPrepare, preparedMatches, crossfadeLength, fadeVolumes,
     releaseFromHtml, releaseFromTralbum, releaseFromPlayerData, readTracklist, withOwnedTracks, artistMusicUrl, next, previous, firstPlayable, positionNow, time, pickedStub, onlyPicked, PLAYS_KEY, playedEnough, addPlay,
     nearCap, statPhases, statParams, captureUrl,
-    samePage, isRead, entryFor, appendNew, shuffleTracks, readAll, playDecision, withFrom,
+    samePage, isRead, entryFor, appendNew, shuffleTracks, unshuffleTracks, readAll, playDecision, withFrom, withWas, reread, nextRepeat, following, usesSpace,
   };
 })();

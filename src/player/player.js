@@ -12,7 +12,7 @@
   let audio = elements[0];
   const spare = () => (audio === elements[0] ? elements[1] : elements[0]);
   const now = document.getElementById("now");
-  let state = null; // { queue, at, playing, pos, posAt, volume, error }
+  let state = null; // { queue, at, playing, pos, posAt, volume, error, shuffle, repeat: null | "all" | "one" }
   let fileTimes = new Map(); // release key -> when its stream addresses were read
   let continueQueue = true;
   let options = {}; // the hub's player settings: seamless, crossfade, crossfadeSeconds, crossfadeSkipAlbum
@@ -21,6 +21,9 @@
   let trackSerial = 0; // counts track starts, so the next track is prepared once per track
   let preparedFor = -1; // the trackSerial preparing was last tried for
   let fade = null; // { old, timer } while a crossfade runs
+  let shuffleRun = 0; // a new one for each shuffle, shuffle off and new queue: older reads do nothing
+  let layout = 0; // counts reorderings, so a track being read is found again
+  let wrapped = false; // repeat all went round after a failure, and nothing has played since
   let saving = Promise.resolve();
   let shown = false; // the tab has been drawn in front once (sendReady), so its audio can start
   // Play counts (PlayerData.addPlay): time listened to the current track, not counting seeks.
@@ -39,10 +42,11 @@
     if (play) browser.runtime.sendMessage({ type, play }).catch(() => {});
   }
 
-  function countPlay(key) {
+  // `played`: the release as it is now; the write is queued and the track may change before it.
+  function countPlay(key, played) {
     counting = counting.then(async () => {
       const { [PlayerData.PLAYS_KEY]: plays = {} } = await browser.storage.local.get(PlayerData.PLAYS_KEY);
-      await browser.storage.local.set({ [PlayerData.PLAYS_KEY]: PlayerData.addPlay(plays, key) });
+      await browser.storage.local.set({ [PlayerData.PLAYS_KEY]: PlayerData.addPlay(plays, key, Date.now(), played) });
     }).catch(() => {});
   }
 
@@ -84,15 +88,17 @@
 
   // The release at queue index r with fresh stream addresses.
   async function fresh(r) {
-    const read = await freshEntry(state.queue[r]);
-    state.queue[r] = read;
+    const old = state.queue[r];
+    const read = await freshEntry(old);
+    const i = state?.queue?.indexOf(old) ?? -1; // shuffled or changed while reading
+    if (i >= 0) state.queue[i] = read;
     return read;
   }
   // The same for a queue entry, without putting it in the queue: `old` itself while its addresses
   // are new enough.
   async function freshEntry(old) {
     if (old.tracks.some((t) => t.file) && Date.now() - (fileTimes.get(old.key) ?? 0) < STALE) return old;
-    const read = PlayerData.onlyPicked(await readRelease(old.url, old.key), old.pick, old.from);
+    const read = PlayerData.reread(old, await readRelease(old.url, old.key));
     fileTimes.set(read.key, Date.now());
     return read;
   }
@@ -142,7 +148,7 @@
         for (const [id, got] of read.filter(Boolean)) {
           const i = state.queue.findIndex((r) => needsFill(r) && stubId(r) === id);
           if (i >= 0) {
-            state.queue[i] = got;
+            state.queue[i] = PlayerData.withWas(got, state.queue[i].was);
             changed = true;
           }
         }
@@ -230,6 +236,8 @@
     preparedFor = -1;
   }
 
+  const comesNext = (candidate) => PlayerData.preparedMatches(state.queue, state.at, continueQueue, candidate, state.repeat);
+
   // Loads the track that comes next in the spare, once per track (trackSerial). A release not
   // read yet, or with old stream addresses, is read first. If anything fails, nothing is
   // prepared and the track change is made as without it (playAt).
@@ -237,7 +245,7 @@
     if (fade || preparing || preparedFor === trackSerial || !state?.queue?.length) return;
     if (!options.seamless && !options.crossfade) return;
     preparedFor = trackSerial;
-    const n = PlayerData.next(state.queue, state.at, continueQueue);
+    const n = PlayerData.following(state.queue, state.at, continueQueue, state.repeat);
     if (!n) return;
     const token = {};
     preparing = token;
@@ -251,7 +259,7 @@
       const t = PlayerData.firstPlayable(read, n.t);
       if (t == null) return; // nothing to stream in it: playAt skips it when it gets there
       const candidate = { release: read, t };
-      if (!PlayerData.preparedMatches(state.queue, state.at, continueQueue, candidate)) return;
+      if (!comesNext(candidate)) return;
       const el = spare();
       el.volume = state.volume ?? 1;
       el.src = read.tracks[t].file;
@@ -320,10 +328,12 @@
     dropPrepared(); // not what plays now: prepared again near this track's end
     state.at = at;
     state.error = null;
+    const seen = layout;
     let r = await fresh(at.r);
+    if (seen !== layout) return playAt(state.at, pos); // shuffled meanwhile: state.at moved with it
     let t = PlayerData.firstPlayable(r, at.t);
     if (t == null) {
-      const after = PlayerData.next(state.queue, { r: at.r, t: r.tracks.length - 1 }, continueQueue);
+      const after = afterFailure({ r: at.r, t: r.tracks.length - 1 });
       if (!after) return stopAtEnd("Nothing in this release can be streamed.");
       return playAt(after);
     }
@@ -333,6 +343,51 @@
     audio.volume = state.volume ?? 1;
     trackStarted(pos);
     await startPlaying();
+  }
+
+  // What comes after a track that can't be played: never that one again for repeat one, and with
+  // repeat all round to the start only once until something plays, so a queue that's offline or
+  // can't be streamed doesn't make requests for ever.
+  function afterFailure(from) {
+    const at = PlayerData.next(state.queue, from, continueQueue);
+    if (at || state.repeat !== "all" || wrapped) return at;
+    wrapped = true;
+    return PlayerData.following(state.queue, from, continueQueue, "all");
+  }
+
+  // A new queue: with shuffle on, the track asked for plays first and the rest is shuffled behind
+  // it, without holding up the answer.
+  async function playNew(at) {
+    shuffleRun += 1;
+    const { queue } = state;
+    try {
+      await playAt(at);
+    } finally {
+      if (state?.shuffle && state.queue === queue) shuffleQueue().catch(() => {});
+    }
+  }
+
+  async function shuffleQueue() {
+    const run = ++shuffleRun;
+    const read = await PlayerData.readAll(state.queue, async (r) => {
+      if (run !== shuffleRun) return null;
+      const got = await readRelease(r.url, r.key);
+      fileTimes.set(got.key, Date.now());
+      return got;
+    });
+    if (run !== shuffleRun || !state?.queue?.length) return; // off, stopped or a new queue
+    // The queue may have changed while reading: shuffle what's in it now, read where it could be.
+    const byKey = new Map(read.filter(PlayerData.isRead).map((r) => [r.key, r]));
+    const current = state.queue.map((r) => (!PlayerData.isRead(r) && r.pick == null && byKey.has(r.key) ? PlayerData.withWas(byKey.get(r.key), r.was) : r));
+    await reorder(PlayerData.shuffleTracks(current, state.at));
+  }
+
+  // The same track goes on playing; what was loaded ahead may not come next any more.
+  function reorder({ queue, at }) {
+    Object.assign(state, { queue, at });
+    layout += 1;
+    dropPrepared();
+    return save();
   }
 
   function stopAtEnd(message = null) {
@@ -357,7 +412,7 @@
       }
       state = { ...(state ?? {}), queue: [r], at: { r: 0, t: track }, volume: state?.volume ?? 1 };
       audio.volume = state.volume;
-      await playAt({ r: 0, t: track });
+      await playNew({ r: 0, t: track });
     },
     // One track of each release in `list` (PlayerData.pickedStub), starting at index `at`; `first`:
     // that release already read (by the background while this tab opened).
@@ -370,7 +425,7 @@
       }
       state = { ...(state ?? {}), queue, at: { r: at, t: 0 }, volume: state?.volume ?? 1 };
       audio.volume = state.volume;
-      await playAt({ r: at, t: 0 });
+      await playNew({ r: at, t: 0 });
     },
     // Add to the end of the queue (docs/plan-queue-albums.md): `list` of releases already read (an
     // album page's) or items to read when their turn comes ({ url, key, title, artist, art, pick };
@@ -400,7 +455,7 @@
       } else if (queue.length) {
         state = { ...(state ?? {}), queue, at: { r: 0, t: 0 }, volume: state?.volume ?? 1 };
         audio.volume = state.volume;
-        await playAt({ r: 0, t: 0 });
+        await playNew({ r: 0, t: 0 });
       }
       return { added, skipped };
     },
@@ -424,7 +479,8 @@
       audio.pause();
     },
     async next() {
-      const at = state && PlayerData.next(state.queue, state.at, true);
+      // Repeat one doesn't hold Next on the track.
+      const at = state && PlayerData.following(state.queue, state.at, true, state.repeat === "all" ? "all" : null);
       if (at) await playAt(at);
     },
     async prev() {
@@ -467,22 +523,29 @@
       if (r < state.at.r) state.at.r -= 1;
       await save();
     },
-    async shuffle() {
+    async shuffle({ on } = {}) {
       if (!state?.queue?.length) return;
-      const read = await PlayerData.readAll(state.queue, async (r) => {
-        const got = await readRelease(r.url, r.key);
-        fileTimes.set(got.key, Date.now());
-        return got;
-      });
-      if (!state?.queue?.length) return; // stopped while reading
-      markPosition();
-      // The queue may have changed while reading: shuffle what's in it now, read where it could be.
-      const byKey = new Map(read.filter(PlayerData.isRead).map((r) => [r.key, r]));
-      const now = state.queue.map((r) => (!PlayerData.isRead(r) && r.pick == null && byKey.has(r.key) ? byKey.get(r.key) : r));
-      ({ queue: state.queue, at: state.at } = PlayerData.shuffleTracks(now, state.at));
+      const want = on ?? !state.shuffle;
+      if (!want) {
+        shuffleRun += 1;
+        state.shuffle = false;
+        return reorder(PlayerData.unshuffleTracks(state.queue, state.at));
+      }
+      if (state.shuffle && state.queue.some((r) => r.was)) return; // done already
+      state.shuffle = true;
+      await save(); // the button lights while the releases are read
+      await shuffleQueue();
+    },
+    async repeat() {
+      if (!state) return;
+      state.repeat = PlayerData.nextRepeat(state.repeat);
+      // What's loaded ahead may not come next now, or there's something to load where there was
+      // nothing.
+      if (!prepared || !comesNext(prepared)) dropPrepared();
       await save();
     },
     async stop() {
+      shuffleRun += 1;
       finishFade();
       dropPrepared();
       audio.pause();
@@ -500,7 +563,10 @@
   };
   for (const el of elements) {
     el.addEventListener("error", () => {
-      if (prepared?.el === el && el !== audio) dropPrepared();
+      if (prepared?.el !== el || el === audio) return;
+      const tried = preparedFor;
+      dropPrepared();
+      preparedFor = tried; // once per track, or a broken file is loaded over and over to the end
     });
   }
 
@@ -508,10 +574,11 @@
   function nearTheEnd() {
     const left = audio.duration - audio.currentTime;
     if (!state || fade || !Number.isFinite(left)) return;
-    if (prepared && !PlayerData.preparedMatches(state.queue, state.at, continueQueue, prepared)) dropPrepared(); // the queue changed
+    if (prepared && !comesNext(prepared)) dropPrepared(); // the queue changed
     const current = release();
     const nextLength = prepared?.release.tracks[prepared.t]?.d ?? 0;
-    const seconds = PlayerData.crossfadeLength(options, trackLength(), nextLength, prepared?.release === current);
+    const itself = prepared?.release === current && prepared?.t === state.at.t; // repeated: no crossfade
+    const seconds = itself ? 0 : PlayerData.crossfadeLength(options, trackLength(), nextLength, prepared?.release === current);
     if (!PlayerData.shouldPrepare(left, options.crossfade ? options.crossfadeSeconds ?? PlayerData.CROSSFADE_DEFAULT : 0)) return;
     if (!prepared) return void prepareNext();
     if (seconds && left <= seconds && !audio.paused) startPrepared(seconds);
@@ -539,7 +606,7 @@
     const key = release()?.key;
     if (!listen.counted && key && PlayerData.playedEnough(listen.seconds, audio.duration)) {
       listen.counted = true;
-      countPlay(key);
+      countPlay(key, release());
     }
     if (!scrobble.sent && Scrobble.shouldScrobble(listen.seconds, trackLength(), scrobblePercent)) {
       scrobble.sent = true;
@@ -552,8 +619,8 @@
     sendScrobble("scrobble:nowPlaying");
   });
   on("ended", async () => {
-    if (PlayerData.preparedMatches(state.queue, state.at, continueQueue, prepared)) return startPrepared();
-    const at = PlayerData.next(state.queue, state.at, continueQueue);
+    if (prepared && comesNext(prepared)) return startPrepared();
+    const at = PlayerData.following(state.queue, state.at, continueQueue, state.repeat);
     if (at) await playAt(at);
     else await stopAtEnd();
   });
@@ -568,11 +635,14 @@
       return;
     }
     delete audio.dataset.retried;
-    const at = PlayerData.next(state.queue, state.at, continueQueue);
+    const at = afterFailure(state.at);
     if (at) await playAt(at);
     else await stopAtEnd("Couldn't play this track.");
   });
-  on("playing", () => delete audio.dataset.retried);
+  on("playing", () => {
+    delete audio.dataset.retried;
+    wrapped = false;
+  });
 
   if (navigator.mediaSession) {
     const on = (action, fn) => {
@@ -605,6 +675,7 @@
     if (message?.type !== "player:do") return undefined;
     const run = commands[message.command];
     if (!run) return Promise.resolve({ error: "unknown command" });
+    wrapped = false; // asked for by you: repeat all may go round again
     return loaded.then(() => run(message)).then(
       (result) => ({ ok: true, playing: !audio.paused, ...(result && typeof result === "object" && "added" in result ? result : {}) }),
       async (err) => {

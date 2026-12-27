@@ -84,6 +84,32 @@
     return { ok: true, added, skipped };
   }
 
+  // Shuffle on or off in a queue kept from a closed Player tab, as the Player tab does it.
+  let shuffleRun = 0;
+  async function shuffleStored(on) {
+    const stored = async () => (await browser.storage.local.get(KEY))[KEY];
+    const state = await stored();
+    if (!state?.queue?.length) return;
+    const run = ++shuffleRun;
+    if (!(on ?? !state.shuffle)) {
+      await browser.storage.local.set({ [KEY]: { ...state, ...PlayerData.unshuffleTracks(state.queue, state.at), shuffle: false } });
+      return;
+    }
+    await browser.storage.local.set({ [KEY]: { ...state, shuffle: true } }); // the button lights
+    const read = await PlayerData.readAll(state.queue, (r) => readRelease(r.url, r.key));
+    if (run !== shuffleRun) return;
+    // A Player tab opened while reading has the queue now.
+    if (await host()) {
+      await browser.runtime.sendMessage({ type: "player:do", command: "shuffle", on: true }).catch(() => {});
+      return;
+    }
+    const latest = await stored();
+    if (!latest?.shuffle || !latest.queue?.length) return;
+    const byUrl = new Map(read.filter(PlayerData.isRead).map((r) => [r.url, r]));
+    const queue = latest.queue.map((r) => (!PlayerData.isRead(r) && r.pick == null && byUrl.has(r.url) ? byUrl.get(r.url) : r));
+    await browser.storage.local.set({ [KEY]: { ...latest, ...PlayerData.shuffleTracks(queue, latest.at) } });
+  }
+
   async function command(message, sender) {
     const { command } = message;
     let where = await host();
@@ -104,12 +130,10 @@
           const { [KEY]: state } = await browser.storage.local.get(KEY);
           if (state) await browser.storage.local.set({ [KEY]: { ...state, volume: message.volume } });
         }
-        if (command === "shuffle") {
+        if (command === "shuffle") await shuffleStored(message.on);
+        if (command === "repeat") {
           const { [KEY]: state } = await browser.storage.local.get(KEY);
-          if (state?.queue?.length) {
-            const queue = await PlayerData.readAll(state.queue, (r) => readRelease(r.url, r.key));
-            await browser.storage.local.set({ [KEY]: { ...state, ...PlayerData.shuffleTracks(queue, state.at) } });
-          }
+          if (state) await browser.storage.local.set({ [KEY]: { ...state, repeat: PlayerData.nextRepeat(state.repeat) } });
         }
         if (command === "remove") {
           const { [KEY]: state } = await browser.storage.local.get(KEY);

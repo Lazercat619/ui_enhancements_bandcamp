@@ -1,10 +1,11 @@
-// Saved lists: view and edit the lists the extension keeps (favorite and listened albums, favorite,
-// browsed and disliked artists). Opened from the hub's Tools. Everything is user data in
-// storage.local (see docs/architecture.md, Storage); removing an entry here is the same as
-// unticking it on Bandcamp's pages, whose scripts follow storage changes.
-// Albums are only keys in "marks" ({ "a<id>": { l, f } }), so their titles come from the cached
-// release details (release:<key>) or your cached collection and wishlist (collection:<fan>,
-// wishlistview:<fan>); a key found in none shows as its key.
+// Saved lists: view and edit the lists the extension keeps (recently played, favorite albums,
+// marked as listened, and favorite, browsed and disliked artists). Opened from the hub's Tools.
+// Everything is in storage.local (see docs/architecture.md, Storage). Removing a favorite, mark or
+// artist here is the same as unticking it on Bandcamp's pages, whose scripts follow storage
+// changes; removing from Recently played deletes the release's play count ("plays").
+// Marks are only keys ("marks": { "a<id>": { l, f } }), so their titles and addresses come from
+// whatever is stored about the release (buildKnown); a row on screen that nothing names is looked
+// up (release-names.js), and shows its key until then.
 
 const PAGE_SIZE = 100;
 const $ = (id) => document.getElementById(id);
@@ -32,12 +33,19 @@ function editStored(key, edit) {
 
 const LISTS = [
   {
+    id: "recentlyPlayed", label: "Recently played", kind: "plays", watch: "plays",
+    remove: (ids) => editStored("plays", (plays) => ids.forEach((id) => delete plays[id])),
+    removeNote: " Their play counts are reset too.",
+    sort: { key: "at", descending: true },
+    text: "Releases played in the extension's player.",
+  },
+  {
     id: "favoriteAlbums", label: "Favorite albums", kind: "albums", field: "f",
     text: "Releases you starred on artist pages, the discography table and your collection.",
   },
   {
-    id: "listenedAlbums", label: "Listened albums", kind: "albums", field: "l",
-    text: "Releases marked as listened to. The feed and Discover filters can hide these.",
+    id: "listenedAlbums", label: "Marked as listened", kind: "albums", field: "l",
+    text: "Releases you ticked as Listened. The feed and Discover filters can hide these.",
   },
   {
     id: "favoriteArtists", label: "Favorite artists", ...artistList("favoriteArtists", (ids) => editStored("favoriteArtists", (list) => ids.forEach((id) => delete list[id]))),
@@ -66,6 +74,14 @@ const COLUMNS = {
     { key: "artist", label: "Artist" },
     { className: "action", label: "Remove", hiddenLabel: true },
   ],
+  plays: [
+    { className: "cover-cell", label: "Cover", hiddenLabel: true },
+    { key: "name", label: "Title" },
+    { key: "artist", label: "Artist" },
+    { key: "n", label: "Plays", descendingFirst: true },
+    { key: "at", label: "Last played", descendingFirst: true },
+    { className: "action", label: "Remove", hiddenLabel: true },
+  ],
   artists: [
     { key: "name", label: "Name" },
     { key: "type", label: "Type" },
@@ -75,7 +91,7 @@ const COLUMNS = {
 };
 // The sort of each list, kept while the page is open: { key, descending }.
 const sorts = new Map();
-const sortOf = (list) => sorts.get(list.id) ?? { key: "name", descending: false };
+const sortOf = (list) => sorts.get(list.id) ?? list.sort ?? { key: "name", descending: false };
 
 // Empty values go last whichever way the column is sorted.
 function compareRows(a, b, { key, descending }) {
@@ -87,42 +103,55 @@ function compareRows(a, b, { key, descending }) {
 }
 
 const artUrl = (id) => (id ? `https://f4.bcbits.com/img/a${String(id).padStart(10, "0")}_2.jpg` : "");
-
-// What is known about a release key, from the caches (a few thousand items: built once per read).
-let known = new Map();
-function buildKnown() {
-  known = new Map();
-  for (const [key, value] of Object.entries(all)) {
-    if (/^(collection|wishlistview|othercollection):/.test(key) && Array.isArray(value?.items)) {
-      for (const item of value.items) if (item?.k && !known.has(item.k)) known.set(item.k, { title: item.t, artist: item.a, url: item.u, art: item.art });
-    }
-  }
-  for (const [key, value] of Object.entries(all)) {
-    if (!key.startsWith("release:") || !value) continue;
-    const k = key.slice("release:".length);
-    const have = known.get(k) ?? {};
-    known.set(k, { ...have, title: have.title || value.title, artist: have.artist || value.artist });
-  }
+// A cover is stored as an art id or a whole address; only Bandcamp's image server is loaded.
+function coverSrc(art) {
+  if (/^\d+$/.test(String(art))) return artUrl(art);
+  const url = webUrl(art);
+  return url.startsWith("https://f4.bcbits.com/") ? url : "";
 }
 
-// An artist's or label's discography: <their site>/music. Only web addresses become links.
-function discographyUrl(saved) {
-  try {
-    const url = new URL(saved);
-    return /^https?:$/.test(url.protocol) ? `${url.origin}/music` : "";
-  } catch {
-    return "";
+// What is known about a release key, from the caches (a few thousand items: built once per read).
+// Each detail comes from the first source that has it: your cached collection and wishlist and
+// other fans', your new releases lists, the cached release details, the player's queue and its
+// play counts, then the names looked up for this page ("releaseNames").
+let known = new Map();
+function note(key, { title, artist, url, art }) {
+  if (!key) return;
+  const have = known.get(key) ?? {};
+  known.set(key, { title: have.title || title, artist: have.artist || artist, url: have.url || webUrl(url), art: have.art || art });
+}
+const noteFound = (key, found) => note(key, { title: found?.t, artist: found?.a, url: found?.u, art: found?.art });
+function buildKnown() {
+  known = new Map();
+  const entries = Object.entries(all);
+  const noteItem = (item) => item && note(item.k, { title: item.t, artist: item.a, url: item.u, art: item.art });
+  for (const [key, value] of entries) {
+    if (/^(collection|wishlistview|othercollection|otherwishlist):/.test(key) && Array.isArray(value?.items)) value.items.forEach(noteItem);
   }
+  for (const [key, value] of entries) {
+    if (key.startsWith("newReleases:")) Object.values(value?.items ?? {}).forEach(noteItem);
+  }
+  for (const [key, value] of entries) {
+    if (key.startsWith("release:") && value) note(key.slice("release:".length), value);
+  }
+  for (const { key, title, artist, url, art } of all["player:state"]?.queue ?? []) note(key, { title, artist, url, art });
+  for (const [key, play] of Object.entries(all.plays ?? {})) note(key, { title: play?.t, artist: play?.a, url: play?.u, art: play?.art });
+  for (const [key, found] of Object.entries(all.releaseNames ?? {})) noteFound(key, found);
+}
+
+function releaseRow(key) {
+  const info = known.get(key) ?? {};
+  return { id: key, name: info.title || key, artist: info.artist || "", url: info.url || "", art: info.art, incomplete: !info.title || !info.url };
 }
 
 function rowsFor(list) {
   if (list.kind === "albums") {
     return Object.entries(all.marks ?? {})
       .filter(([, mark]) => mark?.[list.field] === true)
-      .map(([key]) => {
-        const info = known.get(key) ?? {};
-        return { id: key, name: info.title || key, artist: info.artist || "", url: info.url || "", art: info.art, unknown: !info.title };
-      });
+      .map(([key]) => releaseRow(key));
+  }
+  if (list.kind === "plays") {
+    return Object.entries(all.plays ?? {}).map(([key, play]) => ({ ...releaseRow(key), n: play?.n, at: play?.at }));
   }
   return Object.entries(all[list.watch] ?? {}).map(([id, entry]) => ({
     id, name: entry.name || `#${id}`, type: entry.label ? "Label" : "Artist", url: discographyUrl(entry.url), at: entry.at,
@@ -169,7 +198,7 @@ function drawColumns() {
     button.type = "button";
     button.textContent = column.label;
     button.addEventListener("click", () => {
-      sorts.set(current.id, { key: column.key, descending: sort.key === column.key && !sort.descending });
+      sorts.set(current.id, { key: column.key, descending: sort.key === column.key ? !sort.descending : Boolean(column.descendingFirst) });
       page = 0;
       draw();
     });
@@ -190,7 +219,9 @@ function draw() {
   const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
   page = Math.min(page, pages - 1);
   $("table").hidden = !shown.length;
-  $("list").replaceChildren(...shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(drawRow));
+  const onPage = shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  $("list").replaceChildren(...onPage.map(drawRow));
+  ReleaseNames.want(current.kind === "artists" ? [] : onPage.filter((row) => row.incomplete).map((row) => row.id));
   $("status").textContent = !rows.length
     ? "Nothing in this list yet."
     : !shown.length ? "Nothing matches that search." : `${shown.length.toLocaleString()} of ${rows.length.toLocaleString()} shown`;
@@ -209,34 +240,57 @@ function cell(className, ...content) {
   return td;
 }
 
+// A release row's cover, title and artist cells' contents.
+function releaseContent(row) {
+  const cover = [];
+  const src = coverSrc(row.art);
+  if (src) {
+    const img = document.createElement("img");
+    img.className = "cover";
+    img.alt = "";
+    img.loading = "lazy";
+    img.src = src;
+    cover.push(img);
+  }
+  return [cover, [linkOrText(row.name, row.url, "name")], [linkOrText(row.artist, discographyUrl(row.url), "artist")]];
+}
+
+const removeLabel = (row) => `Remove ${row.name} from ${current.label.toLowerCase()}`;
+
+// A name just looked up goes into its row where it stands: no redraw, so scrolling and focus
+// stay, and the order is left until the next draw.
+function fillRows(found) {
+  for (const [key, entry] of Object.entries(found)) {
+    const have = known.get(key);
+    if (!entry?.t || (have?.title && have.url)) continue;
+    noteFound(key, entry);
+    const row = shown.find((r) => r.id === key);
+    if (!row) continue;
+    Object.assign(row, releaseRow(key));
+    const tr = [...$("list").rows].find((r) => r.dataset.id === key);
+    if (!tr) continue;
+    releaseContent(row).forEach((content, i) => tr.cells[i].replaceChildren(...content));
+    tr.querySelector("button").setAttribute("aria-label", removeLabel(row));
+  }
+}
+
 function drawRow(row) {
   const tr = document.createElement("tr");
-  const name = document.createElement(row.url ? "a" : "span");
-  name.className = "name";
-  if (row.url) {
-    name.href = row.url;
-    name.target = "_blank";
-    name.rel = "noopener noreferrer";
-  }
-  name.textContent = row.name;
-  if (current.kind === "albums") {
-    const cover = [];
-    if (row.art) {
-      const img = document.createElement("img");
-      img.className = "cover";
-      img.alt = "";
-      img.loading = "lazy";
-      img.src = artUrl(row.art);
-      cover.push(img);
+  tr.dataset.id = row.id;
+  if (current.kind !== "artists") {
+    const [cover, name, artist] = releaseContent(row);
+    tr.append(cell("cover-cell", ...cover), cell("", ...name), cell("", ...artist));
+    if (current.kind === "plays") {
+      const played = row.at ? new Date(row.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "";
+      tr.append(cell("muted-cell", row.n?.toLocaleString() ?? ""), cell("muted-cell", played));
     }
-    tr.append(cell("cover-cell", ...cover), cell("", name), cell("", row.artist));
   } else {
-    tr.append(cell("", name), cell("muted-cell", row.type), cell("muted-cell", row.at ? new Date(row.at).toLocaleDateString() : ""));
+    tr.append(cell("", linkOrText(row.name, row.url, "name")), cell("muted-cell", row.type), cell("muted-cell", row.at ? new Date(row.at).toLocaleDateString() : ""));
   }
   const remove = document.createElement("button");
   remove.type = "button";
   remove.textContent = "Remove";
-  remove.setAttribute("aria-label", `Remove ${row.name} from ${current.label.toLowerCase()}`);
+  remove.setAttribute("aria-label", removeLabel(row));
   remove.addEventListener("click", () => removeIds([row.id]));
   tr.append(cell("action", remove));
   return tr;
@@ -245,13 +299,14 @@ function drawRow(row) {
 async function removeIds(ids) {
   if (current.kind === "albums") await Marks.setMany(ids, current.field, null);
   else await current.remove(ids);
+  if (current.kind !== "artists") await ReleaseNames.forget(ids);
   // storage.onChanged redraws; read again at once in case it is slow.
   await load();
 }
 
 $("remove-all").addEventListener("click", async () => {
   const n = shown.length;
-  if (!n || !window.confirm(`Remove ${n.toLocaleString()} ${n === 1 ? "item" : "items"} from ${current.label.toLowerCase()}? This can't be undone.`)) return;
+  if (!n || !window.confirm(`Remove ${n.toLocaleString()} ${n === 1 ? "item" : "items"} from ${current.label.toLowerCase()}? This can't be undone.${current.removeNote ?? ""}`)) return;
   await removeIds(shown.map((row) => row.id));
 });
 $("search").addEventListener("input", () => { page = 0; draw(); });
@@ -264,9 +319,14 @@ async function load() {
   draw();
 }
 
-const WATCHED = /^(marks|favoriteArtists|browsedArtists|dislikedArtists)$/;
+const WATCHED = /^(marks|plays|favoriteArtists|browsedArtists|dislikedArtists)$/;
 browser.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && Object.keys(changes).some((key) => WATCHED.test(key))) load();
+  if (area !== "local") return;
+  if (Object.keys(changes).some((key) => WATCHED.test(key))) load();
+  else if (changes.releaseNames) {
+    all.releaseNames = changes.releaseNames.newValue ?? {};
+    fillRows(all.releaseNames);
+  }
 });
 Platform.onMessage((message) => {
   if (message?.type === "cached-lists:where") {

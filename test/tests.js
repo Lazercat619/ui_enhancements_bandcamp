@@ -672,6 +672,27 @@ await test("player: a play button while a queue plays: toggle, replace, jump or 
   eq(PlayerData.playDecision(featured.slice(0, 1), { r: 0, t: 0 }, { key: "a5", pick: "featured" }), "toggle");
 });
 
+await test("player: Space is left to what uses it", () => {
+  const box = document.createElement("div");
+  box.innerHTML = '<a href="#">link</a><div class="plain">text</div><input type="text"><button><span>go</span></button>' +
+    '<div contenteditable="true"><b>edit</b></div><div role="button">role</div><div class="host"></div>';
+  document.body.append(box);
+  const shadow = box.querySelector(".host").attachShadow({ mode: "open" });
+  shadow.innerHTML = "<textarea></textarea><p>text</p>";
+  const uses = (node) => {
+    let path = [];
+    const read = (event) => { path = event.composedPath(); };
+    window.addEventListener("keydown", read);
+    node.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, composed: true }));
+    window.removeEventListener("keydown", read);
+    return PlayerData.usesSpace(path);
+  };
+  const of = (selector) => uses(box.querySelector(selector));
+  eq([of("a"), of(".plain"), uses(document.body), uses(shadow.querySelector("p"))], [false, false, false, false]);
+  eq([of("input"), of("button span"), of("[contenteditable] b"), of("[role=button]"), uses(shadow.querySelector("textarea"))], [true, true, true, true, true]);
+  box.remove();
+});
+
 await test("player: counts a play after 30 s, or half of a short track", () => {
   eq(PlayerData.playedEnough(29, 300), false);
   eq(PlayerData.playedEnough(30, 300), true);
@@ -682,6 +703,16 @@ await test("player: counts a play after 30 s, or half of a short track", () => {
   eq(once, { a1: { n: 1, at: 1000 } });
   eq(PlayerData.addPlay(once, "a1", 2000), { a1: { n: 2, at: 2000 } });
   eq(PlayerData.addPlay(once, "t2", 3000), { a1: { n: 1, at: 1000 }, t2: { n: 1, at: 3000 } });
+});
+
+await test("player: a play keeps the release's title, artist, address and picture", () => {
+  // One picked track of an album: the album's title and address, not the track's.
+  const album = { key: "a1", url: "https://x.bandcamp.com/album/a", title: "Album", artist: "A", art: "i.jpg", tracks: [{ id: 2, title: "Second", link: "https://x.bandcamp.com/track/s", file: "f" }] };
+  const first = PlayerData.addPlay({ a1: { n: 2, at: 5 } }, "a1", 1000, PlayerData.onlyPicked(album, "2"));
+  eq(first.a1, { n: 3, at: 1000, t: "Album", a: "A", u: "https://x.bandcamp.com/album/a", art: "i.jpg" });
+  // What a later play doesn't know stays.
+  eq(PlayerData.addPlay(first, "a1", 2000, { title: "", artist: "B", art: null }).a1, { n: 4, at: 2000, t: "Album", a: "B", u: "https://x.bandcamp.com/album/a", art: "i.jpg" });
+  eq(PlayerData.addPlay(first, "a1", 3000).a1, { ...first.a1, n: 4, at: 3000 });
 });
 
 await test("player: a prepared next track matches only while that same entry comes next", () => {
@@ -988,6 +1019,25 @@ await test("look-alike variants change one character", () => {
   eq(v.every((x) => x.length === 9 && [...x].filter((ch, i) => ch !== "ws47-ugmx"[i]).length === 1), true);
   eq(lookalikeVariants("ws47-ugmx", 3).length, 3);
   eq(lookalikeVariants("hhhh-hhhh"), []);
+});
+
+await test("scan lock: a yielding holder gives way to a scan, not to another yielding one", async () => {
+  let listener;
+  const session = {};
+  const platform = { onMessage: (f) => { listener = f; } };
+  const api = { tabs: { onRemoved: { addListener() {} } }, storage: { session: {
+    get: async (k) => (k in session ? { [k]: session[k] } : {}),
+    set: async (o) => Object.assign(session, o),
+    remove: async (k) => { delete session[k]; },
+  } } };
+  new Function("Platform", "browser", await (await fetch("../src/background/scan-lock.js")).text())(platform, api);
+  const begin = (tab, id, yields) => listener({ type: "scan:begin", id, what: yields ? "names" : "collection", yields }, { tab: { id: tab } });
+  eq(await begin(1, "a", true), { ok: true });
+  eq((await begin(2, "b", true)).busy.what, "names");
+  eq(await begin(3, "c"), { ok: true });
+  await listener({ type: "scan:end", id: "a" }, { tab: { id: 1 } });
+  eq(session.scanLock.tabId, 3);
+  eq((await begin(1, "d", true)).busy.what, "collection");
 });
 
 // --- The checking loop -------------------------------------------------------------------
@@ -1390,13 +1440,114 @@ await test("PlayerData.shuffleTracks: every track on its own, the playing one fi
   eq(queue.length, 6);
   eq(queue.slice(0, 5).map((r) => r.tracks.length), [1, 1, 1, 1, 1]);
   eq(queue.slice(0, 5).map((r) => r.tracks[0].id).sort(), [11, 12, 13, 21, 22]);
-  eq(queue[5], unread);
+  eq(queue[5], { ...unread, was: { o: 2 } });
   eq(q[0].tracks.length, 3); // the given queue is untouched
   // One album alone is shuffled too.
   const seen = new Set();
   for (let n = 0; n < 100; n++) seen.add(PlayerData.shuffleTracks([rel("a1", [1, 2, 3, 4])], { r: 0, t: 0 }).queue.map((r) => r.pick).join());
   eq([...seen].every((s) => s.startsWith("1,")), true);
   eq(seen.size > 3, true);
+});
+
+await test("PlayerData.unshuffleTracks: the order back, the playing track still playing", () => {
+  const rel = (key, ids, extra = {}) => ({ key, url: `https://x.bandcamp.com/album/${key}`, title: key, artist: "A", art: null, pick: null,
+    tracks: ids.map((id, i) => ({ n: i + 1, title: `t${id}`, d: 60, id, file: `f${id}` })), ...extra });
+  const unread = PlayerData.entryFor({ url: "https://x.bandcamp.com/album/a9", key: "a9", title: "a9" });
+  const picked = PlayerData.pickedStub({ url: "https://x.bandcamp.com/album/a8", key: "a8", title: "a8", pick: "featured", from: "feed" });
+  const readPick = PlayerData.onlyPicked(rel("a7", [71, 72]), "72");
+  const q = [rel("a1", [11, 12, 13], { from: "feed" }), unread, picked, rel("a2", [21, 22]), readPick];
+  const seq = [0.7, 0.2, 0.9, 0.4, 0.1];
+  let k = 0;
+  const random = () => seq[k++ % seq.length];
+  const shuffled = PlayerData.shuffleTracks(q, { r: 3, t: 1 }, random);
+  eq([shuffled.queue[0].tracks[0].id, shuffled.queue.length], [22, 8]);
+  const back = PlayerData.unshuffleTracks(shuffled.queue, shuffled.at);
+  eq(back, { queue: q, at: { r: 3, t: 1 } });
+  // Another track playing by then, in a release kept whole or not.
+  const r = shuffled.queue.findIndex((x) => x.tracks[0].id === 13);
+  eq(PlayerData.unshuffleTracks(shuffled.queue, { r, t: 0 }).at, { r: 0, t: 2 });
+  // Shuffled twice: still back to the first order.
+  const twice = PlayerData.shuffleTracks(shuffled.queue, shuffled.at, random);
+  eq(PlayerData.unshuffleTracks(twice.queue, twice.at).queue, q);
+  // Tracks removed while shuffled: the release's others stay one each, in order.
+  const less = shuffled.queue.filter((x) => x.tracks[0].id !== 12);
+  const rest = PlayerData.unshuffleTracks(less, { r: 0, t: 0 });
+  eq(rest.queue.map((x) => [x.key, x.pick, x.tracks.map((t) => t.id), "was" in x]).slice(0, 2), [["a1", "11", [11], false], ["a1", "13", [13], false]]);
+  eq([rest.queue.length, rest.at], [6, { r: 4, t: 1 }]); // the track playing, still
+  // Added while shuffled: at the end, and playing there too.
+  const more = [...shuffled.queue, rel("a5", [51, 52])];
+  const added = PlayerData.unshuffleTracks(more, { r: more.length - 1, t: 1 });
+  eq([added.queue.map((x) => x.key), added.at], [["a1", "a9", "a8", "a2", "a7", "a5"], { r: 5, t: 1 }]);
+  // A whole release read since (readAll, or played) goes back in its place, whole.
+  const i = shuffled.queue.findIndex((x) => x.key === "a9");
+  const since = [...shuffled.queue];
+  since[i] = PlayerData.reread(since[i], rel("a9", [91, 92]));
+  eq(PlayerData.unshuffleTracks(since, { r: i, t: 1 }).queue[1].tracks.map((t) => t.id), [91, 92]);
+  eq(PlayerData.unshuffleTracks(since, { r: i, t: 1 }).at, { r: 1, t: 1 });
+});
+
+await test("PlayerData: a shuffled entry's place survives being read again", async () => {
+  const release = { key: "a1", url: "u", tracks: [{ id: 11, file: "f" }, { id: 12, file: "f" }] };
+  const { queue } = PlayerData.shuffleTracks([release], { r: 0, t: 0 });
+  eq(PlayerData.onlyPicked(queue[1], "12").was, queue[1].was);
+  eq(PlayerData.reread(queue[1], release).was, queue[1].was);
+  eq(PlayerData.reread({ pick: null, from: "feed" }, release), { ...release, from: "feed" });
+  eq(PlayerData.withFrom(queue[1], "feed").was, queue[1].was);
+  const whole = { ...PlayerData.entryFor({ url: "u2", key: "a2", title: "B" }), was: { o: 1 } };
+  eq((await PlayerData.readAll([whole], async () => release))[0].was, { o: 1 });
+});
+
+await test("PlayerData.playDecision: a shuffled release is still that release", () => {
+  const rel = (key, ids) => ({ key, url: `https://x.bandcamp.com/album/${key}`, pick: null, tracks: ids.map((id) => ({ id, file: "f" })) });
+  const one = PlayerData.shuffleTracks([rel("a1", [11, 12, 13])], { r: 0, t: 1 }, () => 0);
+  eq(PlayerData.playDecision(one.queue, one.at, { key: "a1" }), "toggle");
+  eq(PlayerData.playDecision(one.queue, one.at, { key: "a9" }), "replace");
+  const jump = PlayerData.playDecision(one.queue, one.at, { key: "a1", trackId: 13 }).jump;
+  eq(one.queue[jump.r].tracks[jump.t].id, 13);
+  const two = PlayerData.shuffleTracks([rel("a1", [11]), PlayerData.entryFor({ url: "https://x.bandcamp.com/album/a2", key: "a2" })], { r: 0, t: 0 });
+  eq(PlayerData.playDecision(two.queue, two.at, { key: "a2", track: 3 }), { jump: { r: 1, t: 3 } });
+  eq(PlayerData.playDecision(two.queue, two.at, { key: "a9" }), "ask");
+});
+
+await test("PlayerData.following: repeat off, all and one", () => {
+  const rel = (...files) => ({ tracks: files.map((file) => ({ file })) });
+  const unread = { tracks: [{ title: "u" }] };
+  const queue = [rel("a", null, "b"), rel(null, "c")];
+  const end = { r: 1, t: 1 };
+  eq(PlayerData.following(queue, { r: 0, t: 0 }), { r: 0, t: 2 });
+  eq(PlayerData.following(queue, end), null);
+  eq(PlayerData.following(queue, end, true, "all"), { r: 0, t: 0 });
+  eq(PlayerData.following(queue, { r: 0, t: 0 }, true, "all"), { r: 0, t: 2 });
+  eq(PlayerData.following(queue, { r: 0, t: 2 }, true, "one"), { r: 0, t: 2 });
+  // continueQueue off: "all" goes round the release playing.
+  eq(PlayerData.following(queue, { r: 0, t: 2 }, false), null);
+  eq(PlayerData.following(queue, { r: 0, t: 2 }, false, "all"), { r: 0, t: 0 });
+  eq(PlayerData.following(queue, end, false, "all"), { r: 1, t: 1 });
+  // A single track; an unread first entry; nothing that can play.
+  eq(PlayerData.following([rel("a")], { r: 0, t: 0 }, true, "all"), { r: 0, t: 0 });
+  eq(PlayerData.following([rel("a")], { r: 0, t: 0 }), null);
+  eq(PlayerData.following([unread, rel("a")], { r: 1, t: 0 }, true, "all"), { r: 0, t: 0 });
+  eq(PlayerData.following([rel(null, null)], { r: 0, t: 1 }, true, "all"), null);
+  eq(PlayerData.following([], { r: 0, t: 0 }, true, "all"), null);
+  eq([null, "all", "one"].map(PlayerData.nextRepeat), ["all", "one", null]);
+  // Shuffled, continueQueue off: the release's other tracks still play, and nothing else's.
+  const album = (key, ids) => ({ key, pick: null, tracks: ids.map((id) => ({ id, file: "f" })) });
+  const mixed = PlayerData.shuffleTracks([album("a1", [1, 2, 3]), album("a2", [4, 5])], { r: 0, t: 0 }, () => 0).queue;
+  const played = [];
+  for (let at = { r: 0, t: 0 }; at; at = PlayerData.following(mixed, at, false)) played.push(mixed[at.r].tracks[at.t].id);
+  eq(played.slice().sort(), [1, 2, 3]);
+  const last = { r: mixed.findIndex((x) => x.tracks[0].id === played.at(-1)), t: 0 };
+  eq(PlayerData.following(mixed, last, false, "all"), { r: 0, t: 0 });
+});
+
+await test("player: a prepared track with repeat", () => {
+  const a = { tracks: [{ file: "x" }, { file: "y" }] };
+  const b = { tracks: [{ file: "z" }] };
+  const queue = [a, b];
+  eq(PlayerData.preparedMatches(queue, { r: 0, t: 0 }, true, { release: a, t: 0 }, "one"), true);
+  eq(PlayerData.preparedMatches(queue, { r: 0, t: 0 }, true, { release: a, t: 1 }, "one"), false);
+  eq(PlayerData.preparedMatches(queue, { r: 1, t: 0 }, true, { release: a, t: 0 }, "all"), true);
+  eq(PlayerData.preparedMatches(queue, { r: 1, t: 0 }, true, { release: a, t: 0 }), false);
 });
 
 await test("PlayerData.readAll and appendNew after a shuffle", async () => {

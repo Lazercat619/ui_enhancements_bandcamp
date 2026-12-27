@@ -108,12 +108,9 @@ function draw() {
     const tags = details?.tags ?? [];
     const row = document.createElement("tr");
     const release = cell("", "release");
-    if (item.u) {
-      const link = document.createElement("a");
-      link.className = "release-link";
-      link.href = item.u;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
+    const url = webUrl(item.u);
+    if (url) {
+      const link = linkOrText("", url, "release-link");
       if (item.art) {
         const cover = document.createElement("img");
         cover.className = "cover";
@@ -132,7 +129,7 @@ function draw() {
     }
     row.append(
       release,
-      cell(item.a || "—"),
+      artistCell(item.a, url),
       cell(dateText(item.b)),
       cell(dateText(releaseDates[item.k])),
       cell(favoriteTrack(item)),
@@ -162,6 +159,12 @@ function draw() {
     if (previous) previous.disabled = page === 0;
     if (next) next.disabled = page >= pageCount - 1;
   }
+}
+
+function artistCell(artist, url) {
+  const td = cell("");
+  td.append(artist ? linkOrText(artist, discographyUrl(url), "artist-link") : "—");
+  return td;
 }
 
 // The text sits in a div so "Collapse genres" can cut it to one line without changing the
