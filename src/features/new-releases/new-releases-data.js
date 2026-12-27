@@ -73,35 +73,76 @@
   const DAY = 24 * 60 * 60 * 1000;
   const MONTH_DAYS = 30.5; // as the other caches' months (background/cache-expiry.js)
 
+  // Where the range kept starts (ms): `months` before `now`.
+  const rangeStart = (now, months) => now - Math.max(1, Number(months) || 6) * MONTH_DAYS * DAY;
+
+  // The stretches of the feed read so far (store.read, 2026-12-26): [[from, to], ...] in ms,
+  // newest first, apart from each other. addRead: with [from, to] added, joined with the ones it
+  // overlaps or touches; an empty or inverted stretch adds nothing. -> a new list.
+  function addRead(read, from, to) {
+    const list = [...(read ?? [])];
+    if (!(to > from)) return list;
+    const apart = [];
+    for (const [a, b] of list) {
+      if (a > to || b < from) apart.push([a, b]);
+      else {
+        from = Math.min(from, a);
+        to = Math.max(to, b);
+      }
+    }
+    return [...apart, [from, to]].sort((x, y) => y[0] - x[0]);
+  }
+
+  // The newest stretch not read yet below `cursor` and above `floor`: { from, to }, or null.
+  function nextGap(read, floor, cursor) {
+    let to = cursor;
+    let from = floor;
+    for (const [a, b] of read ?? []) {
+      if (b < to) {
+        from = Math.max(b, floor);
+        break;
+      }
+      to = Math.min(to, a);
+    }
+    return to > floor ? { from, to } : null;
+  }
+
+  // The date a release is shown and sorted by (ms or null): when it was published on Bandcamp, or
+  // its release day (from the details, d.r) when that came later and has passed, as for a preorder
+  // that's out (2026-12-26). An older release day (a reissue) or one still to come isn't used.
+  function dateOf(item, now = Date.now()) {
+    const released = item.d?.r;
+    return released && released <= now && released > (item.pub ?? Infinity) ? released : item.pub ?? null;
+  }
+
   // The cleanup (background/cache-expiry.js, decided 2026-12-10): the stored list without the
-  // releases published (or, with no date, first seen) more than `months` ago. Where looking back
-  // got to is forgotten once it's past that, so the next look starts again from the oldest
-  // release kept instead of leaving a gap; the pause Dismiss all leaves (back.paused, 2026-12-22)
-  // stays. -> { store, changed } (store unchanged if not changed).
+  // releases dated (dateOf; or, with no date, first seen) more than `months` ago. What has been read
+  // of the feed is cut there too, so it isn't taken as read once its releases are gone; the pause
+  // Dismiss all leaves (back, 2026-12-22) stays. -> { store, changed } (store unchanged if not
+  // changed).
   function prune(store, now, months) {
     if (!store?.items) return { store, changed: false };
-    const oldest = now - Math.max(1, Number(months) || 6) * MONTH_DAYS * DAY;
+    const oldest = rangeStart(now, months);
     const items = {};
     let changed = false;
     for (const [key, item] of Object.entries(store.items)) {
       // seen is 0 for the very first list (already known): no date to go by, kept.
-      if ((item.pub ?? (item.seen || now)) < oldest) changed = true;
+      if ((dateOf(item, now) ?? (item.seen || now)) < oldest) changed = true;
       else items[key] = item;
     }
     const next = { ...store, items };
-    if (store.back && (store.back.at ?? (store.back.paused ? now : 0)) < oldest) {
-      if (store.back.paused) next.back = { paused: true };
-      else delete next.back;
+    if (store.read?.some(([from]) => from < oldest)) {
+      next.read = store.read.filter(([, to]) => to > oldest).map(([from, to]) => [Math.max(from, oldest), to]);
       changed = true;
     }
     return changed ? { store: next, changed } : { store, changed };
   }
 
-  // Newest first; equal dates keep the order they came in (Bandcamp's).
-  function sorted(items) {
+  // Newest first (dateOf); equal dates keep the order they came in (Bandcamp's).
+  function sorted(items, now = Date.now()) {
     return Object.values(items)
-      .map((item, i) => [item, i])
-      .sort(([a, i], [b, j]) => (b.pub ?? 0) - (a.pub ?? 0) || i - j)
+      .map((item, i) => [item, i, dateOf(item, now) ?? 0])
+      .sort(([, i, a], [, j, b]) => b - a || i - j)
       .map(([item]) => item);
   }
 
@@ -126,5 +167,5 @@
     return keys;
   }
 
-  globalThis.NewReleasesData = { fromJson, isNameYourPrice, merge, detailsSummary, prune, sorted, newKeys };
+  globalThis.NewReleasesData = { fromJson, isNameYourPrice, merge, detailsSummary, dateOf, rangeStart, addRead, nextGap, prune, sorted, newKeys };
 })();

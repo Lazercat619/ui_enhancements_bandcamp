@@ -828,24 +828,71 @@ await test("new releases: read Bandcamp's item, name your price, merge keeps eve
   eq(N.merge(null, [a], 0).a1.seen, 0); // the first list counts as already known
 });
 
-await test("new releases: the cleanup removes releases older than the range, and where looking back got to", () => {
+await test("new releases: the stretches read are joined where they meet", () => {
+  const { addRead } = NewReleasesData;
+  eq(addRead(undefined, 10, 20), [[10, 20]]);
+  eq(addRead([[10, 20]], 30, 40), [[30, 40], [10, 20]]); // apart, newest first
+  eq(addRead([[30, 40], [10, 20]], 0, 5), [[30, 40], [10, 20], [0, 5]]);
+  eq(addRead([[30, 40], [10, 20]], 20, 30), [[10, 40]]); // touching both
+  eq(addRead([[10, 20]], 15, 25), [[10, 25]]); // overlapping
+  eq(addRead([[10, 20]], 5, 12), [[5, 20]]);
+  eq(addRead([[10, 20]], 12, 18), [[10, 20]]); // inside
+  eq(addRead([[30, 40], [10, 20]], 5, 45), [[5, 45]]); // around both
+  eq([addRead([[10, 20]], 30, 30), addRead([[10, 20]], 50, 40)], [[[10, 20]], [[10, 20]]]); // empty, inverted
+});
+
+await test("new releases: the next gap is the newest stretch not read", () => {
+  const { nextGap } = NewReleasesData;
+  const read = [[80, 90], [40, 60]];
+  eq(nextGap([], 10, 100), { from: 10, to: 100 }); // nothing read
+  eq(nextGap(read, 10, 100), { from: 90, to: 100 });
+  eq(nextGap(read, 10, 90), { from: 60, to: 80 }); // between stretches
+  eq(nextGap(read, 10, 85), { from: 60, to: 80 }); // the cursor inside one
+  eq(nextGap(read, 10, 80), { from: 60, to: 80 });
+  eq(nextGap(read, 10, 70), { from: 60, to: 70 });
+  eq(nextGap(read, 70, 90), { from: 70, to: 80 }); // no lower than the floor
+  eq(nextGap(read, 10, 50), { from: 10, to: 40 });
+  eq([nextGap(read, 80, 90), nextGap([[10, 90]], 10, 90), nextGap([[0, 90]], 0, 50), nextGap([], 0, undefined)], [null, null, null, null]);
+});
+
+await test("new releases: dated by the release day once it's out, if that's after publishing", () => {
+  const N = NewReleasesData;
+  const day = (d) => Date.UTC(2026, 11, d);
+  const now = day(26) + 5000;
+  const item = (k, pub, r) => ({ k, pub, seen: 1, ...(r === undefined ? {} : { d: { r } }) });
+  const items = {
+    a1: item("a1", day(20)), // details not read
+    a2: item("a2", day(17), day(26)), // out since
+    a3: item("a3", day(18), day(30)), // still to come
+    a4: item("a4", day(19), Date.UTC(1998, 0, 1)), // a reissue
+    a5: item("a5", day(16) + 9000, day(16)), // out the day it was published
+    a6: item("a6", null, day(10)), // no publish date
+  };
+  eq(Object.values(items).map((i) => N.dateOf(i, now)), [day(20), day(26), day(18), day(19), day(16) + 9000, null]);
+  eq(N.sorted(items, now).map((i) => i.k), ["a2", "a1", "a4", "a3", "a5", "a6"]);
+  // Published before the range, out within it: kept by the cleanup.
+  const old = { items: { a7: item("a7", now - 40 * 864e5, now - 5 * 864e5), a8: item("a8", now - 40 * 864e5) } };
+  eq(Object.keys(N.prune(old, now, 1).store.items), ["a7"]);
+});
+
+await test("new releases: the cleanup removes releases older than the range, and cuts what was read there", () => {
   const N = NewReleasesData;
   const day = 24 * 3600 * 1000, now = Date.UTC(2026, 11, 10);
+  const oldest = N.rangeStart(now, 6);
+  const back = { paused: true, pausedAt: now - 400 * day };
   const store = { rev: 4, fetched: now, items: {
     a1: { k: "a1", pub: now - 10 * day, seen: now }, a2: { k: "a2", pub: now - 200 * day, seen: now },
     a3: { k: "a3", pub: null, seen: now - 300 * day }, a4: { k: "a4", pub: null, seen: 0 }, // first list, undated: kept
-  }, back: { at: now - 400 * day, end: true } };
+  }, read: [[now - 10 * day, now], [now - 300 * day, now - 100 * day], [now - 500 * day, now - 400 * day]], back };
   const { store: next, changed } = N.prune(store, now, 6);
-  eq([changed, Object.keys(next.items), "back" in next, next.rev, next.fetched], [true, ["a1", "a4"], false, 4, now]);
-  eq(Object.keys(store.items).length, 4); // not changed in place
-  // Within the range: unchanged, the same object; where looking back got to is kept.
-  const recent = { items: { a1: store.items.a1 }, back: { at: now - 100 * day } };
+  eq([changed, Object.keys(next.items), next.rev, next.fetched], [true, ["a1", "a4"], 4, now]);
+  eq(next.read, [[now - 10 * day, now], [oldest, now - 100 * day]]);
+  eq(next.back, back); // the pause and when it was
+  eq([Object.keys(store.items).length, store.read.length], [4, 3]); // not changed in place
+  // Within the range: unchanged, the same object.
+  const recent = { items: { a1: store.items.a1 }, read: [[now - 100 * day, now]], back };
   eq(N.prune(recent, now, 6), { store: recent, changed: false });
   eq(N.prune(recent, now, 3).changed, true); // 100 days back is past 3 months
-  // The pause left by Dismiss all outlives the place, and isn't a change the next time.
-  const paused = N.prune({ items: {}, back: { at: now - 100 * day, end: false, paused: true } }, now, 3);
-  eq([paused.changed, paused.store.back], [true, { paused: true }]);
-  eq(N.prune(paused.store, now, 3).changed, false);
 });
 
 // --- Collection search trimming (src/features/collection-search/search-trim-main.js) --------

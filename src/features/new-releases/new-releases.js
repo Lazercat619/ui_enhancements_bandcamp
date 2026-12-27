@@ -4,10 +4,10 @@
 // box on each cover (the shared marks, shared/marks.js) with a Hide listened checkbox. (No Albums /
 // Tracks checkboxes: your feed's new-release stories are albums; Bandcamp announces standalone
 // tracks by email only, checked 2026-12-08.)
-// The list comes from your feed page (one request, the 40 Bandcamp shows there) and is kept in
-// storage.local "newReleases:<fanId>" = { rev, fetched, opened, storiesTo, back, items: { key:
-// item } }, so it grows past 40. Releases published longer ago than the hub's "Keep new releases
-// for" (newReleasesTab.keepMonths) are removed by the background's cleanup
+// The list comes from your feed page (one request, the 40 Bandcamp shows there) and your feed's
+// stories, and is kept in storage.local "newReleases:<fanId>" = { rev, fetched, opened, read,
+// back, items: { key: item } }, so it grows past 40. Releases published longer ago than the
+// hub's "Keep new releases for" (newReleasesTab.keepMonths) are removed by the background's cleanup
 // (background/cache-expiry.js, NewReleasesData.prune), not here: looking back has no limit, and
 // what it finds stays until then (2026-12-10). rev is a new random token with each write: a page
 // knows its own writes by it and takes anyone else's (another tab's, the cleanup's), and the
@@ -16,17 +16,19 @@
 // them back). Visiting the feed page adds its releases too, for free.
 // Dismissing (the ×, Dismiss all, owned releases) is local only: Bandcamp isn't told, since the
 // feed sidebar it would change is hidden by the extension (2026-12-20).
-// Scrolling to the bottom looks further back: it walks the feed's older stories (the request
-// Bandcamp's feed uses to load more, 20 stories each) and keeps the "nr" ones, new releases
-// from artists you follow. The feed is mostly other stories, so this takes a few requests per
-// release; store.back remembers how far back it has looked. After Dismiss all it doesn't look on
-// its own (store.back.paused, else the emptied list would refill at once) until "Look further
-// back" is clicked.
+// The feed's stories (the request Bandcamp's feed uses to load more, 20 stories each, a few
+// hours) are read and the "nr" ones kept, new releases from artists you follow. Which stretches
+// of the feed have been read is kept with the list (read = [[from, to], ...], ms, newest first;
+// 2026-12-26), so the gaps are filled: loading reads from now, the catch-up then goes on while
+// the tab is open until everything back to the range kept is read, and nothing is asked for
+// twice. Scrolling to the bottom (or "Look further back") reads older stories still. After
+// Dismiss all (back = { paused, pausedAt, from }) nothing older than what had been read then
+// (from) is read on its own (else the emptied list would refill at once) until "Look further back" is clicked.
 (() => {
   const root = document.documentElement;
   const FAVORITES_KEY = "favoriteArtists"; // written by favorite-artists.js
   const STATE_KEY = "newReleasesState"; // remembered checkboxes (NYP only, favorites, hide listened, hide singles, hide preorders) and the genre menu's order
-  // Refreshing reads your feed back to where the last refresh read it, so it's usually one or
+  // Refreshing reads your feed from now down to what's already read, so it's usually one or
   // two requests: it starts when your profile page loads (if the last one is over 10 minutes
   // old), so the list is ready when you click the tab, and again on clicking the tab (if over a
   // minute old).
@@ -34,14 +36,22 @@
   const REFRESH_ON_OPEN = 60 * 1000;
   const PAUSE = 500; // between feed requests
   const OLDER_PAGES = 10; // feed pages per look further back
-  const NEWEST_PAGES = 20; // feed pages read on refreshing, back to where the last refresh read
-  // Stories can be dated a little before they show in the feed: each refresh reads back this
-  // far past where the last one started. With no refresh recorded, at least a day back.
+  const NEWEST_PAGES = 20; // feed pages read on refreshing; the catch-up reads on from there
+  // Stories can show in the feed a little after their date: the last hour is never taken as
+  // read, so the next refresh reads it again.
   const STORY_OVERLAP = 60 * 60 * 1000;
-  const FIRST_LOOK = 24 * 60 * 60 * 1000;
   const OLDER_ENOUGH = 6; // or stop once this many releases were added
+  // A request left unanswered (leaving the page and coming Back can do that) would hold up the
+  // queue for good.
+  const ANSWER_WITHIN = 60 * 1000;
+  const LOCK_RETRY = 15 * 1000; // another browser tab is catching up: asked again after this
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  // Loading the list and looking further back both change state.store.items: one at a time.
+  function answered(promise) {
+    let timer;
+    const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("no answer from Bandcamp")), ANSWER_WITHIN); });
+    return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+  }
+  // Loading, the catch-up and looking further back all change state.store: one at a time.
   let busy = Promise.resolve();
   const inTurn = (job) => (busy = busy.then(job, job));
 
@@ -75,7 +85,7 @@
   const state = {
     settings: null,
     fanId: null,
-    store: null, // { rev, fetched, opened, storiesTo, back, items }
+    store: null, // { rev, fetched, opened, read, back, items }
     dismissed: {}, // { key: time }, kept apart (newReleasesDismissed:<fanId>)
     newSince: null, // releases first seen after this are marked New
     filters: { nyp: false, favs: false, listened: false, singles: false, preorders: false, artist: "", genre: "", genreText: "" },
@@ -102,11 +112,64 @@
     await browser.storage.local.set({ [storeKey()]: state.store });
   }
 
+  // A list from before 2026-12-26 has no record of what was read: it starts with none, so the
+  // feed is read again once (an old pause goes too).
+  function upgraded(store) {
+    if (!Array.isArray(store.read)) {
+      store.read = [];
+      delete store.storiesTo;
+      delete store.back;
+    }
+    return store;
+  }
+
+  // Of two records of Dismiss all's pause, the later one: a later click, or the same one ended.
+  function newerBack(mine, theirs) {
+    const at = (back) => back?.pausedAt ?? 0;
+    if (at(mine) !== at(theirs)) return at(mine) > at(theirs) ? mine : theirs;
+    return mine && !mine.paused ? mine : theirs;
+  }
+
+  // Dismissed releases out of the list. True if any were there.
+  function dropDismissed() {
+    let dropped = false;
+    for (const key of Object.keys(state.dismissed)) {
+      if (!state.store.items[key]) continue;
+      delete state.store.items[key];
+      dropped = true;
+    }
+    return dropped;
+  }
+
+  // Takes up a list another tab or the cleanup wrote, keeping what this page has and hasn't
+  // saved yet: when the tab was opened, details summaries, band IDs. True if it was taken.
+  function takeUp(next) {
+    if (!next || next.rev === state.store.rev || ownRevs.has(next.rev)) return false;
+    const mine = state.store;
+    state.store = upgraded(next);
+    if ((mine.opened ?? 0) > (next.opened ?? 0)) next.opened = mine.opened;
+    const back = newerBack(mine.back, next.back);
+    if (back) next.back = back;
+    for (const [key, item] of Object.entries(next.items)) {
+      const old = mine.items[key];
+      if (old?.d && (!item.d || (old.d.g && !item.d.g))) item.d = old.d;
+      if (old?.bid && !item.bid) item.bid = old.bid;
+    }
+    dropDismissed();
+    seedDetails();
+    return true;
+  }
+
+  async function takeNewer() {
+    const { [storeKey()]: stored } = await browser.storage.local.get(storeKey());
+    takeUp(stored);
+  }
+
   // The stored list and the dismissed releases. Dismissed keys were kept in the list until
   // 2026-12-10: moved to their own key.
   async function loadStore() {
     const { [storeKey()]: store, [dismissedKey()]: dismissed } = await browser.storage.local.get([storeKey(), dismissedKey()]);
-    state.store = store ?? { fetched: 0, opened: null, items: {} };
+    state.store = upgraded(store ?? { fetched: 0, opened: null, items: {} });
     seedDetails();
     state.dismissed = dismissed ?? {};
     if (state.store.dismissed) {
@@ -117,12 +180,26 @@
     }
   }
 
-  // first: this is the very first list, what you start from: none of it is New on your next
-  // visit.
+  // The automatic floor: how far back loading and the catch-up read on their own: the range
+  // kept, and after Dismiss all nothing below where the feed had been read up to then (what came
+  // after that you hadn't been shown, even if it's from before the click).
+  function autoFloor() {
+    const range = NewReleasesData.rangeStart(Date.now(), state.settings.keepMonths);
+    const back = state.store.back;
+    return back?.paused ? Math.max(range, back.from ?? back.pausedAt) : range;
+  }
+
+  // The newest stretch still to read, or null. Looked for below the top of the newest one read:
+  // what's above it is the next refresh's.
+  const gapLeft = () => NewReleasesData.nextGap(state.store.read, autoFloor(), state.store.read[0]?.[1]);
+
+  // Releases from the feed page's list. first: this is the very first list, what you start from:
+  // none of it is New on your next visit. After Dismiss all, older ones don't come back.
   async function addReleases(fetched, first = !Object.keys(state.store.items ?? {}).length) {
     const now = Date.now();
-    state.store.items = NewReleasesData.merge(state.store.items, fetched, first ? 0 : now, state.dismissed);
-    state.store.fetched = now;
+    const floor = state.store.back?.paused ? autoFloor() : 0;
+    const wanted = floor ? fetched.filter((item) => (item.pub ?? now) >= floor) : fetched;
+    state.store.items = NewReleasesData.merge(state.store.items, wanted, first ? 0 : now, state.dismissed);
     await save();
   }
 
@@ -140,7 +217,8 @@
   // maxAge: refresh only if the last refresh is older than this (0: always).
   function refresh(maxAge = 0) {
     if (state.fetching) return busy;
-    if (Date.now() - (state.store.fetched ?? 0) < maxAge) return busy;
+    // With nothing read yet (a list from before 2026-12-26), it's read whatever its age.
+    if (state.store.read.length && Date.now() - (state.store.fetched ?? 0) < maxAge) return busy;
     state.fetching = true;
     return inTurn(() => load());
   }
@@ -149,14 +227,14 @@
   // (ms): { entries, oldest (ms) }. As text: the page's fetch (content.fetch) drops a
   // URLSearchParams body from here.
   async function feedStories(olderThan) {
-    const response = await Platform.pageFetch("https://bandcamp.com/fan_dash_feed_updates", {
+    const response = await answered(Platform.pageFetch("https://bandcamp.com/fan_dash_feed_updates", {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "X-Requested-With": "XMLHttpRequest" },
       body: new URLSearchParams({ fan_id: state.fanId, older_than: String(Math.floor(olderThan / 1000)) }).toString(),
-    });
+    }));
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const data = await response.json();
+    const data = await answered(response.json());
     if (!data?.ok) throw new Error("Bandcamp didn't send your feed");
     const entries = data.stories?.entries ?? [];
     return { entries, oldest: (data.stories?.oldest_story_date ?? 0) * 1000 };
@@ -164,42 +242,62 @@
 
   const newReleaseStories = (entries) => entries.filter((e) => e.story_type === "nr").map(NewReleasesData.fromJson).filter(Boolean);
 
+  // One page of the feed at `cursor` (ms), for loading, the catch-up and looking back: its "nr"
+  // releases are merged and the stretch it covered is recorded, in one write. The last hour
+  // before `startedAt` isn't recorded. look: looking back, which a pause seen here stops
+  // (Dismiss all clicked meanwhile: looking back had ended any earlier one). -> how far down the
+  // page got (ms, 0: the start of the feed), or null if nothing was taken from it.
+  async function readPage(cursor, { startedAt = Date.now(), seenAt, look = false } = {}) {
+    const { entries, oldest } = await feedStories(cursor);
+    await takeNewer();
+    const paused = Boolean(state.store.back?.paused);
+    if (look && paused) return null;
+    const floor = paused ? autoFloor() : 0;
+    if (cursor <= floor) return null;
+    // A page that got no further back would be asked for again and again: an hour is stepped over.
+    const bottom = !entries.length ? 0 : oldest && oldest < cursor ? oldest : cursor - STORY_OVERLAP;
+    let found = newReleaseStories(entries);
+    if (floor) found = found.filter((item) => (item.pub ?? cursor) >= floor);
+    state.store.items = NewReleasesData.merge(state.store.items, found, seenAt, state.dismissed);
+    state.store.read = NewReleasesData.addRead(state.store.read, Math.max(bottom, floor), Math.min(cursor, startedAt - STORY_OVERLAP));
+    await save();
+    draw();
+    return bottom;
+  }
+
   async function load() {
     showStatus("Loading new releases from your feed…");
     ui.refresh.disabled = true;
+    let loaded = false;
     try {
-      const first = !Object.keys(state.store.items ?? {}).length;
+      const first = !state.store.fetched;
       const startedAt = Date.now();
       const user = location.pathname.split("/")[1];
-      const response = await Platform.pageFetch(`https://bandcamp.com/${encodeURIComponent(user)}/feed`, { credentials: "include" });
+      const response = await answered(Platform.pageFetch(`https://bandcamp.com/${encodeURIComponent(user)}/feed`, { credentials: "include" }));
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+      const doc = new DOMParser().parseFromString(await answered(response.text()), "text/html");
       const found = releasesIn(doc);
-      if (!found.length) throw new Error("no new releases on your feed page");
-      await addReleases(found, first);
-      draw();
-      // Bandcamp's list of 40 can be days behind; the feed's own "new release" stories aren't.
-      // Read the newest stories back to where the last refresh started reading them
-      // (store.storiesTo). Not back to the newest release known: one with a later date (seen on
-      // the feed page, or dated ahead) would stop the reading before today's other releases.
-      const stopAt = state.store.storiesTo
-        ? state.store.storiesTo - STORY_OVERLAP
-        : startedAt - FIRST_LOOK;
-      let olderThan = startedAt;
-      for (let page = 0; page < NEWEST_PAGES && olderThan > stopAt; page++) {
-        if (page) await sleep(PAUSE);
-        showStatus(`Checking your feed's newest stories… ${ReleaseFormat.date(olderThan)}`);
-        const { entries, oldest } = await feedStories(olderThan);
-        if (!entries.length || !oldest) break;
-        const fresh = newReleaseStories(entries);
-        if (fresh.length) {
-          await addReleases(fresh, first);
-          draw();
-        }
-        olderThan = oldest;
+      await takeNewer();
+      if (found.length) {
+        await addReleases(found, first);
+        draw();
       }
-      state.store.storiesTo = startedAt;
+      // Bandcamp's list of 40 can be weeks behind; the feed's own "new release" stories aren't.
+      // Read them from now, skipping what has been read, down to the floor.
+      let cursor = startedAt;
+      for (let page = 0; page < NEWEST_PAGES && cursor > autoFloor(); page++) {
+        if (page) await sleep(PAUSE);
+        showStatus(`Checking your feed's newest stories… ${ReleaseFormat.date(cursor)}`);
+        const bottom = await readPage(cursor, { startedAt, seenAt: first ? 0 : undefined });
+        if (bottom === null) break;
+        const gap = NewReleasesData.nextGap(state.store.read, autoFloor(), bottom);
+        if (!gap) break;
+        cursor = gap.to;
+      }
+      await takeNewer();
+      state.store.fetched = Date.now();
       await save();
+      loaded = true;
       showMessage("");
     } catch (err) {
       showMessage(`Couldn't load new releases: ${err.message}.`);
@@ -208,20 +306,67 @@
       ui.refresh.disabled = false;
       draw();
       if (state.open) inTurn(dismissOwned); // after this load, in the same queue
+      if (loaded) catchUp(); // not awaited: its pages wait their turn after this load
       if (bottomInView()) lookFurtherBack();
     }
   }
 
-  // ---- Further back: the feed's older stories ----
+  // ---- The catch-up: what's left to read after a load, while the tab is open ----
 
-  const dayMs = 24 * 60 * 60 * 1000;
-
-  // Where to start: where the last look stopped, or the oldest release listed.
-  function backFrom() {
-    if (state.store.back?.at) return state.store.back.at;
-    const dates = Object.values(state.store.items).map((i) => i.pub).filter(Boolean);
-    return dates.length ? Math.min(...dates) : Date.now();
+  let catching = false;
+  async function catchUp() {
+    if (catching || !state.open || !gapLeft()) return;
+    catching = true;
+    const pace = ScanPace.create();
+    let tries = 0;
+    const run = async () => {
+      while (state.open) {
+        try {
+          // One page per turn, so Refresh and dismissing get in between.
+          const more = await inTurn(async () => {
+            const gap = state.open && gapLeft();
+            if (!gap) return false;
+            await readPage(gap.to);
+            await dismissOwned();
+            return true;
+          });
+          if (!more) break;
+          pace.ok();
+          tries = 0;
+          await sleep(PAUSE);
+        } catch (err) {
+          if (!pace.isThrottled(err) || ++tries >= pace.tries) {
+            showMessage(`Couldn't load new releases: ${err.message}.`);
+            return;
+          }
+          pace.pause();
+          await pace.settle(() => !state.open);
+        }
+      }
+      if (state.open && bottomInView()) lookFurtherBack();
+    };
+    try {
+      // One browser tab at a time; this one goes on if the other stops first. (Not the page's
+      // navigator.locks: Firefox lets go of it at once when a content script holds it.)
+      while (state.open && gapLeft()) {
+        const lock = await ScanLock.acquire({ what: "feed", lock: "feed" });
+        if (lock.busy) {
+          await sleep(LOCK_RETRY);
+          continue;
+        }
+        try {
+          await run();
+        } finally {
+          lock.release();
+        }
+        break;
+      }
+    } finally {
+      catching = false;
+    }
   }
+
+  // ---- Further back: the feed's older stories ----
 
   // The bottom of the list is on screen (or close): the observer only reports changes, so this
   // is checked again after loading, when the row may have been in view all along.
@@ -230,64 +375,64 @@
     return Boolean(box && box.height && box.top < innerHeight + 400);
   }
 
-  // asked: the button was clicked, the only thing that ends Dismiss all's pause.
+  // Looking back goes on from the bottom of the newest stretch read (0: the start of the feed).
+  const readBackTo = () => state.store.read[0]?.[0];
+
+  // asked: the button was clicked, the only thing that ends Dismiss all's pause. Scrolling also
+  // waits until the catch-up has nothing left.
   function lookFurtherBack(asked = false) {
-    if (state.lookingBack || !state.open || state.store.back?.end) return;
-    if (state.store.back?.paused && !asked) return;
+    if (state.lookingBack || !state.open || readBackTo() === 0) return;
+    if (!asked && (state.store.back?.paused || !state.store.read.length || gapLeft())) return;
     if (state.store.back?.paused) state.store.back = { ...state.store.back, paused: false };
     state.lookingBack = true;
     showMore();
-    inTurn(() => lookBack());
+    inTurn(() => lookBack(asked));
   }
 
-  async function lookBack() {
-    // Only from a loaded list: with none, "the oldest release" would be today.
-    if (!state.open || !state.store.fetched) {
+  async function lookBack(asked) {
+    if (!state.open || (!asked && gapLeft())) {
       state.lookingBack = false;
       showMore();
       return;
     }
     let added = 0;
+    let failed = false;
     try {
-      for (let page = 0; page < OLDER_PAGES && added < OLDER_ENOUGH; page++) {
+      let cursor = readBackTo() ?? Date.now();
+      for (let page = 0; page < OLDER_PAGES && added < OLDER_ENOUGH && cursor > 0; page++) {
         // Dismiss all can be clicked while this look is queued or running: going on would
-        // refill the list and overwrite the pause.
+        // refill the list.
         if (state.store.back?.paused) break;
         const before = Object.keys(state.store.items).length;
-        const { entries, oldest } = await feedStories(backFrom());
-        if (state.store.back?.paused) break;
-        if (!entries.length) {
-          state.store.back = { at: backFrom(), end: true };
-          break;
-        }
-        const found = newReleaseStories(entries);
-        state.store.items = NewReleasesData.merge(state.store.items, found, Date.now(), state.dismissed);
-        state.store.back = { at: oldest || backFrom() - dayMs, end: false };
+        const bottom = await readPage(cursor, { look: true });
+        if (bottom === null) break;
         added += Object.keys(state.store.items).length - before;
-        await save();
-        draw();
+        cursor = NewReleasesData.nextGap(state.store.read, 0, bottom)?.to ?? 0;
         await sleep(PAUSE);
       }
     } catch (err) {
+      failed = true;
       showMessage(`Couldn't look further back: ${err.message}.`);
     } finally {
       state.lookingBack = false;
       draw();
+      if (asked && !failed) catchUp(); // the pause it ended may have left gaps
     }
   }
 
   // The line under the list: looking back, how far it has looked, or why it stopped.
   function showMore() {
     if (!ui) return;
-    const at = backFrom();
-    const day = ReleaseFormat.date(at);
+    const at = readBackTo();
+    const day = ReleaseFormat.date(at ?? Date.now());
     let text;
     if (state.lookingBack) text = `Looking further back… ${day}`;
-    else if (state.store.back?.end) text = "That's the start of your feed.";
-    else if (state.store.back?.paused) text = `Looked back to ${day}.`; // scrolling won't look further
+    else if (at === 0) text = "That's the start of your feed.";
+    else if (at === undefined) text = ""; // nothing read yet
+    else if (state.store.back?.paused || gapLeft()) text = `Looked back to ${day}.`; // scrolling won't look further
     else text = `Looked back to ${day}. Scroll down to look further.`;
     ui.more.textContent = text;
-    ui.moreButton.hidden = state.lookingBack || Boolean(state.store.back?.end);
+    ui.moreButton.hidden = state.lookingBack || at === 0;
   }
 
   // ---- Owned and wishlisted, from what the extension already knows ----
@@ -369,9 +514,10 @@
     if (!list.length) return;
     const which = list.length === Object.keys(state.store.items).length ? "all" : "the";
     if (!confirm(`Dismiss ${which} ${list.length.toLocaleString()} release${list.length === 1 ? "" : "s"} shown? This can't be undone.`)) return;
-    // No looking back on its own now: set before the list empties. at: kept now, as the dismissed
-    // releases' dates go with them; dismissLocally saves it, so a reload doesn't look back either.
-    state.store.back = { at: backFrom(), end: Boolean(state.store.back?.end), paused: true };
+    // Nothing older is read on its own now: set before the list empties; dismissLocally saves it,
+    // so a reload doesn't read it either.
+    const now = Date.now();
+    state.store.back = { paused: true, pausedAt: now, from: state.store.read[0]?.[1] ?? now };
     await dismissLocally(list);
   }
 
@@ -533,7 +679,7 @@
   function tabLabel(list = shown()) {
     if (!ui) return;
     const fresh = list.filter(isNew).length;
-    ui.tabCount.textContent = state.store.fetched ? list.length.toLocaleString() : "…";
+    ui.tabCount.textContent = state.store.fetched || Object.keys(state.store.items).length ? list.length.toLocaleString() : "…";
     ui.tabNew.textContent = fresh ? `· ${fresh} new` : "";
   }
 
@@ -572,9 +718,19 @@
     details.set(key, fromSummary(d));
     const stored = state.store.items[key];
     if (!stored) return;
+    const before = NewReleasesData.dateOf(stored);
     stored.d = d;
+    if (NewReleasesData.dateOf(stored) !== before) datesChanged();
     clearTimeout(summarySave);
     summarySave = setTimeout(() => save().catch(() => {}), 2000);
+  }
+
+  // A release's day from its details changed its date, so its place in the list: drawn again a
+  // moment later, once for a run of them.
+  let datesTimer = null;
+  function datesChanged() {
+    clearTimeout(datesTimer);
+    datesTimer = setTimeout(draw, 300);
   }
 
   // Hide singles: a track, or an album of one track. An album's count comes from its details, so
@@ -776,7 +932,7 @@
       } else playFeatured(item);
     });
     const meta = el("div", "bct-nr-meta");
-    meta.append(item.pub ? ReleaseFormat.date(item.pub) : "");
+    meta.append(ReleaseFormat.date(NewReleasesData.dateOf(item)));
     const duration = el("div", "bct-nr-duration");
     const price = el("div", "bct-nr-price", ReleaseFormat.priceLabel(item.price));
     const marks = el("div", "bct-nr-marks");
@@ -845,11 +1001,11 @@
     }
     loadingText = "";
     const total = Object.keys(state.store.items).length;
-    const dates = Object.values(state.store.items).map((i) => i.pub).filter(Boolean);
+    const dates = Object.values(state.store.items).map((i) => NewReleasesData.dateOf(i)).filter(Boolean);
     const since = dates.length ? ` since ${ReleaseFormat.date(Math.min(...dates))}` : "";
-    ui.status.textContent = state.store.fetched
-      ? `${total.toLocaleString()} releases${since} · updated ${ago(state.store.fetched)}`
-      : "Not loaded yet.";
+    const count = `${total.toLocaleString()} releases${since}`;
+    if (gapLeft()) ui.status.textContent = `${count} · feed read back to ${ReleaseFormat.date(readBackTo())}`;
+    else ui.status.textContent = state.store.fetched ? `${count} · updated ${ago(state.store.fetched)}` : "Not loaded yet.";
   }
 
   function showMessage(text) {
@@ -874,10 +1030,10 @@
   // Each release's element, kept between drawings: building hundreds of them again took about a
   // second for 600 releases (measured 2026-12-17), so a checkbox or the artist filter only moves
   // them. One is built again when the release was read again (a new object) or a mark it was
-  // built with changed (New, owned, hearts shown); the Listened box and the heart are repainted.
+  // built with changed (New, owned, hearts shown, its date); the Listened box and the heart are repainted.
   const elements = new Map(); // key -> { li, item, sig }
   function elementFor(item) {
-    const sig = `${isNew(item)}|${state.owned.has(item.k)}|${state.wishlistKnown}`;
+    const sig = `${isNew(item)}|${state.owned.has(item.k)}|${state.wishlistKnown}|${NewReleasesData.dateOf(item)}`;
     const kept = elements.get(item.k);
     if (kept && kept.item === item && kept.sig === sig) {
       const box = kept.li.querySelector(".bct-nr-listened");
@@ -1126,6 +1282,7 @@
     draw();
     inTurn(dismissOwned);
     refresh(REFRESH_ON_OPEN);
+    if (!state.fetching) catchUp(); // no load needed: go on where it stopped
     requestAnimationFrame(() => { if (!state.fetching && bottomInView()) lookFurtherBack(); });
   }
 
@@ -1369,14 +1526,15 @@
       else showFavsHint();
     });
     browser.storage.onChanged.addListener((changes, area) => {
-      // From another tab or the background's cleanup, not this page's own writes; not while this
-      // one is loading (it would lose what it's adding: the cleanup comes again).
-      if (area !== "local" || state.fetching || state.lookingBack) return;
-      if (changes[dismissedKey()]) state.dismissed = changes[dismissedKey()].newValue ?? {};
-      const next = changes[storeKey()]?.newValue;
-      if (!next || ownRevs.has(next.rev)) return;
-      state.store = next;
-      seedDetails();
+      if (area !== "local") return;
+      // Dismissed in another tab: taken at once, also while this one is loading.
+      if (changes[dismissedKey()]) {
+        state.dismissed = changes[dismissedKey()].newValue ?? {};
+        if (dropDismissed()) draw();
+      }
+      // The list from another tab or the background's cleanup, not this page's own writes; while
+      // this one is loading or looking back, each page takes it up itself (readPage).
+      if (state.fetching || state.lookingBack || !takeUp(changes[storeKey()]?.newValue)) return;
       tabLabel();
       if (state.open) draw();
     });

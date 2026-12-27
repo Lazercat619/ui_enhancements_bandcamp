@@ -53,7 +53,7 @@
     },
     newReleasesTab: {
       sites: [BANDCAMP],
-      lib: ["shared/marks.js", "shared/release-format.js", "shared/bandcamp-frame.js", "shared/wishlist.js", "features/new-releases/new-releases-data.js"],
+      lib: ["shared/marks.js", "shared/release-format.js", "shared/bandcamp-frame.js", "shared/wishlist.js", "shared/scan-lock.js", "shared/scan-pace.js", "features/new-releases/new-releases-data.js"],
       js: ["features/new-releases/new-releases.js", "features/new-releases/favorite-artists.js", "features/new-releases/following-search.js", "features/new-releases/following-genres.js"],
       css: ["features/new-releases/new-releases.css"],
     },
