@@ -8,7 +8,7 @@ Last updated 2026-12-24. Read this first when resuming, after `architecture.md`.
   0.4.27. 0.4.9 was accepted by Mozilla on addons.mozilla.org (2026-12-14; submitted 2026-12-11). The three
   tesseract.js `eval` warnings were explained in the notes to reviewers, not patched
   (`build-and-sign.md`).
-- Releases are tagged on `main` (`v0.4.26` the latest, 2026-12-26); `develop` is behind `main` since the 0.4.1x releases
+- Releases are tagged on `main` (`v0.4.27` the latest, 2026-12-27); `develop` is behind `main` since the 0.4.1x releases
   (they were made on `main`). GitHub releases attach the `.xpi` and the Chrome `.zip` (for the Chrome Web Store; no `.crx`
   since 2026-12-15).
 - Every feature is on by default (since 2026-12-11). Most are checked live on desktop Firefox;
