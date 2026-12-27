@@ -30,6 +30,7 @@ html:not([data-bct-cview-wide]) .bct-nr { max-width: calc(986px - 49px); margin-
 .bct-nr-bar { padding: 8px 10px; background: #f4f6f7; border-radius: 4px; }
 .bct-nr-status { color: #777; }
 .bct-nr-button { border: 1px solid #ccc; border-radius: 4px; background: #fff; padding: 2px 10px; cursor: pointer; }
+.bct-nr-button:disabled { opacity: 0.6; cursor: progress; }
 .bct-nr-controls label { cursor: pointer; }
 .bct-nr-artistfilter { width: 200px; padding: 4px 8px; border: 1px solid #ccc; border-radius: 4px; }
 .bct-nr-count { margin-left: auto; color: #777; }

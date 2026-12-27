@@ -855,6 +855,16 @@ await test("new releases: the next gap is the newest stretch not read", () => {
   eq([nextGap(read, 80, 90), nextGap([[10, 90]], 10, 90), nextGap([[0, 90]], 0, 50), nextGap([], 0, undefined)], [null, null, null, null]);
 });
 
+await test("new releases: late stories are those unlisted in a stretch already read", () => {
+  const { late } = NewReleasesData;
+  const store = { read: [[80, 90], [40, 60]], items: { a5: { k: "a5" } } };
+  const keys = (list) => list.map((i) => i.k);
+  const found = [["a1", 85], ["a2", 40], ["a3", 90], ["a4", 70], ["a5", 50], ["a6", null], ["a7", 55]].map(([k, pub]) => ({ k, pub }));
+  eq(keys(late(found, store, { a7: 1 })), ["a1", "a2", "a3"]); // not the gap, listed, undated, dismissed
+  eq(keys(late(found, store)), ["a1", "a2", "a3", "a7"]);
+  eq(late(found, { items: {} }), []); // nothing read
+});
+
 await test("new releases: dated by the release day once it's out, if that's after publishing", () => {
   const N = NewReleasesData;
   const day = (d) => Date.UTC(2026, 11, d);

@@ -107,6 +107,16 @@
     return to > floor ? { from, to } : null;
   }
 
+  // Releases that showed up late: a story can be added to the feed under an old date, in a stretch
+  // already read (2026-12-27). -> the items of `found` dated inside a stretch of store.read that are
+  // neither listed nor dismissed. Gaps are left to the catch-up.
+  function late(found, store, dismissed = {}) {
+    return found.filter((item) =>
+      typeof item.pub === "number" &&
+      (store.read ?? []).some(([from, to]) => item.pub >= from && item.pub <= to) &&
+      !store.items?.[item.k] && !dismissed?.[item.k]);
+  }
+
   // The date a release is shown and sorted by (ms or null): when it was published on Bandcamp, or
   // its release day (from the details, d.r) when that came later and has passed, as for a preorder
   // that's out (2026-12-26). An older release day (a reissue) or one still to come isn't used.
@@ -167,5 +177,5 @@
     return keys;
   }
 
-  globalThis.NewReleasesData = { fromJson, isNameYourPrice, merge, detailsSummary, dateOf, rangeStart, addRead, nextGap, prune, sorted, newKeys };
+  globalThis.NewReleasesData = { fromJson, isNameYourPrice, merge, detailsSummary, dateOf, rangeStart, addRead, nextGap, late, prune, sorted, newKeys };
 })();
