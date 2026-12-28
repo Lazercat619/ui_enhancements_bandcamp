@@ -854,7 +854,18 @@
     if (at >= 0) playList(list, at);
   }
 
-  document.addEventListener("bct-player-covers", () => showCoversPlaying());
+  // Once per frame however many ask: the discography table asks for each cover it draws, and going
+  // through every cover each time froze a page of 1,102 releases for 10 s while music played
+  // (measured 2026-12-28).
+  let coversQueued = false;
+  document.addEventListener("bct-player-covers", () => {
+    if (coversQueued) return;
+    coversQueued = true;
+    requestAnimationFrame(() => {
+      coversQueued = false;
+      showCoversPlaying();
+    });
+  });
 
   function watchGrid() {
     const grid = document.getElementById("music-grid") ?? document.querySelector(".music-grid");
