@@ -36,11 +36,12 @@
     return b;
   }
 
-  // The play/pause icon is drawn, not a text glyph: a font's ▶ sits off centre in a round button.
-  const ICONS = { play: "M8 5v14l11-7z", pause: "M6 5h4v14H6zM14 5h4v14h-4z" };
+  // The play, pause, previous and next icons are drawn, not text glyphs: a font's ▶ or ⏮ sits off centre.
+  const ICONS = { play: "M8 5v14l11-7z", pause: "M6 5h4v14H6zM14 5h4v14h-4z",
+    prev: "M6 6h2v12H6zM18 6v12l-8.5-6z", next: "M16 6h2v12h-2zM6 6v12l8.5-6z" };
   // Shuffle and repeat are line drawings, as in Bandcamp's app; repeat one has a small 1 inside.
-  const LOOP = "M10 18H8A6 6 0 0 1 8 6h8a6 6 0 0 1 0 12h-2M17 15l-3 3 3 3";
-  const LINES = { shuffle: "M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5", repeat: LOOP, repeatOne: `${LOOP}M10.5 10.5L12.5 9v6` };
+  const LOOP = "M10 16.5H8a6 6 0 0 1 0-12h8a6 6 0 0 1 0 12h-2M17 13.5l-3 3 3 3";
+  const LINES = { shuffle: "M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5", repeat: LOOP, repeatOne: `${LOOP}M10.5 9L12.5 7.5v6` };
   function setIcon(b, name) {
     const NS = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(NS, "svg");
@@ -91,7 +92,7 @@
     button:hover { background: rgba(127, 127, 127, 0.18); }
     button:focus-visible { outline: 2px solid #1da0c3; }
     .play { width: 36px; height: 36px; font-size: 18px; background: rgba(127, 127, 127, 0.15); }
-    .play svg { width: 20px; height: 20px; fill: currentColor; display: block; }
+    .play svg, .skip svg { width: 20px; height: 20px; fill: currentColor; display: block; }
     .seek { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 180px; }
     .seek input { flex: 1; min-width: 0; } /* else its own width spills over the volume when narrow */
     .time { font-variant-numeric: tabular-nums; color: #666; font-size: 12px; flex: none; }
@@ -174,10 +175,12 @@
     const shuffle = button("mode", "Shuffle", null, () => send("shuffle"));
     setIcon(shuffle, "shuffle");
     const repeat = button("mode", "Repeat: off", null, () => send("repeat"));
-    const prev = button("", "Previous", "⏮", () => send("prev"));
+    const prev = button("skip", "Previous", null, () => send("prev"));
+    setIcon(prev, "prev");
     const play = button("play", "Play", null, () => send("toggle"));
     setIcon(play, "play");
-    const next = button("", "Next", "⏭", () => send("next"));
+    const next = button("skip", "Next", null, () => send("next"));
+    setIcon(next, "next");
     const seek = el("div", "seek");
     const elapsed = el("span", "time", "0:00");
     const range = el("input");
