@@ -8,6 +8,10 @@
   const root = document.documentElement;
   const F = globalThis.ReleaseFormat;
   const STATE_KEY = "discographyTableState"; // remembered sort
+  // Sorting, filtering, scanning and playing run over every release, but only the first CHUNK
+  // matches are drawn, and more as you scroll near the end: all 1,102 rows of a big label at once
+  // froze the page for about 0.8 s (2026-12-28).
+  const CHUNK = 150;
 
   const send = (message) => browser.runtime.sendMessage(message).then((answer) => {
     if (answer?.error) throw new Error(answer.error);
@@ -326,28 +330,34 @@
     }
     thead.append(head);
     const tbody = el("tbody");
-    for (const row of state.rows) {
-      row.tr = el("tr");
-      row.cells = {};
-      for (const c of columns()) {
-        const td = el("td", `bct-col-${c.id}`);
-        row.cells[c.id] = td;
-        row.tr.append(td);
-      }
-      updateRow(row);
-    }
+    for (const row of state.rows) row.tr = row.cells = null; // made when first drawn (rowElement)
     table.append(thead, tbody);
     ui.tableWrap.replaceChildren(table);
     ui.tbody = tbody;
     ui.thead = head;
-    applyView();
+    applyView({ reset: true });
+  }
+
+  // A release's table row, made and filled on first use and kept after that: one filtered out is
+  // only taken out of the table, and still updated.
+  function rowElement(row) {
+    if (row.tr) return row.tr;
+    row.tr = el("tr");
+    row.cells = {};
+    for (const c of columns()) {
+      const td = el("td", `bct-col-${c.id}`);
+      row.cells[c.id] = td;
+      row.tr.append(td);
+    }
+    updateRow(row);
+    return row.tr;
   }
 
   function sortBy(id) {
     const column = COLUMNS.find((c) => c.id === id);
     state.sort = state.sort.col === id ? { col: id, dir: -state.sort.dir } : { col: id, dir: column.dir };
     browser.storage.local.set({ [STATE_KEY]: { sort: state.sort } });
-    applyView();
+    applyView({ reset: true });
   }
 
   function matches(row) {
@@ -372,11 +382,10 @@
     return true;
   }
 
-  // Sorts and filters the rows in place; equal values keep the artist's order, unknown ones last.
-  // The release's featured track, with the rows shown (in their order) as the list to go through.
+  // The release's featured track, with every release passing the filters (in the table's order,
+  // drawn yet or not) as the list to go through.
   function playFeatured(row) {
-    const shown = state.rows.filter((r) => r.tr && !r.tr.hidden && r.url)
-      .sort((a, b) => [...ui.tbody.children].indexOf(a.tr) - [...ui.tbody.children].indexOf(b.tr));
+    const shown = ui.matched.filter((r) => r.url);
     const at = shown.indexOf(row);
     if (at < 0) return;
     const list = shown.map((r) => ({
@@ -388,7 +397,10 @@
     document.dispatchEvent(new CustomEvent("bct-player-list", { detail: { list, at } }));
   }
 
-  function applyView() {
+  // Sorts and filters the releases and puts the first matches in the table; equal values keep the
+  // artist's order, unknown ones last. reset (a new sort or filter): back to the first CHUNK.
+  // Without it (data changed) as many stay drawn as were, so a scrolled page doesn't jump.
+  function applyView({ reset = false } = {}) {
     if (!ui?.tbody) return;
     let rows = [...state.rows];
     const column = COLUMNS.find((c) => c.id === state.sort.col && c.sort);
@@ -402,14 +414,17 @@
         return a.order - b.order;
       });
     }
-    let shown = 0;
-    for (const row of rows) {
-      const visible = matches(row);
-      row.tr.hidden = !visible;
-      if (visible) shown++;
-      ui.tbody.append(row.tr);
-    }
-    ui.count.textContent = `${shown} of ${state.rows.length}`;
+    ui.ordered = rows;
+    ui.matched = rows.filter(matches);
+    ui.drawn = Math.min(reset ? CHUNK : Math.max(CHUNK, ui.drawn), ui.matched.length);
+    const wanted = ui.matched.slice(0, ui.drawn).map(rowElement);
+    const keep = new Set(wanted);
+    for (const tr of [...ui.tbody.children]) if (!keep.has(tr)) tr.remove();
+    // Only rows out of place are moved: moving one takes the focus from a button just clicked.
+    wanted.forEach((tr, i) => {
+      if (ui.tbody.children[i] !== tr) ui.tbody.insertBefore(tr, ui.tbody.children[i] ?? null);
+    });
+    ui.count.textContent = `${ui.matched.length} of ${state.rows.length}`;
     for (const th of ui.thead.children) {
       if (!th.dataset.col) continue;
       const active = th.dataset.col === state.sort.col;
@@ -417,6 +432,25 @@
     }
     ui.scanInfo.textContent = scanSummary();
     updateScanFilters();
+    afterDraw();
+  }
+
+  function drawMore() {
+    if (!ui?.tbody || ui.drawn >= ui.matched.length) return;
+    const next = document.createDocumentFragment();
+    for (const row of ui.matched.slice(ui.drawn, ui.drawn + CHUNK)) next.append(rowElement(row));
+    ui.tbody.append(next);
+    ui.drawn = Math.min(ui.drawn + CHUNK, ui.matched.length);
+    afterDraw();
+  }
+
+  function afterDraw() {
+    ui.more.hidden = ui.drawn >= ui.matched.length;
+    // Observed anew, so it reports again even if the end of the table never left its range.
+    ui.observer.unobserve(ui.more);
+    ui.observer.observe(ui.more);
+    // Rows brought back may have a stale playing mark (player-bar.js).
+    document.dispatchEvent(new CustomEvent("bct-player-covers"));
   }
 
   // Type, Free or name your price and Physical available need what a scan reads: they are
@@ -457,7 +491,7 @@
   async function scan(force, resumeKeys = null) {
     if (state.scanning) return;
     state.resume = null;
-    const order = [...ui.tbody.children].map((tr) => state.rows.find((r) => r.tr === tr)).filter(Boolean);
+    const order = [...ui.ordered]; // every release, in the table's order, shown or not
     const todo = resumeKeys
       ? resumeKeys.map((key) => order.find((row) => row.key === key)).filter(Boolean)
       : force ? order : order.filter(needsScan);
@@ -704,7 +738,7 @@
       o.value = value;
       s.append(o);
     }
-    s.addEventListener("change", () => { state.filters[name] = s.value; applyView(); });
+    s.addEventListener("change", () => { state.filters[name] = s.value; applyView({ reset: true }); });
     wrap.append(s);
     return wrap;
   }
@@ -712,7 +746,7 @@
     const wrap = el("label", "bct-dt-check");
     const box = el("input");
     box.type = "checkbox";
-    box.addEventListener("change", () => { state.filters[name] = box.checked; applyView(); });
+    box.addEventListener("change", () => { state.filters[name] = box.checked; applyView({ reset: true }); });
     wrap.append(box, ` ${label}`);
     return wrap;
   }
@@ -780,7 +814,7 @@
     const onLabel = Boolean(document.querySelector(".label-band-selector-container"));
     text.placeholder = onLabel ? "Filter titles or artists…" : "Filter titles…";
     text.setAttribute("aria-label", onLabel ? "Filter titles or artists" : "Filter titles");
-    text.addEventListener("input", () => { state.filters.text = text.value.trim(); applyView(); });
+    text.addEventListener("input", () => { state.filters.text = text.value.trim(); applyView({ reset: true }); });
     const count = el("span", "bct-dt-count");
     count.setAttribute("aria-live", "polite");
     const typeFilter = select("type", "Type", [["", "All"], ["single", "Singles"], ["album", "Albums"]]);
@@ -802,8 +836,12 @@
     message.hidden = true;
     const library = el("p", "bct-muted bct-dt-library");
     const tableWrap = el("div", "bct-dt-wrap");
+    // Seen coming near, more rows are drawn. Outside tableWrap, which scrolls on its own.
+    const more = el("div", "bct-dt-more");
+    more.hidden = true;
+    const observer = new IntersectionObserver((seen) => { if (seen.some((x) => x.isIntersecting)) drawMore(); }, { rootMargin: "1500px 0px" });
 
-    box.append(top, filters, message, library, tableWrap);
+    box.append(top, filters, message, library, tableWrap, more);
     // A table left by an earlier version of the extension (after an update): replace it.
     for (const old of document.querySelectorAll(".bct-dt")) old.remove();
     grid.before(box);
@@ -820,7 +858,7 @@
       theme(bar);
     }
     theme(box);
-    ui = { root: box, toBandcamp, toTable, progress, progressText, scanInfo, count, message, library, tableWrap, tbody: null, thead: null, scanButton, refreshButton, rescan,
+    ui = { root: box, toBandcamp, toTable, progress, progressText, scanInfo, count, message, library, tableWrap, more, observer, tbody: null, thead: null, ordered: [], matched: [], drawn: 0, scanButton, refreshButton, rescan,
       scanFilters: [typeFilter, cheapFilter, physicalFilter].map((wrap) => wrap.querySelector("select, input")) };
   }
 
@@ -923,7 +961,7 @@
     if (stored.library?.fanId === state.fanId && state.fanId) {
       state.library = { owned: new Set(stored.library.owned), wishlist: new Set(stored.library.wishlist) };
     }
-    render();
+    render(true);
     await checkLibrary();
   }
 
@@ -1039,13 +1077,14 @@
     const read = state.libraryRefresh = refreshLibrary().finally(() => { if (state.libraryRefresh === read) state.libraryRefresh = null; });
   }
 
-  function render() {
+  // rebuild: false for a settings change, so a scrolled table keeps the rows drawn so far.
+  function render(rebuild = false) {
     if (!ui) return;
     const table = state.settings.view === "table";
     root.setAttribute("data-bct-dtable", table ? "table" : "bandcamp");
     ui.toTable.setAttribute("aria-pressed", String(table));
     ui.toBandcamp.setAttribute("aria-pressed", String(!table));
-    if (table) buildTable();
+    if (table && (rebuild || !ui.tbody)) buildTable();
   }
 
   let started = false;
