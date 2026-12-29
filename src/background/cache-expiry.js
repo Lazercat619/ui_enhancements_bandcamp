@@ -32,14 +32,17 @@
   let queue = Promise.resolve();
   const pending = new Set();
   let timer = null;
-  // Uses are gathered for a moment and written together: a page reports many at once.
+  // Uses are gathered for 20 s from the first and written together: a page reports many at once,
+  // and a scan notes one per item, each write being the whole index. 20 s stays under the about
+  // 30 s after which the browser unloads an idle background; a lost note only means an older
+  // last-use day.
   function noteUsed(keys) {
     for (const key of keys ?? []) if (typeof key === "string" && CacheKinds.isCache(key)) pending.add(key);
-    clearTimeout(timer);
-    timer = setTimeout(flush, 1000);
+    timer ??= setTimeout(flush, 20000);
   }
   function flush() {
     clearTimeout(timer);
+    timer = null;
     const keys = [...pending];
     pending.clear();
     if (!keys.length) return queue;

@@ -56,6 +56,11 @@
     const isNyp = (price) => Boolean(price && price.purchasable && !price.set && !price.min); // as the feed's filter
     const factsOf = (entry) => ({ n: (entry.tracks ?? []).length, d: (entry.tracks ?? []).reduce((sum, t) => sum + (t.d || 0), 0), p: entry.price ?? null });
     const READERS = 1; // releases read at once while scanning genres: one (2 or more got throttled by Bandcamp, 2026-12-08)
+    // How often a scan saves what it has read: each save rewrites the three whole indexes and sends
+    // them to every tab (0.8 s, 0.3 s of it blocking the page, with 20,000 releases stored; measured
+    // 2026-12-29). Nothing is lost if the tab closes between saves: the background keeps each
+    // release's details under release:<key>, so they're read again without a request.
+    const SAVE_EVERY = 30000;
     // Bandcamp answering "too many requests" (HTTP 429) or "unavailable" (503): every reader waits
     // and the release is tried again, shared/scan-pace.js (the discography scan paces itself the
     // same way).
@@ -172,7 +177,7 @@
       me: null, // your fan ID (logged in), for the wishlist hearts on another fan's collection
       wishlist: null, // your wishlist's keys (a Set) once known; hearts show from then on
       mine: new Set(), // what you own (from the stored library, if any): no heart on those
-      filters: { text: "", genreText: "", sort: "custom", albums: true, tracks: true, hidden: "visible", folder: "all", favorites: false, genre: "", nyp: false, notMine: false },
+      filters: { text: "", genreText: "", sort: "custom", albums: true, tracks: true, hidden: "visible", folder: "all", favorites: false, genre: "", nyp: false, notMine: false, hideListened: false },
       genres: {}, // key → genre tags, from GENRES_KEY
       released: {}, // key → release date (ms, 0: none given), from RELEASED_KEY
       facts: {}, // key → { d, p }: length and price, from FACTS_KEY
@@ -776,9 +781,11 @@
         (!f.favorites || (state.own && isFavorite(item.k))) &&
         (!f.nyp || isNyp(state.facts[item.k]?.p ?? item.pr)) &&
         (!f.notMine || !state.mine.has(item.k)) &&
+        (!f.hideListened || !isListened(item.k)) &&
         inFolder(item.k));
       if (keep && drawn) {
-        const list = matched.slice(0, Math.min(drawn, matched.length));
+        // At least the first CHUNK: a filter with a few matches may have gained some (a scan).
+        const list = matched.slice(0, Math.max(drawn, CHUNK));
         drawn = list.length;
         const kids = ui.grid.children;
         list.forEach((e, i) => { if (kids[i] !== e.li) ui.grid.insertBefore(e.li, kids[i] ?? null); });
@@ -1072,12 +1079,16 @@
       let facts = {};
       // Saves one at a time (each merges with what's stored), what's been read since the last.
       let saving = Promise.resolve();
+      let savedAt = Date.now(); // the last save, or the scan's start
+      let savingNow = false;
       const flush = () => {
+        savedAt = Date.now();
+        savingNow = true;
         const batch = [found, dates, facts];
         found = {};
         dates = {};
         facts = {};
-        saving = saving.then(() => saveGenres(...batch));
+        saving = saving.then(() => saveGenres(...batch)).then(() => { savingNow = false; });
         return saving;
       };
       // READERS readers take the next release in turn; a throttled one goes back in the queue.
@@ -1117,9 +1128,12 @@
           done += 1;
           ui.progress.value = done;
           showStatus(`Reading item info... ${done.toLocaleString()} of ${todo.length.toLocaleString()}`);
-          if (done % 25 === 0) {
+          if (done % 25 === 0) showGenresSoon();
+          if (!savingNow && Date.now() - savedAt >= SAVE_EVERY) {
             flush();
-            showGenresSoon();
+            // The storage listeners (start) leave this scan's saves to it.
+            sorted.sort = null;
+            if (state.filters.genre) applyView({ keep: true });
           }
           if (network && !run.stopped) await sleep(delay);
         }
@@ -1128,6 +1142,7 @@
       await flush();
       if (READ_SORTS.has(state.filters.sort)) sorted.sort = null;
       scanning = null;
+      if (state.filters.genre || state.filters.nyp) applyView({ keep: true });
       ui.refresh.hidden = false;
       ui.details.textContent = "Read missing items details";
       ui.details.classList.remove("bct-cv-stop");
@@ -1350,6 +1365,17 @@
       notMineWrap.append(notMine, " Hide owned");
       notMineWrap.hidden = !state.mine.size;
 
+      // Another fan's collection: leave out what you've listened to (isListened; logged in only,
+      // not saved).
+      const hideListenedWrap = el("label", "bct-cv-listenedfilter");
+      const hideListened = el("input");
+      hideListened.type = "checkbox";
+      hideListened.name = "hideListened";
+      hideListened.checked = state.filters.hideListened;
+      hideListened.addEventListener("change", () => { state.filters.hideListened = hideListened.checked; applyView(); });
+      hideListenedWrap.append(hideListened, " Hide listened");
+      hideListenedWrap.hidden = !state.me;
+
       const arrange = el("button", "bct-cv-button bct-cv-arrange", "Arrange items");
       arrange.type = "button";
       arrange.setAttribute("aria-pressed", "false");
@@ -1403,7 +1429,7 @@
       // your price (another fan's collection); Genre right after Sort.
       // The wishlist: Favorites right after Name your price.
       if (WISH && state.own) controls.append(searchBox, kinds, nypWrap, favWrap, sortLabel, genreGroup, hiddenFilter);
-      else controls.append(searchBox, kinds, ...(state.own ? [favWrap] : [nypWrap, notMineWrap]), sortLabel, genreGroup, hiddenFilter);
+      else controls.append(searchBox, kinds, ...(state.own ? [favWrap] : [nypWrap, notMineWrap, hideListenedWrap]), sortLabel, genreGroup, hiddenFilter);
       // Queue mode: pick several items and play them, or add them to the player's queue. Shown only
       // while the player is on (CSS: html[data-bct-player-on]).
       const queueing = el("button", "bct-cv-button bct-cv-queue", "Queue albums");
@@ -1771,7 +1797,7 @@
       }
       if (!state.own && ui) {
         ui.notMineWrap.hidden = !state.mine.size;
-        if (state.filters.notMine) applyView();
+        if (state.filters.notMine || state.filters.hideListened) applyView();
         else for (const e of matched.slice(0, drawn)) updateItem(e); // Listened, "you own this": what you own
       }
     }
@@ -2568,23 +2594,26 @@
       ]);
       const perItemRead = browser.storage.local.get([PLAYS_KEY, GENRES_KEY, RELEASED_KEY, FACTS_KEY]);
       const cachedRead = browser.storage.local.get(cacheKey());
+      // The three below leave out a scan going on here: the changes are its own saves (one scan at a
+      // time across tabs) and state has them already. Its last save may be announced after it ended:
+      // the new value is complete then.
       // Lengths and prices read in another tab.
       browser.storage.onChanged.addListener((changes, area) => {
-        if (area !== "local" || !changes[FACTS_KEY]) return;
-        state.facts = { ...(changes[FACTS_KEY].newValue ?? {}), ...(scanning ? state.facts : {}) };
+        if (area !== "local" || !changes[FACTS_KEY] || scanning) return;
+        state.facts = changes[FACTS_KEY].newValue ?? {};
         sorted.sort = null;
-        if (!state.own && !scanning) applyView();
+        if (!state.own) applyView({ keep: true });
       });
       // Release dates read in another tab: kept for the next sort.
       browser.storage.onChanged.addListener((changes, area) => {
-        if (area !== "local" || !changes[RELEASED_KEY]) return;
-        state.released = { ...(changes[RELEASED_KEY].newValue ?? {}), ...(scanning ? state.released : {}) };
+        if (area !== "local" || !changes[RELEASED_KEY] || scanning) return;
+        state.released = changes[RELEASED_KEY].newValue ?? {};
         sorted.sort = null;
       });
       // Genres read in another tab (or cleared in the hub).
       browser.storage.onChanged.addListener((changes, area) => {
-        if (area !== "local" || !changes[GENRES_KEY]) return;
-        state.genres = { ...(changes[GENRES_KEY].newValue ?? {}), ...(scanning ? state.genres : {}) };
+        if (area !== "local" || !changes[GENRES_KEY] || scanning) return;
+        state.genres = changes[GENRES_KEY].newValue ?? {};
         showGenresSoon();
         if (state.filters.genre) applyView({ keep: true });
       });

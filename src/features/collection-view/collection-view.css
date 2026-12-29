@@ -588,8 +588,8 @@ html[data-bct-playlists] .bct-cv-plist:hover { color: #1da0c3; text-decoration: 
 .bct-cv-move:hover { text-decoration: none; }
 @media (hover: none) { .bct-cv-star { opacity: 1; } }
 .bct-cv-favfilter { cursor: pointer; white-space: nowrap; }
-.bct-cv-notminefilter { cursor: pointer; white-space: nowrap; }
-.bct-cv-notminefilter[hidden] { display: none; }
+.bct-cv-notminefilter, .bct-cv-listenedfilter { cursor: pointer; white-space: nowrap; }
+.bct-cv-notminefilter[hidden], .bct-cv-listenedfilter[hidden] { display: none; }
 
 /* Download mode: the selection checkbox only, a bar with format, selections and progress. */
 .bct-cv-dlbar { display: none; }
