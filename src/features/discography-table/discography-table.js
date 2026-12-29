@@ -821,7 +821,7 @@
     const cheapFilter = check("cheap", "Free or name your price");
     const physicalFilter = check("physical", "Physical available");
     filters.append(
-      text,
+      SearchClear.wrap(text),
       typeFilter,
       select("owned", "Owned", [["", "All"], ["owned", "Owned"], ["not", "Not owned"]]),
       select("listened", "Listened", [["", "All"], ["listened", "Listened"], ["not", "Not listened"]]),

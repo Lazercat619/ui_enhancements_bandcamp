@@ -16,10 +16,10 @@
   const FEATURES = {
     collectionView: {
       sites: [BANDCAMP],
-      lib: ["shared/marks.js", "shared/scan-lock.js", "shared/scan-pace.js", "shared/release-format.js", "shared/wishlist.js", "shared/bandcamp-frame.js", "features/collection-view/order.js", "features/collection-view/bulk-download.js"],
+      lib: ["shared/marks.js", "shared/scan-lock.js", "shared/scan-pace.js", "shared/release-format.js", "shared/wishlist.js", "shared/bandcamp-frame.js", "features/collection-view/order.js", "features/collection-view/bulk-download.js", "shared/search-clear.js"],
       // supporter-cards: the hover card on fans' pictures in the followers and following tabs.
       js: ["features/collection-search/collection-search.js", "features/collection-view/collection-view.js", "features/collection-view/wishlist-prices.js", "features/collection-view/wishlist-gift.js", "features/collection-view/wishlist-listened.js", "features/supporter-cards/supporter-cards.js"],
-      css: ["features/collection-view/collection-view.css", "features/supporter-cards/supporter-cards.css"],
+      css: ["shared/search-clear.css", "features/collection-view/collection-view.css", "features/supporter-cards/supporter-cards.css"],
       mainIdle: ["features/collection-search/search-trim-main.js"],
     },
     feedFilters: {
@@ -53,15 +53,15 @@
     },
     newReleasesTab: {
       sites: [BANDCAMP],
-      lib: ["shared/marks.js", "shared/release-format.js", "shared/bandcamp-frame.js", "shared/wishlist.js", "shared/scan-lock.js", "shared/scan-pace.js", "features/new-releases/new-releases-data.js"],
+      lib: ["shared/marks.js", "shared/release-format.js", "shared/bandcamp-frame.js", "shared/wishlist.js", "shared/scan-lock.js", "shared/scan-pace.js", "features/new-releases/new-releases-data.js", "shared/search-clear.js"],
       js: ["features/new-releases/new-releases.js", "features/new-releases/favorite-artists.js", "features/new-releases/following-search.js", "features/new-releases/following-genres.js"],
-      css: ["features/new-releases/new-releases.css"],
+      css: ["shared/search-clear.css", "features/new-releases/new-releases.css"],
     },
     discographyTable: {
       sites: [ARTISTS],
-      lib: ["shared/marks.js", "shared/scan-lock.js", "shared/scan-pace.js", "shared/bandcamp-frame.js", "shared/wishlist.js", "shared/release-format.js", "shared/disliked.js"],
+      lib: ["shared/marks.js", "shared/scan-lock.js", "shared/scan-pace.js", "shared/bandcamp-frame.js", "shared/wishlist.js", "shared/release-format.js", "shared/disliked.js", "shared/search-clear.js"],
       js: ["features/discography-table/discography-table.js", "features/artist-star/artist-star.js"],
-      css: ["features/discography-table/discography-table.css", "features/artist-star/artist-star.css"],
+      css: ["shared/search-clear.css", "features/discography-table/discography-table.css", "features/artist-star/artist-star.css"],
     },
     // On artists' subdomains only for daily.bandcamp.com (dark-mode.js checks; its rules all need
     // the attribute it sets, so elsewhere they do nothing).

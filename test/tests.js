@@ -484,6 +484,35 @@ await test("releases: an album's favorite track choices, as Bandcamp's collectio
   }
 });
 
+// --- The search fields' clear button (src/shared/search-clear.js) --------------------------------
+await test("search clear: the X empties the field, tells its listener once and focuses it", () => {
+  const input = document.createElement("input");
+  input.type = "search";
+  const box = SearchClear.wrap(input);
+  eq([box.className, [...box.children].map((c) => c.tagName)], ["bct-sc", ["INPUT", "BUTTON"]]);
+  const button = box.lastChild;
+  eq([box.firstChild === input, button.type, button.getAttribute("aria-label")], [true, "button", "Clear search"]);
+  document.body.append(box);
+  try {
+    input.value = "abc";
+    const heard = [];
+    box.addEventListener("input", () => heard.push(input.value));
+    button.click();
+    eq([input.value, heard, document.activeElement === input], ["", [""], true]);
+  } finally {
+    box.remove();
+  }
+});
+
+await test("content scripts: the features with search fields load the clear button", () => {
+  const off = Object.fromEntries(Object.keys(ContentScripts.FEATURES).map((id) => [id, { enabled: false }]));
+  for (const [id, script] of [["collectionView", "features/collection-view/collection-view.js"], ["newReleasesTab", "features/new-releases/new-releases.js"], ["discographyTable", "features/discography-table/discography-table.js"]]) {
+    const [reg] = ContentScripts.registrations({ ...off, [id]: { enabled: true } });
+    const own = reg.js.indexOf(script);
+    eq([reg.js.includes("shared/search-clear.js"), reg.js.indexOf("shared/search-clear.js") < own, reg.css[0]], [true, true, "shared/search-clear.css"]);
+  }
+});
+
 await test("content scripts: only the features that are on are registered", async () => {
   const R = ContentScripts.registrations;
   const off = Object.fromEntries(Object.keys(ContentScripts.FEATURES).map((id) => [id, { enabled: false }]));

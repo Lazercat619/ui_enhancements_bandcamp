@@ -1242,6 +1242,8 @@
         searchTimer = setTimeout(applyView, 150);
       });
 
+      const searchBox = SearchClear.wrap(search);
+
       const genreSearch = el("input", "bct-cv-search bct-cv-genre-search");
       genreSearch.type = "search";
       genreSearch.placeholder = "Search genres…";
@@ -1373,7 +1375,7 @@
       });
       const genreMenu = el("div", "bct-cv-genre-menu");
       genreMenu.hidden = true;
-      genreMenu.append(genreSearch);
+      genreMenu.append(SearchClear.wrap(genreSearch));
       const genreOptions = el("div", "bct-cv-genre-options");
       genreOptions.setAttribute("role", "listbox");
       genreOptions.addEventListener("click", (event) => {
@@ -1400,8 +1402,8 @@
       // Albums / Tracks right after the search, then Favorites (your own collection only) or Name
       // your price (another fan's collection); Genre right after Sort.
       // The wishlist: Favorites right after Name your price.
-      if (WISH && state.own) controls.append(search, kinds, nypWrap, favWrap, sortLabel, genreGroup, hiddenFilter);
-      else controls.append(search, kinds, ...(state.own ? [favWrap] : [nypWrap, notMineWrap]), sortLabel, genreGroup, hiddenFilter);
+      if (WISH && state.own) controls.append(searchBox, kinds, nypWrap, favWrap, sortLabel, genreGroup, hiddenFilter);
+      else controls.append(searchBox, kinds, ...(state.own ? [favWrap] : [nypWrap, notMineWrap]), sortLabel, genreGroup, hiddenFilter);
       // Queue mode: pick several items and play them, or add them to the player's queue. Shown only
       // while the player is on (CSS: html[data-bct-player-on]).
       const queueing = el("button", "bct-cv-button bct-cv-queue", "Queue albums");

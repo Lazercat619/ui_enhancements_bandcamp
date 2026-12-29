@@ -1327,7 +1327,7 @@
     options.addEventListener("scroll", () => {
       if (genreShown < genreMatches.length && options.scrollTop + options.clientHeight > options.scrollHeight - 300) moreGenreOptions();
     });
-    menu.append(search, options);
+    menu.append(SearchClear.wrap(search), options);
     label.append(genre, menu);
     const order = el("button", "bct-nr-button bct-nr-genreorder");
     order.type = "button";
@@ -1448,7 +1448,7 @@
       clearTimeout(searchTimer);
       searchTimer = setTimeout(draw, SEARCH_DELAY);
     });
-    controls.append(artist);
+    controls.append(SearchClear.wrap(artist));
     {
       const wrap = el("label");
       const input = el("input");

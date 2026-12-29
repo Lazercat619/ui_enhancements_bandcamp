@@ -212,7 +212,7 @@
     input.setAttribute("aria-label", "Search the genres followed");
     const status = el("span", "bct-fs-status");
     status.setAttribute("aria-live", "polite");
-    bar.append(input, status);
+    bar.append(SearchClear.wrap(input), status);
     // Not a list element (see following-search.js): Bandcamp's script adds its items to the box's list.
     results = el("div", "bct-fs-results bct-fg-results");
     results.setAttribute("role", "list");

@@ -188,7 +188,7 @@
     input.setAttribute("aria-label", "Search the artists and labels followed");
     const status = el("span", "bct-fs-status");
     status.setAttribute("aria-live", "polite");
-    bar.append(input, status);
+    bar.append(SearchClear.wrap(input), status);
     // Not a list element nor Bandcamp's followeer-grid class: its own script adds its items to
     // the box's list, and mixed in here they'd show with their follow buttons among ours.
     const results = el("div", "bct-fs-results");

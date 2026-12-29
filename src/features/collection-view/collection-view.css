@@ -55,7 +55,8 @@ html[data-bct-wview-ready] #wishlist-grid > :not(.bct-cv) { display: none !impor
 .bct-cv-genre-trigger { height: 26px; box-sizing: border-box; min-width: 105px; text-align: left; white-space: nowrap; }
 .bct-cv-genre-menu { position: absolute; z-index: 20; top: calc(100% + 3px); left: 0; width: 300px; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 6px; border: 1px solid #bbb; border-radius: 4px; background: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, .18); }
 .bct-cv-genre-menu[hidden] { display: none; }
-.bct-cv-genre-menu .bct-cv-search { box-sizing: border-box; width: 100%; margin-bottom: 5px; }
+.bct-cv-genre-menu .bct-sc { width: 100%; margin-bottom: 5px; }
+.bct-cv-genre-menu .bct-cv-search { box-sizing: border-box; width: 100%; }
 .bct-cv-genre-options { max-height: 240px; overflow-y: auto; }
 .bct-cv-genre-option { display: block; width: 100%; padding: 5px 7px; border: 0; border-radius: 3px; background: #fff; text-align: left; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
 .bct-cv-genre-option:hover, .bct-cv-genre-option:focus-visible { background: #eef4f6; }
@@ -65,7 +66,7 @@ html[data-bct-wview-ready] #wishlist-grid > :not(.bct-cv) { display: none !impor
 .bct-cv-genreorder { min-width: 76px; margin-left: -1px; border-radius: 0 4px 4px 0; background: #f4f6f7; white-space: nowrap; }
 .bct-cv-genreorder:hover { background: #e8ecee; }
 .bct-cv-search { width: 240px; padding: 4px 8px; border: 1px solid #ccc; border-radius: 4px; }
-.bct-cv-controls > .bct-cv-search {
+.bct-cv-controls > .bct-sc > .bct-cv-search {
   padding-left: 28px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%23999' stroke-width='1.4'%3E%3Ccircle cx='6.8' cy='6.8' r='4.8'/%3E%3Cpath d='m10.4 10.4 4 4'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
@@ -165,6 +166,7 @@ html:has(meta[name="viewport"]) .bct-cv-grid {
 }
 
 @media (max-width: 600px) {
+  .bct-cv-controls > .bct-sc { width: 100%; }
   .bct-cv-search { width: 100%; }
   .bct-cv-rightgroup { margin-left: 0; }
   .bct-cv-modes { margin-left: 0; flex-wrap: wrap; }
