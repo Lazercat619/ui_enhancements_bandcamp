@@ -433,24 +433,14 @@
     }
   }
 
-  // Is this page's release yours? Bandcamp's page data says so for your login (data-tralbum
-  // is_purchased: true on releases you own and on tracks of albums you own; checked 2026-12-09).
-  function pageOwned() {
-    try {
-      return JSON.parse(document.querySelector("script[data-tralbum]")?.dataset.tralbum || "null")?.is_purchased === true;
-    } catch {
-      return false;
-    }
-  }
-
   function addPlayButtons() {
     if (!enabled) return;
     const release = pageRelease();
     if (!release || !release.tracks.some((t) => t.file)) return;
     for (const old of document.querySelectorAll(".bct-pb")) old.remove(); // from an earlier version
     const where = document.querySelector(".inline_player");
-    // "+ Add Album to Queue" only on releases you own (asked 2026-12-09).
-    if (where && pageOwned()) {
+    // "+ Add Album to Queue", owned or not (asked 2026-12-29); showPagePlaying hides it when not needed.
+    if (where) {
       const row = el("div", "bct-pb bct-pb-row");
       const kind = release.key.startsWith("t") ? "Track" : "Album";
       row.append(button("bct-pb-add", `Add this ${kind.toLowerCase()} to the end of the player's queue`, `+ Add ${kind} to Queue`, () => addToQueue(pageRelease())));
