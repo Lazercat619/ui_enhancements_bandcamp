@@ -101,7 +101,6 @@ a.bct-nr-coverlink:hover, a.bct-nr-link:hover { text-decoration: none; }
 .bct-nr-heart:focus-visible { outline: 2px solid #1da0c3; outline-offset: 2px; }
 /* Add to queue (shared/queue-button.css), the heart's size and distance from the edges. */
 html[data-bct-player-on] .bct-nr button.bct-qb { left: 6px; bottom: 6px; width: 32px; height: 32px; }
-.bct-nr .bct-qb::before { width: 22px; height: 22px; }
 /* Dismiss: a drawn × on the same light circle as the heart and add to queue (2026-12-30; it was
    white on dark, which dark mode's inversion made the only light one). Above the pre-order ribbon. */
 .bct-nr .bct-nr-dismiss {
