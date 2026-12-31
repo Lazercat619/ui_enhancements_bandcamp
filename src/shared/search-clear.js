@@ -7,10 +7,10 @@
   // Returns a new element holding the input and its button, for the caller to place.
   function wrap(input) {
     const box = document.createElement("span");
-    box.className = "bct-sc";
+    box.className = "bct-clear";
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "bct-sc-x";
+    button.className = "bct-clear-x";
     button.setAttribute("aria-label", "Clear search");
     button.textContent = "✕";
     button.addEventListener("click", (event) => {

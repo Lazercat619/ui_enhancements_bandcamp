@@ -1,17 +1,17 @@
 /* The clear button in the toolkit's search fields (search-clear.js). */
-.bct-sc { position: relative; display: inline-flex; align-items: center; min-width: 0; max-width: 100%; box-sizing: border-box; }
+.bct-clear { position: relative; display: inline-flex; align-items: center; min-width: 0; max-width: 100%; box-sizing: border-box; }
 /* Room for the button, over the fields' own padding. */
-.bct-sc.bct-sc > input[type="search"] { min-width: 0; padding-right: 26px; }
-.bct-sc > input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }
+.bct-clear.bct-clear > input[type="search"] { min-width: 0; padding-right: 26px; }
+.bct-clear > input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }
 /* Centred on the input, which is as tall as the wrapper. */
-.bct-sc > button.bct-sc-x {
+.bct-clear > button.bct-clear-x {
   position: absolute; right: 3px; top: 50%; transform: translateY(-50%);
   display: flex; align-items: center; justify-content: center;
   width: 20px; height: 20px; min-width: 0; min-height: 0; margin: 0; padding: 0;
   border: 0; border-radius: 3px; background: transparent; color: #888;
   font: 12px/1 Arial, sans-serif; cursor: pointer;
 }
-.bct-sc > button.bct-sc-x:hover { color: #222; background: transparent; text-decoration: none; }
-.bct-sc > button.bct-sc-x:focus-visible { outline: 2px solid #0687f5; outline-offset: 0; }
+.bct-clear > button.bct-clear-x:hover { color: #222; background: transparent; text-decoration: none; }
+.bct-clear > button.bct-clear-x:focus-visible { outline: 2px solid #0687f5; outline-offset: 0; }
 /* Nothing to clear. Every field has a placeholder, so values set by code count too. */
-.bct-sc > input:placeholder-shown + button.bct-sc-x { display: none; }
+.bct-clear > input:placeholder-shown + button.bct-clear-x { display: none; }

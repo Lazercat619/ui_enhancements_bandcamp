@@ -85,8 +85,8 @@ html[data-bct-dtable="table"]:not(:has(meta[name="viewport"])) .leftMiddleColumn
 
 .bct-dt-text { width: 200px; padding: 3px 6px; border-radius: 4px; }
 /* The field's X (shared/search-clear.css) in the artist's colours, never underlined. */
-.bct-dt .bct-sc > button.bct-sc-x { color: var(--muted); text-decoration: none !important; }
-.bct-dt .bct-sc > button.bct-sc-x:hover { color: var(--fg); }
+.bct-dt .bct-clear > button.bct-clear-x { color: var(--muted); text-decoration: none !important; }
+.bct-dt .bct-clear > button.bct-clear-x:hover { color: var(--fg); }
 .bct-dt-check { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .bct-dt-filters .bct-disabled { opacity: 0.5; cursor: default; }
 .bct-dt .bct-hidden { display: none; }
@@ -206,7 +206,7 @@ html[data-bct-dtable="table"]:not(:has(meta[name="viewport"])) .leftMiddleColumn
 
 @media (max-width: 600px) {
   .bct-dt-count { margin-left: 0; }
-  .bct-dt-filters > .bct-sc, .bct-dt-text { width: 100%; }
+  .bct-dt-filters > .bct-clear, .bct-dt-text { width: 100%; }
   .bct-dt-table td.bct-col-title { min-width: 140px; }
 }
 

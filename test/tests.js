@@ -540,7 +540,7 @@ await test("search clear: the X empties the field, tells its listener once and f
   const input = document.createElement("input");
   input.type = "search";
   const box = SearchClear.wrap(input);
-  eq([box.className, [...box.children].map((c) => c.tagName)], ["bct-sc", ["INPUT", "BUTTON"]]);
+  eq([box.className, [...box.children].map((c) => c.tagName)], ["bct-clear", ["INPUT", "BUTTON"]]);
   const button = box.lastChild;
   eq([box.firstChild === input, button.type, button.getAttribute("aria-label")], [true, "button", "Clear search"]);
   document.body.append(box);
