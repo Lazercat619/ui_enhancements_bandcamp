@@ -1,11 +1,11 @@
 # Where things stand
 
-Last updated 2026-12-29. Read this first when resuming, after `architecture.md`.
+Last updated 2026-12-30. Read this first when resuming, after `architecture.md`.
 
 ## Now
 
 - **UI Enhancements for Bandcamp**, add-on ID `ui-enhancements-bandcamp@lazercat619`, version
-  0.4.29. 0.4.9 was accepted by Mozilla on addons.mozilla.org (2026-12-14; submitted 2026-12-11). The three
+  0.4.30. 0.4.9 was accepted by Mozilla on addons.mozilla.org (2026-12-14; submitted 2026-12-11). The three
   tesseract.js `eval` warnings were explained in the notes to reviewers, not patched
   (`build-and-sign.md`).
 - Releases are tagged on `main` (`v0.4.29` the latest, 2026-12-29); `develop` is behind `main` since the 0.4.1x releases
@@ -14,7 +14,7 @@ Last updated 2026-12-29. Read this first when resuming, after `architecture.md`.
 - Every feature is on by default (since 2026-12-11). Most are checked live on desktop Firefox;
   `features.md` lists each one with what was tested and what wasn't. Several features built
   2026-12-12 to 2026-12-14 are not checked live yet (listed there).
-- Tests: `python test/run.py` (148 pass), `python test/smoke.py` (passes), `npm run lint`
+- Tests: `python test/run.py` (150 pass), `python test/smoke.py` (passes), `npm run lint`
   (3 known warnings in the bundled tesseract files).
 
 ## Features
