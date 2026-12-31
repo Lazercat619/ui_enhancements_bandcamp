@@ -319,13 +319,16 @@ html.bct-cv-dragging-now, html.bct-cv-dragging-now * { cursor: grabbing !importa
 }
 .bct-cv-foldermenu button:hover, .bct-cv-foldermenu button:focus-visible { background: #eef7fa; outline: none; }
 
-/* Favorites: a star in the cover's bottom-right corner, always shown when on, otherwise on
-   hover or focus (always on touch screens). */
+/* Favorites: a star in the cover's top-right corner (2026-12-30; it was bottom-right), always shown
+   when on, otherwise on hover or focus (always on touch screens). Above the pre-order ribbon, which
+   shares that corner. Hidden while arranging: the move buttons are there. */
 .bct-cv-cover { position: relative; }
+html .bct-cv-arranging .bct-cv-star { display: none; }
 .bct-cv-star {
   position: absolute;
   right: 4px;
-  bottom: 4px;
+  top: 4px;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -359,13 +362,14 @@ html.bct-cv-dragging-now, html.bct-cv-dragging-now * { cursor: grabbing !importa
 .bct-cv-star:focus-visible,
 .bct-cv-star[aria-pressed="true"] { opacity: 1; }
 .bct-cv-star[aria-pressed="true"] { color: #e0a800; }
-/* Hiding: an eye in the cover's top-right corner, the same circle as the star, on your own
+/* Hiding: an eye in the cover's top-left corner (2026-12-30; it was top-right), the same circle as the star, on your own
    collection. Shown on hover or focus, and always on an item hidden from your public profile
-   (aria-pressed), where it's an eye with a line through it. Above the pre-order ribbon, which
-   shares that corner. */
+   (aria-pressed), where it's an eye with a line through it. Hidden in the
+   modes that select items: their checkbox is there (a hidden item still says so under its title). */
+html :is(.bct-cv-arranging, .bct-cv-downloading, .bct-cv-queueing) .bct-cv-eye { display: none; }
 .bct-cv-eye {
   position: absolute;
-  right: 4px;
+  left: 4px;
   top: 4px;
   display: flex;
   align-items: center;
@@ -411,8 +415,10 @@ html.bct-cv-dragging-now, html.bct-cv-dragging-now * { cursor: grabbing !importa
 /* While the cached items are read: the toolbar is shown; Arrange, Queue albums, Bulk download and
    Refresh now wait for them. */
 .bct-cv-loading :is(.bct-cv-modes, .bct-cv-bar .bct-cv-button) { pointer-events: none; opacity: 0.5; }
-/* Another fan's collection: your Listened mark in the top-left corner, on a light square like the
-   star's circle; always shown when ticked, otherwise on hover or focus (always on touch screens). */
+/* Your wishlist and other fans' tabs: your Listened mark in the top-left corner, on a light square
+   like the star's circle; always shown when ticked, otherwise on hover or focus (always on touch
+   screens). Hidden while arranging: the selection's checkbox is there. */
+html .bct-cv-arranging .bct-cv-listened { display: none; }
 .bct-cv-listened {
   position: absolute;
   left: 4px;
@@ -494,12 +500,12 @@ html[data-bct-cview][data-bct-player-on] .collection-grid li.bct-cover-playing .
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 5h4v14H6zM14 5h4v14h-4z'/%3E%3C/svg%3E") !important;
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 5h4v14H6zM14 5h4v14h-4z'/%3E%3C/svg%3E") !important;
 }
-/* Your wishlist: the ♥ (to remove it) in the bottom-left corner, the favorite star keeps the right. */
-.bct-cv-wish .bct-cv-heart { right: auto; left: 4px; }
+/* Add to queue (shared/queue-button.css): not in the modes where a click on a cover selects it. */
+html[data-bct-player-on] :is(.bct-cv-arranging, .bct-cv-downloading, .bct-cv-queueing) button.bct-qb { display: none; }
 /* Another fan's collection (read-only): no favorites, selection or moves. */
 .bct-cv-readonly .bct-cv-star, .bct-cv-readonly .bct-cv-tools { display: none !important; }
 
-/* Another fan's collection: a wishlist heart in the star's corner, shown like it (always when
+/* Another fan's collection, and your wishlist: a wishlist heart in the bottom-right corner, shown like the star (always when
    on your wishlist, otherwise on hover or focus). Drawn as the discography table's (.bct-heart):
    the page's font, the glyph two thirds of the circle and centred in it. */
 .bct-cv-heart {
@@ -544,9 +550,9 @@ html[data-bct-cview][data-bct-player-on] .collection-grid li.bct-cover-playing .
 }
 @media (hover: none) { .bct-cv-heart { opacity: 1; } }
 
-/* Edit playlists on (html[data-bct-playlists], features/playlists/): a ＋ in the cover's
-   bottom-left corner of your own collection's items, shown like the star; and "Add to
-   playlist…" for the selection while arranging. */
+/* Edit playlists on (html[data-bct-playlists], features/playlists/): add to playlist in the
+   bottom-right corner of your own collection's covers, shown like the star (not in the modes where
+   a click on a cover selects it); and "Add to playlist…" for the selection while arranging. */
 .bct-cv-plist, .bct-cv-plist-sel { display: none; }
 html[data-bct-playlists] .bct-cv-plist-sel { display: inline-block; }
 html[data-bct-playlists] .bct-cv-plist {
@@ -554,7 +560,7 @@ html[data-bct-playlists] .bct-cv-plist {
   align-items: center;
   justify-content: center;
   position: absolute;
-  left: 4px;
+  right: 4px;
   bottom: 4px;
   width: 28px;
   height: 28px;
@@ -571,17 +577,17 @@ html[data-bct-playlists] .bct-cv-plist {
   opacity: 0;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.3);
 }
-/* The cross itself: drawn like the star and the eye, so no font decides where it sits. */
-html[data-bct-playlists] .bct-cv-plist::before {
-  content: ""; width: 16px; height: 16px; background: currentColor;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' d='M12 5v14M5 12h14'/%3E%3C/svg%3E") center / contain no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' d='M12 5v14M5 12h14'/%3E%3C/svg%3E") center / contain no-repeat;
+/* A list with a note, chosen by the owner 2026-12-30 (it was a ＋). */
+.bct-cv-plist::before {
+  content: ""; width: 20px; height: 20px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0.75 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M3 6h11M3 11h8M3 16h6M17 17V6l4 1.5M17 17a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0.75 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M3 6h11M3 11h8M3 16h6M17 17V6l4 1.5M17 17a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 html[data-bct-playlists] .bct-cv-item:hover .bct-cv-plist,
 html[data-bct-playlists] .bct-cv-plist:focus-visible { opacity: 1; }
 html[data-bct-playlists] .bct-cv-plist:hover { color: #1da0c3; text-decoration: none; }
 @media (hover: none) { html[data-bct-playlists] .bct-cv-plist { opacity: 1; } }
-.bct-cv-readonly .bct-cv-plist { display: none !important; }
+html[data-bct-playlists] :is(.bct-cv-arranging, .bct-cv-downloading, .bct-cv-queueing) .bct-cv-plist { display: none; }
 
 /* Bandcamp underlines every button on hover (button:hover); not these icon buttons. */
 .bct-cv-star:hover { color: #e0a800; text-decoration: none; }

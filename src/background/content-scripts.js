@@ -16,10 +16,10 @@
   const FEATURES = {
     collectionView: {
       sites: [BANDCAMP],
-      lib: ["shared/marks.js", "shared/scan-lock.js", "shared/scan-pace.js", "shared/release-format.js", "shared/wishlist.js", "shared/bandcamp-frame.js", "features/collection-view/order.js", "features/collection-view/bulk-download.js", "shared/search-clear.js"],
+      lib: ["shared/marks.js", "shared/scan-lock.js", "shared/scan-pace.js", "shared/release-format.js", "shared/wishlist.js", "shared/bandcamp-frame.js", "features/collection-view/order.js", "features/collection-view/bulk-download.js", "shared/search-clear.js", "shared/player-data.js", "shared/queue-button.js"],
       // supporter-cards: the hover card on fans' pictures in the followers and following tabs.
       js: ["features/collection-search/collection-search.js", "features/collection-view/collection-view.js", "features/collection-view/wishlist-prices.js", "features/collection-view/wishlist-gift.js", "features/collection-view/wishlist-listened.js", "features/supporter-cards/supporter-cards.js"],
-      css: ["shared/search-clear.css", "features/collection-view/collection-view.css", "features/supporter-cards/supporter-cards.css"],
+      css: ["shared/search-clear.css", "shared/queue-button.css", "features/collection-view/collection-view.css", "features/supporter-cards/supporter-cards.css"],
       mainIdle: ["features/collection-search/search-trim-main.js"],
     },
     feedFilters: {
@@ -53,9 +53,9 @@
     },
     newReleasesTab: {
       sites: [BANDCAMP],
-      lib: ["shared/marks.js", "shared/release-format.js", "shared/bandcamp-frame.js", "shared/wishlist.js", "shared/scan-lock.js", "shared/scan-pace.js", "features/new-releases/new-releases-data.js", "shared/search-clear.js"],
+      lib: ["shared/marks.js", "shared/release-format.js", "shared/bandcamp-frame.js", "shared/wishlist.js", "shared/scan-lock.js", "shared/scan-pace.js", "features/new-releases/new-releases-data.js", "shared/search-clear.js", "shared/player-data.js", "shared/queue-button.js"],
       js: ["features/new-releases/new-releases.js", "features/new-releases/favorite-artists.js", "features/new-releases/following-search.js", "features/new-releases/following-genres.js"],
-      css: ["shared/search-clear.css", "features/new-releases/new-releases.css"],
+      css: ["shared/search-clear.css", "shared/queue-button.css", "features/new-releases/new-releases.css"],
     },
     discographyTable: {
       sites: [ARTISTS],

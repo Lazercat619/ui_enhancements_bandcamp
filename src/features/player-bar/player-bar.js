@@ -877,14 +877,15 @@
   function playUrl(url, { track = null, trackId = null, key = null, title = "", artist = "", art = null, from = null } = {}) {
     startPlaying({ key, url, track, trackId }, () => send("play", { url, key, track: track ?? 0, trackId, from }), { url, key, title, artist, art, pick: null, from });
   }
-  // The collection view's Add selected to queue: { list } of items to add to the end; the
-  // answer ({ added, skipped } or { error }) comes back as "bct-player-enqueued".
+  // The collection view's Add selected to queue, and the covers' add to queue button (queue-button.js):
+  // { list } of items to add to the end; the answer ({ added, skipped } or { error }, with the
+  // request's `id` if it has one) comes back as "bct-player-enqueued".
   document.addEventListener("bct-player-enqueue-list", async (event) => {
     const list = event.detail?.list;
     const answer = !enabled ? { error: "the player is off" }
       : !list?.length ? { added: 0, skipped: 0 }
       : (await send("enqueueList", { list })) ?? { error: "no answer from the player" };
-    document.dispatchEvent(new CustomEvent("bct-player-enqueued", { detail: { added: answer.added ?? 0, skipped: answer.skipped ?? 0, error: answer.error ?? null } }));
+    document.dispatchEvent(new CustomEvent("bct-player-enqueued", { detail: { id: event.detail?.id ?? null, added: answer.added ?? 0, skipped: answer.skipped ?? 0, error: answer.error ?? null } }));
   });
   // For other scripts in this page: the collection toolkit view, the feed's track lists.
   document.addEventListener("bct-player-play", (event) => {

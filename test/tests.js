@@ -484,6 +484,57 @@ await test("releases: an album's favorite track choices, as Bandcamp's collectio
   }
 });
 
+// --- The covers' add to queue button (src/shared/queue-button.js) ---------------------------------
+
+await test("queue button: hidden while queued, sends its release, ticks on its own answer only, shows a refusal", async () => {
+  const sent = [];
+  const errors = [];
+  let coverClicks = 0;
+  const onSend = (event) => sent.push(event.detail);
+  const answer = (detail) => document.dispatchEvent(new CustomEvent("bct-player-enqueued", { detail }));
+  document.addEventListener("bct-player-enqueue-list", onSend);
+  const had = globalThis.browser;
+  let changed = null; // the button's storage listener
+  globalThis.browser = { storage: {
+    local: { get: async () => ({ "player:state": { queue: [{ key: "a9", url: "https://x.bandcamp.com/album/nine", pick: null }] } }) },
+    onChanged: { addListener: (f) => { changed = f; } },
+  } };
+  const queue = (list) => changed({ "player:state": { newValue: list && { queue: list } } }, "local");
+  try {
+    // Already queued when the page opened; hidden until it's removed (or the queue closed).
+    const make = (key, pick = null) => QueueButton.make("x", () => ({ url: `https://x.bandcamp.com/album/${key}`, key, pick }), () => {});
+    const isQueued = (b) => b.classList.contains("bct-qb-queued");
+    const nine = make("a9");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    eq(isQueued(nine), true);
+    const one = make("a1", "featured");
+    eq(isQueued(one), false);
+    queue([{ key: "a1", url: "https://x.bandcamp.com/album/a1", pick: "77" }]);
+    eq([isQueued(nine), isQueued(one), isQueued(make("a1"))], [false, true, true]);
+    queue([{ key: null, url: "https://x.bandcamp.com/album/a9/" }]); // known by its address only
+    eq([isQueued(nine), isQueued(one)], [true, false]);
+    queue(null);
+    eq([isQueued(nine), isQueued(one)], [false, false]);
+
+    const cover = document.createElement("div");
+    cover.addEventListener("click", () => { coverClicks += 1; });
+    const button = QueueButton.make("Some album", () => ({ url: "https://x.bandcamp.com/album/a", key: "a1", pick: null }), (text) => errors.push(text));
+    cover.append(button);
+    button.click();
+    eq([sent.length, sent[0].list[0].key, button.disabled, coverClicks], [1, "a1", true, 0]);
+    answer({ id: null, added: 3 }); // another request's answer
+    eq([button.disabled, button.classList.contains("bct-qb-done")], [true, false]);
+    answer({ id: sent[0].id, added: 0, skipped: 1, error: null });
+    eq([button.disabled, button.classList.contains("bct-qb-done"), button.title], [false, true, "Already in the queue"]);
+    button.click();
+    answer({ id: sent[1].id, added: 0, error: "the player is off" });
+    eq([button.disabled, errors], [false, ["Couldn't add it to the queue: the player is off"]]);
+  } finally {
+    if (had) globalThis.browser = had; else delete globalThis.browser;
+    document.removeEventListener("bct-player-enqueue-list", onSend);
+  }
+});
+
 // --- The search fields' clear button (src/shared/search-clear.js) --------------------------------
 await test("search clear: the X empties the field, tells its listener once and focuses it", () => {
   const input = document.createElement("input");
@@ -510,6 +561,15 @@ await test("content scripts: the features with search fields load the clear butt
     const [reg] = ContentScripts.registrations({ ...off, [id]: { enabled: true } });
     const own = reg.js.indexOf(script);
     eq([reg.js.includes("shared/search-clear.js"), reg.js.indexOf("shared/search-clear.js") < own, reg.css[0]], [true, true, "shared/search-clear.css"]);
+  }
+});
+
+await test("content scripts: the collection view and new releases load the queue button first", () => {
+  const off = Object.fromEntries(Object.keys(ContentScripts.FEATURES).map((id) => [id, { enabled: false }]));
+  for (const [id, script] of [["collectionView", "features/collection-view/collection-view.js"], ["newReleasesTab", "features/new-releases/new-releases.js"]]) {
+    const [reg] = ContentScripts.registrations({ ...off, [id]: { enabled: true } });
+    const at = reg.js.indexOf("shared/queue-button.js");
+    eq([at >= 0 && at < reg.js.indexOf(script), reg.css.includes("shared/queue-button.css")], [true, true]);
   }
 });
 

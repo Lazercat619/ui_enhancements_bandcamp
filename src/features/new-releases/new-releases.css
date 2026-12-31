@@ -99,26 +99,38 @@ a.bct-nr-coverlink:hover, a.bct-nr-link:hover { text-decoration: none; }
 }
 .bct-nr-heart:disabled { opacity: 0.7; cursor: progress; }
 .bct-nr-heart:focus-visible { outline: 2px solid #1da0c3; outline-offset: 2px; }
+/* Add to queue (shared/queue-button.css), the heart's size and distance from the edges. */
+html[data-bct-player-on] .bct-nr button.bct-qb { left: 6px; bottom: 6px; width: 32px; height: 32px; }
+.bct-nr .bct-qb::before { width: 22px; height: 22px; }
+/* Dismiss: a drawn × on the same light circle as the heart and add to queue (2026-12-30; it was
+   white on dark, which dark mode's inversion made the only light one). Above the pre-order ribbon. */
 .bct-nr .bct-nr-dismiss {
   position: absolute;
   top: 6px;
   right: 6px;
-  width: 26px;
-  height: 26px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: rgba(0, 0, 0, 0.55);
-  color: #fff;
-  font-size: 18px;
-  line-height: 26px;
-  text-align: center;
+  background: rgba(255, 255, 255, 0.9);
+  color: #555;
   cursor: pointer;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.3);
   opacity: 0;
   transition: opacity 0.15s;
 }
+.bct-nr-dismiss::before {
+  content: ""; width: 20px; height: 20px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E") center / contain no-repeat;
+}
 .bct-nr-item:hover .bct-nr-dismiss, .bct-nr-dismiss:focus-visible { opacity: 1; }
-.bct-nr .bct-nr-dismiss:hover { background: rgba(0, 0, 0, 0.8); text-decoration: none; }
+.bct-nr .bct-nr-dismiss:hover { background: #fff; color: #1da0c3; text-decoration: none; }
 .bct-nr-dismiss:focus-visible { outline: 2px solid #1da0c3; outline-offset: 2px; }
 @media (hover: none) { .bct-nr .bct-nr-dismiss { opacity: 1; } }
 /* The Listened box on the cover's top-left corner, as on Discover and the feed: on a light square;
@@ -293,7 +305,6 @@ html[data-bct-following-search] .bct-fs-searching .expand-container { display: n
   text-align: center;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 }
-.bct-nr .bct-nr-dismiss { z-index: 1; }
 
 /* Genre menu (as the toolkit view's, collection-view.css), and the genre tags under each release,
    shown with "Show genre tags under each item" (data-bct-nr-genres, new-releases.js). */

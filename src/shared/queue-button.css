@@ -1,0 +1,43 @@
+/* The add to queue button on covers (queue-button.js): a circle in the bottom-left corner, as the
+   heart and the star, shown on hover or focus (always on touch screens) while the player is on. */
+.bct-qb { display: none; }
+html[data-bct-player-on] button.bct-qb {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  color: #555;
+  padding: 0;
+  cursor: pointer;
+  opacity: 0;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+/* 1 px right of the middle (the viewBox): its weight is on the left, so centred it looked off. */
+.bct-qb::before {
+  content: ""; width: 20px; height: 20px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1.2 1 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M3 7h11M3 12h11M3 17h7M18 13v6M15 16h6'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1.2 1 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M3 7h11M3 12h11M3 17h7M18 13v6M15 16h6'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.bct-qb.bct-qb-done::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+}
+/* In the queue already: gone, once the tick has been shown. */
+html[data-bct-player-on] button.bct-qb.bct-qb-queued:not(.bct-qb-done) { display: none; }
+html[data-bct-player-on] li:hover > * button.bct-qb,
+html[data-bct-player-on] button.bct-qb:is(:focus-visible, :disabled, .bct-qb-done) { opacity: 1; }
+html[data-bct-player-on] button.bct-qb:hover { color: #1da0c3; text-decoration: none; }
+html[data-bct-player-on] button.bct-qb.bct-qb-done { color: #2a8b2a; }
+html[data-bct-player-on] button.bct-qb:disabled { cursor: progress; }
+@media (hover: none) { html[data-bct-player-on] button.bct-qb { opacity: 1; } }

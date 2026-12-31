@@ -223,7 +223,7 @@
       star.setAttribute("aria-label", `Favorite: ${item.t}`);
       star.title = "Favorite";
       cover.append(star);
-      // Your own collection: an eye in the top-right corner hides the release from visitors to
+      // Your own collection: an eye in the top-left corner hides the release from visitors to
       // your profile, or shows it again (toggleHidden). Drawn by the stylesheet, by aria-pressed.
       if (state.own && !WISH) {
         const eye = el("button", "bct-cv-eye");
@@ -232,16 +232,25 @@
         eye.setAttribute("aria-label", `Hide from your public profile: ${item.t}`);
         cover.append(eye);
       }
-      // Your collection, with Edit playlists on: a ＋ in the bottom-left corner adds the release to
-      // a playlist (the playlists feature opens its menu: "bct-playlist-add"). Hidden by CSS otherwise.
+      // Your collection and wishlist, with the player on: a button in the bottom-left corner adds
+      // what a click on that cover plays to the end of the player's queue: the whole release, or
+      // on the wishlist its featured track (without collectionView.playWholeAlbum).
+      if (state.own && item.u) {
+        cover.append(QueueButton.make(item.t, () => ({
+          url: item.u, key: item.k, title: item.t, artist: item.a, art: item.art ? artUrl(item.art, false) : null,
+          pick: WISH && !state.settings?.playWholeAlbum ? item.ft ?? "featured" : null,
+        }), (text) => showMessage(text, { expire: true })));
+      }
+      // Your collection, with Edit playlists on: a button in the bottom-right corner adds the release
+      // to a playlist (the playlists feature opens its menu: "bct-playlist-add"). Hidden by CSS otherwise.
       if (state.own && !WISH) {
-        const plist = el("button", "bct-cv-plist"); // the cross is drawn by the stylesheet
+        const plist = el("button", "bct-cv-plist"); // the icon is drawn by the stylesheet
         plist.type = "button";
         plist.title = "Add to playlist";
         plist.setAttribute("aria-label", `Add to playlist: ${item.t}`);
         cover.append(plist);
       }
-      // Another fan's collection, logged in: a heart in the same corner adds it to your wishlist.
+      // Another fan's collection, logged in: a heart in the bottom-right corner adds it to your wishlist.
       // Your wishlist: the same heart, filled, to remove it.
       if ((!state.own || WISH) && state.me) {
         const heart = el("button", "bct-cv-heart"); // drawn in CSS
@@ -249,9 +258,9 @@
         heart.hidden = true; // until your wishlist is known
         cover.append(heart);
       }
-      // Another fan's collection or wishlist, logged in: your Listened mark in the top-left corner, the same
-      // mark as the discography table's Listened column (shared/marks.js).
-      if (!state.own && state.me) {
+      // Your wishlist, and another fan's collection or wishlist, logged in: your Listened mark in the
+      // top-left corner, the same mark as the discography table's Listened column (shared/marks.js).
+      if ((!state.own || WISH) && state.me) {
         const listened = el("input", "bct-cv-listened");
         listened.type = "checkbox";
         listened.setAttribute("aria-label", `Listened: ${item.t}`);
@@ -1219,8 +1228,8 @@
 
     function saveFilters() {
       if (!state.own) return; // another fan's collection: your own settings stay as they are
-      const { sort, albums, tracks, hidden, folder, favorites } = state.filters;
-      browser.storage.local.set({ [STATE_KEY]: { sort, albums, tracks, hidden, folder, favorites, format: state.format, genreOrder: state.genreOrder } });
+      const { sort, albums, tracks, hidden, folder, favorites, hideListened } = state.filters;
+      browser.storage.local.set({ [STATE_KEY]: { sort, albums, tracks, hidden, folder, favorites, hideListened, format: state.format, genreOrder: state.genreOrder } });
     }
 
     function buildUi(container) {
@@ -1365,14 +1374,14 @@
       notMineWrap.append(notMine, " Hide owned");
       notMineWrap.hidden = !state.mine.size;
 
-      // Another fan's collection: leave out what you've listened to (isListened; logged in only,
-      // not saved).
+      // Your wishlist (saved, as Favorites) and another fan's collection (not saved): leave out what
+      // you've listened to (isListened; logged in only).
       const hideListenedWrap = el("label", "bct-cv-listenedfilter");
       const hideListened = el("input");
       hideListened.type = "checkbox";
       hideListened.name = "hideListened";
       hideListened.checked = state.filters.hideListened;
-      hideListened.addEventListener("change", () => { state.filters.hideListened = hideListened.checked; applyView(); });
+      hideListened.addEventListener("change", () => { state.filters.hideListened = hideListened.checked; saveFilters(); applyView(); });
       hideListenedWrap.append(hideListened, " Hide listened");
       hideListenedWrap.hidden = !state.me;
 
@@ -1427,8 +1436,8 @@
       genreGroup.append(genreLabel, genreOrder);
       // Albums / Tracks right after the search, then Favorites (your own collection only) or Name
       // your price (another fan's collection); Genre right after Sort.
-      // The wishlist: Favorites right after Name your price.
-      if (WISH && state.own) controls.append(searchBox, kinds, nypWrap, favWrap, sortLabel, genreGroup, hiddenFilter);
+      // The wishlist: Favorites right after Name your price, then Hide listened.
+      if (WISH && state.own) controls.append(searchBox, kinds, nypWrap, favWrap, hideListenedWrap, sortLabel, genreGroup, hiddenFilter);
       else controls.append(searchBox, kinds, ...(state.own ? [favWrap] : [nypWrap, notMineWrap, hideListenedWrap]), sortLabel, genreGroup, hiddenFilter);
       // Queue mode: pick several items and play them, or add them to the player's queue. Shown only
       // while the player is on (CSS: html[data-bct-player-on]).
@@ -1564,7 +1573,7 @@
       if (!WISH) for (const old of document.querySelectorAll(".bct-cv-foldermenu, .bct-cv-ghost")) old.remove();
       container.prepend(box);
       box.classList.toggle("bct-cv-readonly", !state.own);
-      box.classList.toggle("bct-cv-wish", WISH && state.own); // your wishlist: the ♥ bottom-left
+      box.classList.toggle("bct-cv-wish", WISH && state.own); // your wishlist
       ui = {
         root: box, notMineWrap, status, progress, refresh, details, message, empty, grid, hiddenFilter, arrange, sort, selection, selectionMoves, folderBar, modes, favCount, genre, genreMenu, genreSearch, genreOptions, genreOrder,
         download, dlStart, dlRun, dlProgress, dlLine, dlResults, format, dlNone: dlPicks.querySelector('[data-pick="none"]'),
@@ -1939,7 +1948,7 @@
     function onPointerDown(event) {
       if (!state.arranging || event.button !== 0 || event.pointerType === "touch") return;
       const li = event.target.closest("li.bct-cv-item");
-      if (!li || event.target.closest(".bct-cv-tools, .bct-cv-star, .bct-cv-eye, .bct-cv-plist, .bct-cv-review :is(a, button, select, textarea)")) return;
+      if (!li || event.target.closest(".bct-cv-tools, .bct-cv-star, .bct-cv-eye, .bct-cv-review :is(a, button, select, textarea)")) return;
       event.preventDefault(); // no text selection
       press = { li, x: event.clientX, y: event.clientY, id: event.pointerId };
       document.addEventListener("pointermove", onPointerMove, true);
@@ -2112,6 +2121,7 @@
       ui.qResult.textContent = "Adding…";
       ui.qAdd.disabled = true;
       const done = (event) => {
+        if (event.detail?.id) return; // the answer to a cover's button (shared/queue-button.js)
         document.removeEventListener("bct-player-enqueued", done);
         showSelection();
         const { added = 0, skipped = 0, error = null } = event.detail ?? {};

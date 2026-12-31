@@ -1041,6 +1041,14 @@
       });
       cover.append(heart);
     }
+    // With the player on: add to queue on the bottom-left corner, what a click on the cover plays
+    // (the featured track, or the whole release with collectionView.playWholeAlbum).
+    if (item.u) {
+      cover.append(QueueButton.make(item.t, () => ({
+        url: item.u, key: item.k, title: item.t, artist: item.a, art: item.art ? artUrl(item.art) : null,
+        pick: state.playWholeAlbum ? null : "featured", from: "new-releases",
+      }), showMessage));
+    }
     // Listened box on the cover's top-left corner. Its own click only: not the cover's link or
     // the player's click on the cover (which would cancel the tick).
     const listened = el("input", "bct-nr-listened");
@@ -1054,7 +1062,7 @@
     });
     cover.append(listened);
     // × on the cover's top-right corner: dismiss it (here only).
-    const close = el("button", "bct-nr-dismiss", "×");
+    const close = el("button", "bct-nr-dismiss"); // the × is drawn by the stylesheet
     close.type = "button";
     close.title = "Dismiss";
     close.setAttribute("aria-label", `Dismiss ${item.t}`);

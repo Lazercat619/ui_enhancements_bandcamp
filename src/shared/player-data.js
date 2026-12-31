@@ -562,6 +562,6 @@
     PREPARE_AHEAD, CROSSFADE_DEFAULT, shouldPrepare, preparedMatches, crossfadeLength, fadeVolumes,
     releaseFromHtml, releaseFromTralbum, releaseFromPlayerData, readTracklist, withOwnedTracks, artistMusicUrl, next, previous, firstPlayable, positionNow, time, pickedStub, onlyPicked, PLAYS_KEY, playedEnough, addPlay,
     nearCap, statPhases, statParams, captureUrl,
-    samePage, isRead, entryFor, appendNew, shuffleTracks, unshuffleTracks, readAll, playDecision, withFrom, withWas, reread, nextRepeat, following, usesSpace,
+    samePage, sameRelease, isRead, entryFor, appendNew, shuffleTracks, unshuffleTracks, readAll, playDecision, withFrom, withWas, reread, nextRepeat, following, usesSpace,
   };
 })();
