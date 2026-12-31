@@ -14,7 +14,7 @@ Last updated 2026-12-30. Read this first when resuming, after `architecture.md`.
 - Every feature is on by default (since 2026-12-11). Most are checked live on desktop Firefox;
   `features.md` lists each one with what was tested and what wasn't. Several features built
   2026-12-12 to 2026-12-14 are not checked live yet (listed there).
-- Tests: `python test/run.py` (150 pass), `python test/smoke.py` (passes), `npm run lint`
+- Tests: `python test/run.py` (151 pass), `python test/smoke.py` (passes), `npm run lint`
   (3 known warnings in the bundled tesseract files).
 
 ## Features

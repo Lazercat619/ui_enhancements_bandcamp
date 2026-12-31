@@ -555,6 +555,32 @@ await test("search clear: the X empties the field, tells its listener once and f
   }
 });
 
+// Features share Bandcamp's pages, so a class two of them give their elements gets both features'
+// styles, and one may remove the other's elements (bct-sc, 2026-12-30: the supporter cards' lines
+// side by side). A feature is a folder; each file in shared/ is its own.
+await test("class names: no two features give their elements the same one", async () => {
+  const files = [...new Set(Object.values(ContentScripts.FEATURES).flatMap((f) => [...(f.lib ?? []), ...f.js]))];
+  const owners = new Map(); // class -> the features giving it
+  await Promise.all(files.map(async (file) => {
+    const response = await fetch(`../src/${file}`);
+    if (!response.ok) throw new Error(`${file}: HTTP ${response.status}`);
+    const owner = file.startsWith("shared/") ? file : file.split("/").slice(0, 2).join("/");
+    // Where an element gets its classes: el("tag", …), className = …, class="…"; the strings
+    // from there to the end of the line that are class names only (not selectors).
+    for (const [, rest] of (await response.text()).matchAll(/(?:\bel\(\s*["'`]\w+["'`],|\bclassName\s*=(?!=)|\bclass=(?=["']))(.*)/g)) {
+      for (const [, , names] of rest.matchAll(/(["'`])([\w\s-]+)\1/g)) {
+        for (const name of names.split(/\s+/).filter((n) => n.startsWith("bct-"))) {
+          if (!owners.has(name)) owners.set(name, new Set());
+          owners.get(name).add(owner);
+        }
+      }
+    }
+  }));
+  // The search still finds them: a card's and a shared file's.
+  eq([[...(owners.get("bct-sc") ?? [])], [...(owners.get("bct-clear") ?? [])]], [["features/supporter-cards"], ["shared/search-clear.js"]]);
+  eq([...owners].filter(([, by]) => by.size > 1).map(([name, by]) => `${name}: ${[...by].sort().join(", ")}`), []);
+});
+
 await test("content scripts: the features with search fields load the clear button", () => {
   const off = Object.fromEntries(Object.keys(ContentScripts.FEATURES).map((id) => [id, { enabled: false }]));
   for (const [id, script] of [["collectionView", "features/collection-view/collection-view.js"], ["newReleasesTab", "features/new-releases/new-releases.js"], ["discographyTable", "features/discography-table/discography-table.js"]]) {
