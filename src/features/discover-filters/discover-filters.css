@@ -38,6 +38,12 @@ html[data-bct-discover] .bct-dc-button[hidden] { display: none; }
 html[data-bct-discover] body[data-theme="dark"] .bct-dc { background: #1f1f1f; border-color: #3a3a3a; color: #e6e6e6; }
 html[data-bct-discover] body[data-theme="dark"] .bct-dc-count { color: #aaa; }
 html[data-bct-discover] body[data-theme="dark"] .bct-dc-button { background: #2a2a2a; border-color: #555; }
+/* Without a genre's theme, Bandcamp follows the system's (2026-12-31). */
+@media (prefers-color-scheme: dark) {
+  html[data-bct-discover] body:not([data-theme]) .bct-dc { background: #1f1f1f; border-color: #3a3a3a; color: #e6e6e6; }
+  html[data-bct-discover] body:not([data-theme]) .bct-dc-count { color: #aaa; }
+  html[data-bct-discover] body:not([data-theme]) .bct-dc-button { background: #2a2a2a; border-color: #555; }
+}
 
 /* The Listened box in the top-left corner of each cover (discover-filters.js addBox), as on the
    feed: on a light square; always shown when ticked, otherwise on hover or focus (always on touch
@@ -45,6 +51,9 @@ html[data-bct-discover] body[data-theme="dark"] .bct-dc-button { background: #2a
 html[data-bct-discover] li.results-grid-item .image-container { position: relative; }
 html[data-bct-discover] li.results-grid-item .bct-dc-price { margin-top: 2px; color: #666; }
 html[data-bct-discover] body[data-theme="dark"] li.results-grid-item .bct-dc-price { color: #aaa; }
+@media (prefers-color-scheme: dark) {
+  html[data-bct-discover] body:not([data-theme]) li.results-grid-item .bct-dc-price { color: #aaa; }
+}
 html[data-bct-discover] .bct-dc-listened {
   position: absolute;
   left: 8px;

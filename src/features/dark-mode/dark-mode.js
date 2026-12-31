@@ -56,12 +56,28 @@
   // components also take the theme from their own state (g-button.dark-mode, the top bar's
   // icons, the genre's colours), so parts stayed white on white. Bandcamp sets the theme again
   // on each change of genre: followed (themeObserver).
-  const bandcampDark = () => document.body?.dataset.theme === "dark";
+  // With a dark system theme, Bandcamp's newer pages (Discover's all genres, the home page, radio;
+  // checked 2026-12-31) are dark too, from a prefers-color-scheme rule that leaves data-theme
+  // unset: told by the page's own text being light. Other pages stay light and get the layer.
+  const systemDark = matchMedia("(prefers-color-scheme: dark)");
+  function bandcampDark() {
+    if (!document.body) return false;
+    const theme = document.body.dataset.theme;
+    if (theme) return theme === "dark";
+    if (!systemDark.matches) return false;
+    const [r, g, b] = getComputedStyle(document.body).color.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0];
+    return r + g + b > 382;
+  }
   const themeObserver = new MutationObserver((records) => {
     if (settings && records.some((r) => r.target === document.body)) apply();
   });
   themeObserver.observe(root, { attributes: true, attributeFilter: ["data-theme"], subtree: true });
-  document.addEventListener("DOMContentLoaded", () => { if (settings) apply(); });
+  const reapply = () => { if (settings) apply(); };
+  document.addEventListener("DOMContentLoaded", reapply);
+  window.addEventListener("load", reapply);
+  systemDark.addEventListener("change", reapply);
+  // The text's colour may fade to the new theme's: looked at again once it has.
+  document.addEventListener("transitionend", (e) => { if (e.target === document.body) reapply(); });
 
   // Emoji are text, so the layer inverts them along with it; each run of emoji in the page is
   // wrapped in a span that's turned back (dark-mode.css), as pictures are. Only characters shown
