@@ -212,8 +212,11 @@ function waitForLoad(tabId) {
   });
 }
 
-/** Makes sure the scripts are running in the tab, and that the page has its code box. */
-async function connect(tabId) {
+/** Makes sure the scripts are running in the tab, and that the page has its code box. A tab
+ * just opened (`fresh`) gets a few tries: adding the scripts can fail while its page settles
+ * (Firefox: "result is non-structured-clonable data", 2026-12-29), and the manifest adds them too. */
+async function connect(tabId, { fresh = false } = {}) {
+  let retries = fresh ? 5 : 0;
   for (let attempt = 0; attempt < 2; attempt++) {
     const reply = await browser.tabs.sendMessage(tabId, { type: "yum:ping" }).catch(() => null);
     if (reply) {
@@ -225,6 +228,11 @@ async function connect(tabId) {
       await browser.scripting.executeScript({ target: { tabId }, files: ["content/yum-main.js"], world: "MAIN" });
       await browser.scripting.executeScript({ target: { tabId }, files: ["shared/platform.js", "content/yum-bridge.js"] });
     } catch (err) {
+      if (retries-- > 0) {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        attempt = -1; // start over, with the ping
+        continue;
+      }
       // Not Bandcamp's page inside, though the address is: unloaded to save memory, restored
       // from a previous session but not loaded yet, or an error page ("Missing host
       // permission for the tab").
@@ -246,7 +254,7 @@ async function yumTab() {
   const tab = open ?? (await browser.tabs.create({ url: YUM_URL, active: false }));
   try {
     await waitForLoad(tab.id);
-    await connect(tab.id);
+    await connect(tab.id, { fresh: !open });
     return tab;
   } catch (err) {
     // An existing tab that can't be used is replaced, once, by a fresh one.
@@ -254,7 +262,7 @@ async function yumTab() {
     await browser.tabs.remove(open.id).catch(() => {});
     const fresh = await browser.tabs.create({ url: YUM_URL, active: false });
     await waitForLoad(fresh.id);
-    await connect(fresh.id);
+    await connect(fresh.id, { fresh: true });
     return fresh;
   }
 }
