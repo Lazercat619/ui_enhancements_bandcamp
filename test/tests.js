@@ -1998,6 +1998,57 @@ await test("Wishlist.queue: a click ends the wait before the next try", async ()
   eq([q.calls, q.ends], [[["x", true, 0], ["x", false, 0]], [["done", "x", false]]]);
 });
 
+// --- Player bar on an album page (src/features/player-bar/player-bar.js) --------------------
+await test("player bar: the playing track's pause icon stays when Bandcamp draws the rows again", async () => {
+  // An album page's track list, with Bandcamp's own play and pause icons (its stylesheet, 2027-01-01).
+  const page = document.createElement("div");
+  page.innerHTML = `<style>.track_list .play_status::after { content: ""; display: block; width: 0; height: 0; border: 4px inset transparent; border-left: 7px solid #222; border-right: 0; } .track_list .play_status.playing::after { border: 0; border-left: 3px solid #2d2d2d; border-right: 3px solid #2d2d2d; width: 1px; height: 8px; }</style>
+    <table id="track_table" class="track_list">${[1, 2].map((n) => `<tr class="track_row_view"><td class="play-col"></td><td class="title-col"><div class="title"><a href="https://x.bandcamp.com/track/t${n}"></a></div></td></tr>`).join("")}</table>`;
+  const script = document.createElement("script");
+  script.type = "application/json";
+  script.dataset.tralbum = JSON.stringify({ id: 1, item_type: "album", url: "https://x.bandcamp.com/album/a", artist: "A", current: { title: "Album" },
+    trackinfo: [1, 2].map((n) => ({ track_id: n, track_num: n, title: `T${n}`, duration: 60, title_link: `/track/t${n}`, file: { "mp3-128": `https://x.test/${n}` } })) });
+  const css = document.createElement("link");
+  css.rel = "stylesheet";
+  css.href = "../src/features/player-bar/player-bar.css";
+  const cssLoaded = new Promise((resolve, reject) => { css.onload = resolve; css.onerror = () => reject(new Error("no stylesheet")); });
+  page.append(script);
+  document.body.append(page);
+  document.head.append(css);
+  // What Bandcamp does as its page player starts: each row's button is a new element.
+  const drawRows = () => { for (const td of page.querySelectorAll(".play-col")) td.innerHTML = '<a role="button"><div class="play_status"></div></a>'; };
+  const icons = () => [...page.querySelectorAll(".play_status")].map((s) => (getComputedStyle(s, "::after").borderRightWidth === "3px" ? "pause" : "play"));
+
+  const release = PlayerData.releaseFromTralbum(JSON.parse(script.dataset.tralbum), location.href);
+  const playing = (t, on = true) => ({ queue: [release], at: { r: 0, t }, playing: on, pos: 0, updated: Date.now(), volume: 1 });
+  let stored = playing(1);
+  let changed, apply;
+  const api = {
+    runtime: { sendMessage: async () => null, getURL: (p) => p, onMessage: { addListener() {} } },
+    storage: { local: { get: async () => ({ "player:state": stored }), set: async () => {} }, onChanged: { addListener(fn) { changed = fn; } } },
+  };
+  const toolkit = { ...Toolkit, follow: (id, fn) => { apply = fn; } };
+  const set = (next) => { stored = next; changed({ "player:state": { newValue: next } }, "local"); };
+  try {
+    await cssLoaded;
+    drawRows();
+    new Function("browser", "Toolkit", await (await fetch("../src/features/player-bar/player-bar.js")).text())(api, toolkit);
+    await apply({ ...Toolkit.FEATURES.player, enabled: true }); // a page opened while music plays
+    eq(["opened", ...icons()], ["opened", "play", "pause"]);
+    drawRows();
+    eq(["drawn again", ...icons()], ["drawn again", "play", "pause"]);
+    set(playing(0));
+    eq(["another track", ...icons()], ["another track", "pause", "play"]);
+    set(playing(0, false));
+    eq(["paused", ...icons()], ["paused", "play", "play"]);
+  } finally {
+    stored = null;
+    await apply?.({ ...Toolkit.FEATURES.player, enabled: false });
+    page.remove();
+    css.remove();
+  }
+});
+
 print(`\n${report.passed} passed, ${report.failed.length} failed`, report.failed.length ? "fail" : "");
 await fetch("/__result", { method: "POST", body: JSON.stringify(report) }).catch(() => {});
 

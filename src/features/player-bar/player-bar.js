@@ -573,7 +573,10 @@
   const rowTrackId = (row, release) => release.tracks[trackIndexOfRow(row, release)]?.id ?? null;
   const isTrack = (row, release, track) => track?.id != null && String(rowTrackId(row, release)) === String(track.id);
 
-  // Show the bar's play state on Bandcamp's buttons (their "playing" look is a class).
+  // Show the bar's play state on Bandcamp's buttons (their "playing" look is a class). A track's
+  // is a class on its row (player-bar.css), not on the button: Bandcamp draws the rows' contents
+  // again as its page player starts, after this has run on a page opened while music plays, and
+  // the icon went back to play (seen 2027-01-01).
   function showPagePlaying() {
     const release = enabled ? pageRelease() : null;
     const current = release ? pagePlaying(release) : null;
@@ -581,7 +584,7 @@
     document.querySelector(".inline_player .playbutton")?.classList.toggle("playing", playing);
     for (const row of document.querySelectorAll("#track_table tr.track_row_view")) {
       const mine = isTrack(row, release, current);
-      row.querySelector(".play_status")?.classList.toggle("playing", playing && mine);
+      row.classList.toggle("bct-row-playing", playing && mine);
       row.classList.toggle("current_track", mine);
     }
     showPageTime(release, current);

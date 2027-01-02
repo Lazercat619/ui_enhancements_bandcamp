@@ -10,6 +10,13 @@ html[data-bct-player] body { padding-bottom: 62px !important; }
 }
 .bct-pb-row button:hover { background: rgba(127, 127, 127, 0.2); }
 
+/* The track playing in the bar, in an album page's track list: a pause icon, drawn as Bandcamp's
+   own (.play_status.playing:after, checked 2027-01-01). */
+html[data-bct-player-on] #track_table .bct-row-playing .play_status::after {
+  width: 1px; height: 8px; margin: 4px auto; border: 0;
+  border-left: 3px solid #2d2d2d; border-right: 3px solid #2d2d2d;
+}
+
 /* Play buttons on covers (artists' discography grid and table), while the player is on. */
 .bct-pb-cover { display: none; }
 html[data-bct-player-on] .bct-pb-cover {
