@@ -1,14 +1,14 @@
 # Where things stand
 
-Last updated 2026-12-31. Read this first when resuming, after `architecture.md`.
+Last updated 2027-01-01. Read this first when resuming, after `architecture.md`.
 
 ## Now
 
 - **UI Enhancements for Bandcamp**, add-on ID `ui-enhancements-bandcamp@lazercat619`, version
-  0.4.32. 0.4.9 was accepted by Mozilla on addons.mozilla.org (2026-12-14; submitted 2026-12-11). The three
+  0.5.0. 0.4.9 was accepted by Mozilla on addons.mozilla.org (2026-12-14; submitted 2026-12-11). The three
   tesseract.js `eval` warnings were explained in the notes to reviewers, not patched
   (`build-and-sign.md`).
-- Releases are tagged on `main` (`v0.4.31` the latest, 2026-12-30); `develop` is behind `main` since the 0.4.1x releases
+- Releases are tagged on `main` (`v0.5.0` the latest, 2027-01-01); `develop` is behind `main` since the 0.4.1x releases
   (they were made on `main`). GitHub releases attach the `.xpi` and the Chrome `.zip` (for the Chrome Web Store; no `.crx`
   since 2026-12-15).
 - Every feature is on by default (since 2026-12-11). Most are checked live on desktop Firefox;
